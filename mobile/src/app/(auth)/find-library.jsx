@@ -69,7 +69,7 @@ export default function FindLibrary() {
         loading={states.loading && !states.data}
         error={states.error && !states.data ? states.error : undefined}
       />
-      <SelectField label="District / City" value={cityId} options={cityOptions} onChange={setCityId} placeholder="All districts" searchable disabled={!stateId} loading={cities.loading && !cities.data} />
+      <SelectField label="District / City" value={cityId} options={cityOptions} onChange={setCityId} placeholder="All districts" searchable disabled={!stateId} loading={cities.loading && !cities.data} error={cities.error && !cities.data ? cities.error : undefined} />
       <TextField value={searchText} onChangeText={setSearchText} placeholder="Library name or PIN code" icon={SearchIcon} autoCorrect={false} returnKeyType="search" accessibilityLabel="Search by library name or PIN code" />
       {ready && list.total > 0 ? (
         <AppText variant="small">

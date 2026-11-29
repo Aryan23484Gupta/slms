@@ -31,7 +31,14 @@ export function useFetch(url, params, { enabled = true, refetchOnFocus = false }
   );
 
   useEffect(() => {
+    // Don't show the previous URL's data while a new location is loading, and
+    // invalidate in-flight responses when the URL changes or the request clears.
+    setState({ body: null, loading: Boolean(url && enabled), refreshing: false, error: null });
+    loadedOnce.current = false;
     load();
+    return () => {
+      requestId.current += 1;
+    };
   }, [load]);
 
   useFocusEffect(

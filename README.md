@@ -46,7 +46,7 @@ slms/
 │   ├── app.js  server.js
 ├── mobile/                 Android/iOS app (Expo + React Native) - see mobile/README.md
 │   └── src/ app/ (screens)  components/  context/  hooks/  lib/  api/
-├── docs/                   API.md, TESTING.md, DEPLOYMENT.md
+├── docs/                   API reference, endpoint inventory, tests, deployment guide
 └── scripts/dev.mjs         runs API + web together
 ```
 
@@ -91,6 +91,8 @@ npm run install:mobile       # needs Node.js 22.13+
 npm run mobile               # starts Expo; open it with the Expo Go app on a phone on the same Wi-Fi
 ```
 See [mobile/README.md](mobile/README.md) for configuration, push notifications and building APK/AAB/IPA files with EAS.
+
+API references: [endpoint inventory](docs/API_INVENTORY.md), [API conventions](docs/API.md), and [deployment setup](docs/DEPLOYMENT.md).
 
 ## Typical flows
 1. **Librarian** registers at `/librarian/signup` → library is *pending*. They can already add seats, plans and settings.

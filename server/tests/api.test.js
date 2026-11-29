@@ -156,6 +156,8 @@ describe('API workflows (MongoDB)', { skip: !available }, () => {
     assert.equal(states.body.data.length, 36);
     const cities = await get(`/locations/cities/${S.tg}`);
     assert.equal(cities.body.data.length, 33);
+    assert.equal((await get('/locations/cities/not-a-state-id')).status, 422);
+    assert.equal((await get('/locations/cities/000000000000000000000000')).status, 404);
 
     const b = await post('/auth/librarian/signup', { form: librarianForm({ email: 'meena@lib.test', mobile: '9876500021', libraryName: 'Pune Reading Room', stateId: S.mh, cityId: S.pune, pincode: '411005' }) });
     S.libB = b.body.data.library._id;

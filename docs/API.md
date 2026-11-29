@@ -2,6 +2,8 @@
 
 Base URL: `/api` (development: `http://localhost:5000/api`). All request and response bodies are JSON unless noted.
 
+For the complete 97-route inventory, including method, purpose, authentication and client usage, see [API_INVENTORY.md](API_INVENTORY.md).
+
 ## Conventions
 
 - **Auth:** `Authorization: Bearer <JWT>` from a login/signup response. Tokens carry the user id, role and library; the server reloads the user on every request, so deactivation, password changes and "log out everywhere" take effect immediately.
@@ -41,6 +43,8 @@ Passwords: 8–72 characters with at least one letter and one number. Mobile num
 | GET | `/locations/countries` | `[{ _id, code, name, phoneCode }]` |
 | GET | `/locations/states?country=IN` | All 36 states/UTs: `[{ _id, name, code, type, aliases }]` |
 | GET | `/locations/cities/:stateId?search=` | Districts of the state: `[{ _id, name, type }]` |
+
+Location endpoints return 422 for a malformed state ID, 404 when a valid-format state ID is not present, and 503 with `LOCATION_DATA_UNAVAILABLE` while MongoDB is disconnected. The JSON dataset is loaded by `npm run seed` into MongoDB; both clients use these same endpoints and database IDs.
 
 ## Libraries — `/libraries`
 

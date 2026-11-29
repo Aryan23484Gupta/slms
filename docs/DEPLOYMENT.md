@@ -49,7 +49,7 @@ Leave `ENABLE_SCHEDULER=true` on **exactly one** running instance (see section 6
 
 1. Create a MongoDB Atlas cluster (an M10+ for production; M0 is fine for trials) in the Mumbai region (`ap-south-1`), or install MongoDB 7 on your server with authentication enabled.
 2. Create a database user with `readWrite` on the `slms` database only, and allow only your server's IP address.
-3. Seed the reference data and the platform admin (safe to run again; it never deletes data):
+3. The API seeds missing India location records on startup. Run the seed command when you need to create/sync the platform admin or refresh location data (safe to run again; it never deletes data):
 
    ```bash
    npm run seed          # states/UTs + districts, and the admin from ADMIN_EMAIL / ADMIN_PASSWORD
@@ -60,6 +60,37 @@ Leave `ENABLE_SCHEDULER=true` on **exactly one** running instance (see section 6
 Indexes are created automatically when the API starts.
 
 **Backups:** turn on Atlas continuous backups, or schedule `mongodump --uri "$MONGODB_URI" --gzip --archive=/backups/slms-$(date +%F).gz` every day and copy the archive off the server. Back up `server/uploads` too.
+
+### Render API service and location data
+
+The location JSON is committed at `server/seeders/data/india-locations.json`. The seed script resolves it from its own module directory, independent of Render's working directory. The public API reads the seeded country, state and district records from MongoDB; deploying the JSON file alone does not populate the production database.
+
+For a Render Web Service connected to this repository, use the repository root as **Root Directory** and configure:
+
+| Setting | Value |
+|---|---|
+| Runtime | Node |
+| Build Command | `npm install --prefix server && npm ci --prefix client && npm run build --prefix client` |
+| Start Command | `npm --prefix server start` |
+| Health Check Path | `/api/health` |
+
+Set the production variables from section 1 in Render, including `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `QR_SECRET` and `CLIENT_URL`. For a website hosted on another domain, set `CORS_ORIGINS` to its exact origin, such as `https://slms.example.com` (no path or trailing slash). Keep the Render service's public URL available for frontend and mobile configuration.
+
+At startup, the API checks whether India and its active states/districts are present, then seeds the committed JSON into MongoDB if location records are missing. For admin creation/sync or a location data refresh, run `npm --prefix server run seed` in Render Shell (or configure it as a pre-deploy command on a plan that supports it). The command also syncs the configured admin account when `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set.
+
+Check the service at `https://<render-service>.onrender.com/api/health`, then test `https://<render-service>.onrender.com/api/locations/states?country=IN` and `https://<render-service>.onrender.com/api/locations/cities/<state-id>` using an `_id` from the states response. A successful states response contains `{ "success": true, "message": "OK", "data": [{ "_id": "<database-id>", "name": "Andhra Pradesh", "code": "AP", "type": "state", "aliases": [] }] }`. Cities use the same envelope with rows such as `{ "_id": "<database-id>", "name": "Anakapalli", "type": "district" }`. A malformed state ID returns 422; a valid-format ID absent from the database returns 404. If MongoDB is disconnected, the location endpoints return 503 with a retry message.
+
+If a deployed API responds but has no states, run the seed and confirm the service uses the intended `MONGODB_URI`. If the API works but clients cannot reach it, check the client URL and CORS origin.
+
+### Website and Android API URLs
+
+- **Website built separately from the API:** set `VITE_API_URL=https://<render-service>.onrender.com/api` in the static host's build environment, then rebuild/redeploy the client. When the API also serves the web app on the same domain, leave `VITE_API_URL` unset; `/api` is the correct default.
+- **Expo / Android release build:** set `EXPO_PUBLIC_API_URL=https://<render-service>.onrender.com/api` in `mobile/.env` or the EAS environment used for the build. For example, use the `preview` environment for a shareable APK and `production` for the store build. Build again after changing it; Expo compiles this value into the app. Release builds require HTTPS and reject localhost.
+- **Local development:** the website uses Vite's `/api` proxy to `http://localhost:5000`; Expo Go on a same-Wi-Fi phone discovers the development computer automatically. An installed local APK needs the computer's LAN IP, as described in [mobile/README.md](../mobile/README.md).
+
+The Android app and website call the same `/api/locations/states?country=IN` and `/api/locations/cities/:stateId` endpoints. Native Android requests do not need a CORS allow-list entry.
+
+For a Vercel deployment, set **Root Directory** to `client`, **Build Command** to `npm run build`, and **Output Directory** to `dist`. Set `VITE_API_URL=https://slms-tjed.onrender.com/api` in the Vercel Production environment (and Preview if used), then redeploy because Vite embeds this value at build time. The `client/vercel.json` rewrite sends browser deep links to `index.html`. Set the Render `CORS_ORIGINS` value to the exact public Vercel origin(s), including the custom domain if used, with no trailing slash or path.
 
 ## 3. Option A: single service on a VPS (Ubuntu + Nginx + PM2)
 
@@ -113,7 +144,7 @@ Keep `TRUST_PROXY=1` so rate limits and audit logs see real client IPs.
 
 **API (Render, Railway or a VPS):**
 
-- Root directory: `server`. Build: `npm ci`. Start: `node server.js`. Health check: `/api/health`.
+- For this monorepo on Render, use the repository root as Root Directory. Build: `npm install --prefix server && npm ci --prefix client && npm run build --prefix client`. Start: `npm --prefix server start`. Health check: `/api/health`.
 - Set the section 1 variables, plus `CORS_ORIGINS=https://library.example.com` (the exact frontend origin) and `CLIENT_URL=https://library.example.com`. Leave `SERVE_CLIENT=false`.
 - **Uploads need persistent storage.** Logos, library photos and profile photos are saved under `UPLOAD_DIR`. Container platforms wipe the filesystem on every deploy, so attach a persistent disk or volume (Render Disk, Railway Volume) and point `UPLOAD_DIR` at it, for example `/data/uploads`. Moving uploads to object storage (S3, Cloudflare R2) would need a small change in `server/middleware/upload.js`.
 

@@ -325,6 +325,14 @@ describe('HTTP layer (no database required)', () => {
     assert.equal(res.json.data.integrations.push, false);
   });
 
+  test('location endpoints explain when the database is unavailable', async () => {
+    const states = await call('/api/locations/states?country=IN');
+    assert.equal(states.status, 503);
+    assert.equal(states.json.code, 'LOCATION_DATA_UNAVAILABLE');
+    const invalidState = await call('/api/locations/cities/not-a-state-id');
+    assert.equal(invalidState.status, 422);
+  });
+
   test('tokens are signed with the configured secret and carry role + library', () => {
     const token = signAuthToken({ _id: oid(), role: 'student', library: oid(), tokenVersion: 2 });
     const [, payload] = token.split('.');

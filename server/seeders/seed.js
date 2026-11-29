@@ -13,9 +13,24 @@ import { City, Country, State, User } from '../models/index.js';
 import { seedDemo } from './demo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const locationsFile = path.join(here, 'data', 'india-locations.json');
+
+function readLocationData() {
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(locationsFile, 'utf8'));
+  } catch (error) {
+    const reason = error instanceof SyntaxError ? 'contains invalid JSON' : 'could not be read';
+    throw new Error(`Location data ${reason}. Check that server/seeders/data/india-locations.json is included in the deployment.`);
+  }
+  if (data?.country?.code !== 'IN' || !Array.isArray(data.states) || !data.states.length || data.states.some((s) => !s.code || !s.name || !Array.isArray(s.districts))) {
+    throw new Error('Location data has an invalid structure. Check server/seeders/data/india-locations.json.');
+  }
+  return data;
+}
 
 export async function seedLocations() {
-  const data = JSON.parse(fs.readFileSync(path.join(here, 'data', 'india-locations.json'), 'utf8'));
+  const data = readLocationData();
   const country = await Country.findOneAndUpdate(
     { code: data.country.code },
     { $set: { name: data.country.name, phoneCode: data.country.phoneCode, isActive: true } },
