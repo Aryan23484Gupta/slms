@@ -1,0 +1,176 @@
+import { lazy, Suspense } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import {
+  Armchair,
+  BarChart3,
+  Bell,
+  BookOpenCheck,
+  Building2,
+  CalendarCheck,
+  Clock,
+  CreditCard,
+  IdCard,
+  LayoutDashboard,
+  Megaphone,
+  ScanLine,
+  Settings,
+  UserRound,
+  Users,
+} from 'lucide-react';
+import PublicLayout from '../layouts/PublicLayout.jsx';
+import AuthLayout, { GuestOnly } from '../layouts/AuthLayout.jsx';
+import DashboardLayout from '../layouts/DashboardLayout.jsx';
+import ProtectedRoute from './ProtectedRoute.jsx';
+import { PageLoader } from '../components/ui/index.js';
+
+const page = (loader) => lazy(loader);
+
+const Landing = page(() => import('../pages/Landing.jsx'));
+const NotFound = page(() => import('../pages/NotFound.jsx'));
+const FindLibrary = page(() => import('../pages/library/FindLibrary.jsx'));
+const LibraryDetails = page(() => import('../pages/library/LibraryDetails.jsx'));
+
+const LibrarianLogin = page(() => import('../pages/auth/LibrarianLogin.jsx'));
+const LibrarianSignup = page(() => import('../pages/auth/LibrarianSignup.jsx'));
+const StudentLogin = page(() => import('../pages/auth/StudentLogin.jsx'));
+const StudentSignup = page(() => import('../pages/auth/StudentSignup.jsx'));
+const AdminLogin = page(() => import('../pages/auth/AdminLogin.jsx'));
+const ForgotPassword = page(() => import('../pages/auth/ForgotPassword.jsx'));
+const ResetPassword = page(() => import('../pages/auth/ResetPassword.jsx'));
+
+const LibrarianDashboard = page(() => import('../pages/librarian/Dashboard.jsx'));
+const Students = page(() => import('../pages/librarian/Students.jsx'));
+const StudentProfile = page(() => import('../pages/librarian/StudentProfile.jsx'));
+const AttendanceDesk = page(() => import('../pages/librarian/Attendance.jsx'));
+const Seats = page(() => import('../pages/librarian/Seats.jsx'));
+const Memberships = page(() => import('../pages/librarian/Memberships.jsx'));
+const Payments = page(() => import('../pages/librarian/Payments.jsx'));
+const Reports = page(() => import('../pages/librarian/Reports.jsx'));
+const Announcements = page(() => import('../pages/librarian/Announcements.jsx'));
+const LibrarySettings = page(() => import('../pages/librarian/Settings.jsx'));
+
+const StudentDashboard = page(() => import('../pages/student/Dashboard.jsx'));
+const StudentProfilePage = page(() => import('../pages/student/Profile.jsx'));
+const StudentMembership = page(() => import('../pages/student/Membership.jsx'));
+const StudentAttendance = page(() => import('../pages/student/Attendance.jsx'));
+const StudentStudyHours = page(() => import('../pages/student/StudyHours.jsx'));
+const StudentSeat = page(() => import('../pages/student/Seat.jsx'));
+const StudentPayments = page(() => import('../pages/student/Payments.jsx'));
+const StudentLibrary = page(() => import('../pages/student/LibraryInfo.jsx'));
+
+const AdminLibraries = page(() => import('../pages/admin/Libraries.jsx'));
+const Notifications = page(() => import('../pages/shared/Notifications.jsx'));
+const Account = page(() => import('../pages/shared/Account.jsx'));
+
+const LIBRARIAN_NAV = [
+  { to: '/librarian/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/librarian/attendance', label: 'Entry & Exit', icon: ScanLine },
+  { to: '/librarian/students', label: 'Students', icon: Users },
+  { to: '/librarian/seats', label: 'Seats', icon: Armchair },
+  { to: '/librarian/memberships', label: 'Memberships', icon: IdCard },
+  { to: '/librarian/payments', label: 'Payments', icon: CreditCard },
+  { to: '/librarian/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/librarian/announcements', label: 'Announcements', icon: Megaphone },
+  { to: '/librarian/notifications', label: 'Notifications', icon: Bell },
+  { to: '/librarian/settings', label: 'Settings', icon: Settings },
+];
+
+const STUDENT_NAV = [
+  { to: '/student/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/student/profile', label: 'My Profile', icon: UserRound },
+  { to: '/student/membership', label: 'My Membership', icon: IdCard },
+  { to: '/student/attendance', label: 'Attendance History', icon: CalendarCheck },
+  { to: '/student/study-hours', label: 'Study Hours', icon: Clock },
+  { to: '/student/seat', label: 'Seat Information', icon: Armchair },
+  { to: '/student/payments', label: 'Payment History', icon: CreditCard },
+  { to: '/student/notifications', label: 'Notifications', icon: Bell },
+  { to: '/student/library', label: 'Library Details', icon: BookOpenCheck },
+];
+
+const ADMIN_NAV = [
+  { to: '/admin/libraries', label: 'Library approvals', icon: Building2 },
+  { to: '/admin/notifications', label: 'Notifications', icon: Bell },
+  { to: '/admin/account', label: 'Account', icon: UserRound },
+];
+
+export default function AppRoutes() {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
+        <Route element={<PublicLayout />}>
+          <Route index element={<Landing />} />
+          <Route path="libraries" element={<FindLibrary />} />
+          <Route path="libraries/:id" element={<LibraryDetails />} />
+        </Route>
+
+        <Route element={<AuthLayout />}>
+          <Route path="librarian/login" element={<GuestOnly><LibrarianLogin /></GuestOnly>} />
+          <Route path="librarian/signup" element={<GuestOnly><LibrarianSignup /></GuestOnly>} />
+          <Route path="student/login" element={<GuestOnly><StudentLogin /></GuestOnly>} />
+          <Route path="student/signup" element={<GuestOnly><StudentSignup /></GuestOnly>} />
+          <Route path="admin/login" element={<GuestOnly><AdminLogin /></GuestOnly>} />
+          <Route path="forgot-password" element={<ForgotPassword />} />
+          <Route path="reset-password" element={<ResetPassword />} />
+        </Route>
+
+        <Route
+          path="librarian"
+          element={
+            <ProtectedRoute roles={['librarian']}>
+              <DashboardLayout nav={LIBRARIAN_NAV} notificationsPath="/librarian/notifications" profilePath="/librarian/settings?tab=account" showLibraryBanner />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<LibrarianDashboard />} />
+          <Route path="attendance" element={<AttendanceDesk />} />
+          <Route path="students" element={<Students />} />
+          <Route path="students/:id" element={<StudentProfile />} />
+          <Route path="seats" element={<Seats />} />
+          <Route path="memberships" element={<Memberships />} />
+          <Route path="payments" element={<Payments />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="announcements" element={<Announcements />} />
+          <Route path="notifications" element={<Notifications />} />
+          <Route path="settings" element={<LibrarySettings />} />
+        </Route>
+
+        <Route
+          path="student"
+          element={
+            <ProtectedRoute roles={['student']}>
+              <DashboardLayout nav={STUDENT_NAV} notificationsPath="/student/notifications" profilePath="/student/profile" />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<StudentDashboard />} />
+          <Route path="profile" element={<StudentProfilePage />} />
+          <Route path="membership" element={<StudentMembership />} />
+          <Route path="attendance" element={<StudentAttendance />} />
+          <Route path="study-hours" element={<StudentStudyHours />} />
+          <Route path="seat" element={<StudentSeat />} />
+          <Route path="payments" element={<StudentPayments />} />
+          <Route path="notifications" element={<Notifications />} />
+          <Route path="library" element={<StudentLibrary />} />
+        </Route>
+
+        <Route
+          path="admin"
+          element={
+            <ProtectedRoute roles={['admin']}>
+              <DashboardLayout nav={ADMIN_NAV} notificationsPath="/admin/notifications" profilePath="/admin/account" />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<Navigate to="libraries" replace />} />
+          <Route path="libraries" element={<AdminLibraries />} />
+          <Route path="notifications" element={<Notifications />} />
+          <Route path="account" element={<Account />} />
+        </Route>
+
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
+  );
+}

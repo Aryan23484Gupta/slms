@@ -1,0 +1,21 @@
+{
+  "name": "smart-library-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart Library Management System (SLMS) - multi-library platform (web + mobile) for self-study libraries in India",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev": "node scripts/dev.mjs",
+    "seed": "npm --prefix server run seed",
+    "seed:demo": "npm --prefix server run seed:demo",
+    "test": "npm --prefix server test",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "install:mobile": "npm --prefix mobile install",
+    "mobile": "npm --prefix mobile start",
+    "test:mobile": "npm --prefix mobile test"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}

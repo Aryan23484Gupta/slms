@@ -1,0 +1,178 @@
+# SLMS REST API
+
+Base URL: `/api` (development: `http://localhost:5000/api`). All request and response bodies are JSON unless noted.
+
+## Conventions
+
+- **Auth:** `Authorization: Bearer <JWT>` from a login/signup response. Tokens carry the user id, role and library; the server reloads the user on every request, so deactivation, password changes and "log out everywhere" take effect immediately.
+- **Success:** `{ "success": true, "message": "...", "data": ... }`. Lists add `"pagination": { page, limit, total, totalPages }` (query `page`, `limit` ≤ 100).
+- **Errors:** `{ "success": false, "message": "...", "code"?: "MACHINE_CODE", "errors"?: [{ "field", "message" }] }` with status 400 (bad request), 401 (not signed in / session invalid), 403 (role or rule violation), 404 (not found *or not in your library*), 409 (conflict / duplicate), 413, 422 (validation), 429 (rate limit), 500.
+- **Exports:** endpoints marked *export* accept `?format=pdf` or `?format=xlsx` and return a file (`Content-Disposition: attachment`).
+- **Dates:** `from`/`to` are `YYYY-MM-DD` calendar days in the library time zone.
+- **Isolation:** librarian and student endpoints are always scoped to the library on the caller's account; IDs from other libraries return 404.
+
+Roles: **Public**, **Admin**, **Librarian** (`L`), **Student** (`S`).
+
+## Authentication — `/auth`
+
+| Method | Path | Role | Body / notes |
+|---|---|---|---|
+| POST | `/auth/librarian/signup` | Public | **multipart/form-data**: `name, email, mobile, password, confirmPassword, libraryName, libraryDescription?, libraryAddress, stateId, cityId, pincode, libraryContact, logo? (image)`. Creates the library (status `pending`, unique `libraryId` + `code`) and the librarian. Returns `{ token, user, library }`. Rate limited. |
+| POST | `/auth/librarian/login` | Public | `{ identifier (email or mobile), password }` → `{ token, user, library }`. Failed attempts rate limited. |
+| POST | `/auth/student/signup` | Public | **multipart**: `libraryId, name, email, mobile, studentId?, college?, password, confirmPassword, photo?`. Library must be approved, active and accept online registration. Accounts are per library. |
+| POST | `/auth/student/login` | Public | `{ libraryId, identifier, password }` |
+| POST | `/auth/admin/login` | Public | `{ identifier (email), password }` |
+| POST | `/auth/logout` | Any | `{ allDevices?: boolean, pushToken?: string }` — `allDevices: true` revokes every token for the account (and unlinks all phones); `pushToken` unlinks this phone from push notifications |
+| POST | `/auth/forgot-password` | Public | `{ role: librarian\|student\|admin, email, libraryId (students) }`. Always returns the same message (no account enumeration); emails a 30-minute single-use link. |
+| POST | `/auth/reset-password` | Public | `{ token, password, confirmPassword }` — signs out all devices |
+| GET | `/auth/me` | Any | `{ user, library }` |
+| PUT | `/auth/me` | Any | `{ name?, email?, mobile?, college?, studentId?, notificationPrefs?: { email, sms, push } }` |
+| PUT | `/auth/me/avatar` | Any | multipart `avatar` (JPG/PNG/WEBP ≤ 2 MB) |
+| PUT | `/auth/change-password` | Any | `{ currentPassword, newPassword, confirmPassword }` → new `token` (other sessions revoked) |
+| POST | `/auth/push-token` | Any | Mobile app: `{ token: "ExponentPushToken[...]", platform?: android\|ios }` links this phone to the account for push notifications (a phone belongs to one account at a time; up to 5 phones per account) → `{ pushEnabled }` |
+| DELETE | `/auth/push-token` | Any | `{ token }` — unlink a phone |
+
+Passwords: 8–72 characters with at least one letter and one number. Mobile numbers: Indian 10-digit (`+91`/`0` prefixes accepted).
+
+## Locations — `/locations` (Public)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/locations/countries` | `[{ _id, code, name, phoneCode }]` |
+| GET | `/locations/states?country=IN` | All 36 states/UTs: `[{ _id, name, code, type, aliases }]` |
+| GET | `/locations/cities/:stateId?search=` | Districts of the state: `[{ _id, name, type }]` |
+
+## Libraries — `/libraries`
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/libraries` | Public | Approved + active only. Query: `stateId, cityId, search (name / code / Library ID), pincode (prefix), minSeats, facilities (comma list, all required), planDuration (days), maxPrice, sort (name \| seats \| price \| newest; prefix - for descending — default: most free seats first), page, limit (default 12, max 48)`. Card fields include `seatSummary`, `planSummary`, `schedule`, `isOpenNow`. |
+| GET | `/libraries/:idOrCode` | Public | Details + purchasable `plans` + `isOpenNow`. Owners/admin can preview unapproved libraries. |
+| GET | `/libraries/:idOrCode/seats` | Public | `{ summary, seats: [{ number, floor, room, status }] }` — never personal data |
+| GET | `/libraries/mine` | L | Full library including settings and status |
+| PUT | `/libraries/:id` | L (own) | Any of `name, description, address, stateId, cityId, pincode, contactNumber, email, facilities[], rules[], is24x7, schedule[7 × {day, isOpen, open, close}], notifyStudents, settings{ defaultSeatType, autoAllocateSeat, requireSeatForEntry, requireActiveMembership, restrictToOpeningHours, allowStudentSignup, gracePeriodDays, maxSessionHours, expiryReminderDays, membershipPolicy, entryRules, notifyEmail, notifySms }`. A rejected library is resubmitted (back to `pending`) on save. |
+| PUT | `/libraries/mine/logo` | L | multipart `logo` |
+| POST | `/libraries/mine/images` | L | multipart `images` (up to 6 per request, 8 total) |
+| DELETE | `/libraries/mine/images` | L | `{ url }` |
+| POST | `/libraries` | Admin | Same multipart fields as librarian signup; creates an **approved** library + librarian (onboarding) |
+
+## Admin — `/admin` (Admin)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/stats` | Libraries by status, student and librarian counts |
+| GET | `/admin/libraries?status=&search=&page=` | Review queue with owner details |
+| GET | `/admin/libraries/:id` | Full details + counts |
+| PATCH | `/admin/libraries/:id/status` | `{ status: approved\|rejected\|suspended, reason }` (reason required unless approving). Notifies the librarian; audited. |
+
+## Students — `/students` (Librarian)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/students` | Query: `search` (name/email/mobile/student ID/member no.), `status` (active\|inactive), `membership` (none\|pending\|upcoming\|active\|expired\|cancelled\|expiring), `sort` (name, memberNo, joined, expiry; prefix `-` for descending). Each row includes `presence` if inside. *export* |
+| GET | `/students/search?q=` | Quick lookup (15 results) with `isPresent` |
+| POST | `/students` | `{ name, email, mobile, studentId?, college?, notes?, password? }` — without `password` a temporary password is returned once. Optional plan in the same call: `planId, startDate, amount, paymentMethod (cash\|upi), paymentStatus (paid\|pending), paymentReference, seatId` |
+| GET | `/students/:id` | Profile, memberships, presence, seats, pending dues, lifetime and 30-day stats |
+| PUT | `/students/:id` | `{ name?, email?, mobile?, studentId?, college?, notes?, isActive? }` |
+| PATCH | `/students/:id/status` | `{ isActive }` — deactivation signs the student out and checks them out |
+| DELETE | `/students/:id` | Only when there is no attendance/membership/payment history (409 `HAS_HISTORY` otherwise) |
+| GET | `/students/:id/qr` | `{ qr (PNG data URL), name, memberNo }` |
+| POST | `/students/:id/qr/regenerate` | Revokes previously printed QR codes |
+| POST | `/students/:id/reset-password` | Returns a temporary password once |
+| PUT | `/students/:id/avatar` | multipart `avatar` |
+
+## Attendance — `/attendance` (Librarian)
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/attendance/check-in` | `{ studentId, seatId? }`. Errors: `ACCOUNT_INACTIVE`, `MEMBERSHIP_INACTIVE`, `OUTSIDE_PLAN_HOURS`, `LIBRARY_CLOSED`, `ALREADY_CHECKED_IN` (409), `SEAT_UNAVAILABLE` (409), `NO_SEATS`. Response includes the seat and a membership warning near expiry. |
+| POST | `/attendance/check-out` | `{ studentId }` → duration. `NOT_CHECKED_IN` if there is no open visit. |
+| POST | `/attendance/scan-qr` | `{ qrData, action?: auto\|check-in\|check-out, seatId? }`. Verifies the HMAC signature, library, QR version and status. Errors: `INVALID_QR`, `WRONG_LIBRARY` (403), `QR_REVOKED`, `DUPLICATE_SCAN` (same code re-scanned within `SCAN_COOLDOWN_SECONDS`). |
+| GET | `/attendance/present` | Open visits with student and seat |
+| GET | `/attendance` | Query: `date` or `from`/`to`, `student`, `status (in\|out)`, `search`. *export* |
+| GET | `/attendance/student/:id` | `from`, `to`, pagination; adds `summary { daysPresent, openDays, attendancePercent, totalMinutes, avgMinutesPerDay, days[] }` |
+
+## Seats — `/seats` (Librarian)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/seats?floor=&room=&status=` | `{ seats (with occupant / reservation), floors, rooms, summary }` |
+| POST | `/seats` | Single `{ number, floor?, room?, notes? }` or bulk `{ mode: "bulk", prefix?, start, count (≤ 300), floor?, room? }` (existing numbers skipped) |
+| PUT | `/seats/:id` | `{ number?, floor?, room?, notes?, status?: available\|maintenance }` |
+| DELETE | `/seats/:id` | Only free or maintenance seats |
+| POST | `/seats/assign` | `{ seatId, studentId, mode: reserve\|occupy }` — `reserve` = fixed seat for the membership; `occupy` = seat (or move) a checked-in student |
+| POST | `/seats/release` | `{ seatId, type?: all\|reservation\|occupancy }` |
+
+## Memberships — `/memberships` (Librarian)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/memberships/plans` | All plans with `activeMembers` |
+| POST | `/memberships/plans` | `{ name, durationDays (1-1095), price, description?, seatType (flexible\|fixed), accessRules?{ fullDay, startTime, endTime, notes }, validFrom?, validUntil?, status? }` |
+| PUT | `/memberships/plans/:id` | Same fields (partial). Existing memberships keep their plan snapshot. |
+| GET | `/memberships` | Query: `status` (active\|expiring\|expired\|upcoming\|pending\|cancelled), `student`, `plan`, `search`. *export* |
+| POST | `/memberships/assign` | `{ studentId, planId, startDate?, amount?, paymentMethod?, paymentStatus?, paymentReference?, seatId?, notes? }` (409 `HAS_ACTIVE` if already active) |
+| POST | `/memberships/renew` | `{ studentId, planId?, amount?, payment... }` — starts the day after the current plan ends |
+| POST | `/memberships/change-plan` | `{ studentId, planId, amount?, payment..., seatId? }` — upgrade/downgrade from today |
+| POST | `/memberships/:id/cancel` | `{ reason? }` — also declines pending requests; releases fixed seats |
+
+## Payments — `/payments`
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/payments` | L | Query: `status, method, student, from, to, search` (receipt/reference/student). Adds `summary { count, amount, refunded }`. *export* |
+| POST | `/payments` | L | Other fees/dues: `{ studentId, amount, method (cash\|upi), status? (paid\|pending), purpose? (membership\|renewal\|other), description, reference?, dueDate?, notes? }` |
+| GET | `/payments/:id` | L / S (own) | Payment with student and membership |
+| PATCH | `/payments/:id/confirm` | L | `{ method?, reference? }` — confirms cash/UPI; activates a linked pending membership |
+| POST | `/payments/:id/refund` | L | `{ amount?, reason, cancelMembership? }` (partial or full). Records a refund made outside the app; online payments are refunded in the Razorpay Dashboard first. |
+| PATCH | `/payments/:id/cancel` | L | Pending only; declines the linked request |
+| POST | `/payments/:id/remind` | L | Sends a payment reminder |
+| GET | `/payments/receipt/:id` | L / S (own) | **PDF** receipt (paid / refunded payments) |
+| POST | `/payments/gateway/order` | S | `{ planId }` or `{ paymentId }` (retry) → Razorpay order for Checkout |
+| POST | `/payments/gateway/verify` | S | `{ razorpay_order_id, razorpay_payment_id, razorpay_signature }` — verifies the signature and fetches the payment from Razorpay (amount, order, captured) before activating |
+| POST | `/payments/gateway/webhook` | Razorpay | Raw body, `X-Razorpay-Signature` checked with `RAZORPAY_WEBHOOK_SECRET`; idempotent |
+
+## Student self-service — `/me` (Student)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/me/dashboard` | Membership (with days left), today, study time, seat, payments, notifications, announcements |
+| GET | `/me/qr` | Entry QR code: `{ qr (PNG data URL), payload, name, memberNo, libraryName }`. `payload` is the signed text inside the code (no secrets); the mobile app draws it itself so it works offline. |
+| GET | `/me/membership` | Current, upcoming, pending request, history, purchasable plans, `onlinePaymentsEnabled` |
+| POST | `/me/membership/request` | `{ planId, method: cash\|upi }` — pending until the librarian confirms payment |
+| DELETE | `/me/membership/request/:id` | Cancel an unpaid request |
+| GET | `/me/attendance?from=&to=` | Visits + summary |
+| GET | `/me/study-hours?period=day\|week\|month` | Series + totals, best day, streak |
+| GET | `/me/seat` | Current seat, reserved seat, seat type, library availability |
+| GET | `/me/payments` | Payment history + pending summary |
+
+## Reports — `/reports` (Librarian)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/reports/dashboard` | Stats, 14-day attendance, 6-month visits and revenue, seat occupancy, recent activity, upcoming expirations |
+| GET | `/reports/attendance` | `view=summary` (with `period=day\|week\|month`), `view=students` (attendance %, hours; `sort`, `search`), `view=daily` (first entry, last exit, `lastExitNextDay`). *export* |
+| GET | `/reports/revenue` | `from, to, period (day\|month), method` → series, totals (gross/refunds/net), by method, top items, pending dues, payments list. *export* |
+| GET | `/reports/occupancy` | `from, to` (≤ 92 days) → current status, by area, daily peak & utilisation, hourly profile. *export* |
+| GET | `/reports/memberships` | Students by membership status, new memberships by type, active by plan |
+| GET | `/reports/students` | Totals and registrations per month |
+
+## Notifications, announcements, audit, config
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET | `/notifications?unread=true` | Any | Own notifications + `unread` count |
+| GET | `/notifications/unread-count` | Any | |
+| PATCH | `/notifications/:id/read` | Any | |
+| PATCH | `/notifications/read-all` | Any | |
+| GET | `/announcements` | L / S | Library announcements |
+| POST | `/announcements` | L | `{ title, message, type (general\|schedule_change\|holiday\|urgent), sendEmail?, sendSms? }` → notifies all active students |
+| DELETE | `/announcements/:id` | L | |
+| GET | `/audit-logs` | L (own library) / Admin | Security-relevant actions |
+| GET | `/config` | Public | Facilities list, time zone, which integrations are enabled (`email`, `sms`, `razorpay`, `push`), Razorpay key id (never secrets) |
+| GET | `/health` | Public | Liveness + database state |
+
+## Mobile app notes
+
+- The Android/iOS app uses exactly these endpoints with a `Bearer` token; native apps send no `Origin` header, so they need no CORS entry.
+- When `PUSH_PROVIDER=expo`, every notification created by the API (the same ones listed by `GET /notifications`) is also sent to the recipient's registered phones through the Expo push service, with `data: { notificationId, link, type }`. The app opens the matching screen when it is tapped.

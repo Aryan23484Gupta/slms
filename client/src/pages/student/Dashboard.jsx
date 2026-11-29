@@ -1,0 +1,126 @@
+import { Link } from 'react-router-dom';
+import { Armchair, CalendarCheck, Clock, CreditCard, IdCard, Megaphone, TriangleAlert } from 'lucide-react';
+import { useFetch } from '../../hooks/useFetch.js';
+import { useAuth } from '../../context/AuthContext.jsx';
+import QrCodeCard from '../../components/QrCodeCard.jsx';
+import { Alert, Badge, Button, Card, EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../../components/ui/index.js';
+import { formatClock, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime } from '../../utils/format.js';
+
+export default function StudentDashboard() {
+  const { user, library } = useAuth();
+  const { data: d, error, refetch } = useFetch('/me/dashboard');
+  const qr = useFetch('/me/qr');
+  if (error && !d) return <ErrorState message={error} onRetry={refetch} />;
+  const m = d?.membership || {};
+  const live = ['active', 'upcoming'].includes(m.status);
+
+  return (
+    <>
+      <PageHeader title={`Welcome, ${user?.name?.split(' ')[0] || 'Student'}`} description={library ? `${library.name} · Member no. ${user?.memberNo}` : undefined} />
+
+      {d && !live && (
+        <Alert
+          tone={m.status === 'pending' ? 'info' : 'warning'}
+          className="mb-5"
+          title={m.status === 'pending' ? 'Your membership request is pending' : m.status === 'expired' ? 'Your membership has expired' : 'You do not have an active membership'}
+          action={
+            <Button as={Link} to="/student/membership" size="sm">
+              {m.status === 'pending' ? 'View request' : 'Choose a plan'}
+            </Button>
+          }
+        >
+          {m.status === 'pending' ? 'Pay at the library desk to activate it.' : 'You need an active plan to check in at the library.'}
+        </Alert>
+      )}
+      {d?.payments.pendingCount > 0 && m.status !== 'pending' && (
+        <Alert tone="warning" className="mb-5" title={`Payment due: ${formatCurrency(d.payments.pendingAmount)}`}>
+          Please pay at the library desk.
+        </Alert>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Membership" value={d ? <StatusBadge status={m.status || 'none'} /> : ''} icon={IdCard} loading={!d} hint={m.planName} />
+        <StatCard
+          label="Valid till"
+          value={live ? formatDate(m.endDate) : '-'}
+          icon={CalendarCheck}
+          tone={live && m.daysLeft <= 3 ? 'amber' : 'blue'}
+          loading={!d}
+          hint={live ? `${m.daysLeft} day${m.daysLeft === 1 ? '' : 's'} left` : undefined}
+        />
+        <StatCard label="Study time this month" value={d ? formatMinutes(d.studyTime.monthMinutes) : ''} icon={Clock} tone="violet" loading={!d} hint={d ? `${d.studyTime.monthDays} day(s) · ${formatMinutes(d.studyTime.totalMinutes)} total` : undefined} />
+        <StatCard label="Payment status" value={d ? (d.payments.pendingCount ? formatCurrency(d.payments.pendingAmount) : 'All paid') : ''} icon={CreditCard} tone={d?.payments.pendingCount ? 'amber' : 'green'} loading={!d} hint={d?.payments.last ? `Last paid ${formatDate(d.payments.last.paidAt)}` : undefined} />
+      </div>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-3">
+        <div className="space-y-5 lg:col-span-2">
+          <Card title="Today">
+            {d ? (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <p className="text-xs text-slate-500">Status</p>
+                  <p className="mt-1">{d.today.isInside ? <Badge tone="green" dot>Inside since {formatTime(d.today.checkIn)}</Badge> : <Badge>Not inside</Badge>}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Studied today</p>
+                  <p className="mt-1 text-lg font-semibold text-slate-900">{formatMinutes(d.today.minutes)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Seat</p>
+                  <p className="mt-1 flex items-center gap-1.5 text-lg font-semibold text-slate-900">
+                    <Armchair className="size-4 text-slate-400" />
+                    {d.today.seatNumber || d.seat.reserved?.number || '-'}
+                  </p>
+                  {!d.today.seatNumber && d.seat.reserved && <p className="text-xs text-slate-500">Your fixed seat</p>}
+                </div>
+              </div>
+            ) : (
+              <div className="h-16 animate-pulse rounded bg-slate-100" />
+            )}
+            {m.accessRules?.fullDay === false && (
+              <p className="mt-4 flex items-center gap-2 text-sm text-slate-600">
+                <TriangleAlert className="size-4 text-amber-500" /> Your plan allows entry between {formatClock(m.accessRules.startTime)} and {formatClock(m.accessRules.endTime)}.
+              </p>
+            )}
+          </Card>
+          <Card title="Announcements" flush actions={<Link to="/student/notifications" className="text-xs font-medium text-primary hover:underline">All notifications</Link>}>
+            {d?.announcements?.length ? (
+              <ul className="divide-y divide-slate-100">
+                {d.announcements.map((a) => (
+                  <li key={a._id} className="flex gap-3 px-5 py-3">
+                    <Megaphone className="mt-0.5 size-4 shrink-0 text-slate-400" />
+                    <div>
+                      <p className="text-sm font-medium text-slate-900">{a.title}</p>
+                      <p className="text-sm text-slate-600">{a.message}</p>
+                      <p className="mt-1 text-xs text-slate-400">{formatDateTime(a.createdAt)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState icon={Megaphone} title="No announcements" />
+            )}
+          </Card>
+          <Card title="Recent notifications" flush>
+            {d?.notifications?.length ? (
+              <ul className="divide-y divide-slate-100">
+                {d.notifications.map((n) => (
+                  <li key={n._id} className="px-5 py-3">
+                    <p className="text-sm font-medium text-slate-900">{n.title}</p>
+                    <p className="text-sm text-slate-600">{n.message}</p>
+                    <p className="mt-1 text-xs text-slate-400">{formatDateTime(n.createdAt)}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="No notifications yet" />
+            )}
+          </Card>
+        </div>
+        <Card title="Your entry QR code" description="Show this at the library desk to check in and out." className="order-first lg:order-none">
+          <QrCodeCard data={qr.data} loading={qr.loading} />
+        </Card>
+      </div>
+    </>
+  );
+}
