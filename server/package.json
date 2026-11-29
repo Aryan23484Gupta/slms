@@ -1,0 +1,40 @@
+{
+  "name": "slms-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart Library Management System - REST API (Express + MongoDB)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node seeders/seed.js",
+    "seed:demo": "node seeders/seed.js --demo",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
+    "test:unit": "node --test tests/unit.test.js",
+    "test:api": "node --test tests/api.test.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cors": "^2.8.6",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "express-validator": "^7.3.2",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "mongoose": "^9.13.1",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.1",
+    "qrcode": "^1.5.4",
+    "smart-library-management-system": "file:.."
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
+  }
+}

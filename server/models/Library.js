@@ -1,0 +1,107 @@
+import mongoose from 'mongoose';
+
+const { Schema } = mongoose;
+
+export const FACILITIES = [
+  'Air Conditioning',
+  'Wi-Fi',
+  'Power Backup',
+  'Charging Points',
+  'Lockers',
+  'CCTV',
+  'Drinking Water',
+  'Washrooms',
+  'Parking',
+  'Discussion Room',
+  'Newspapers',
+  'Cafeteria',
+  'Silent Zone',
+  'Separate Ladies Section',
+];
+
+const scheduleDaySchema = new Schema(
+  {
+    day: { type: Number, min: 0, max: 6, required: true }, // 0 = Sunday
+    isOpen: { type: Boolean, default: true },
+    open: { type: String, default: '06:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+    close: { type: String, default: '22:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+  },
+  { _id: false },
+);
+
+export const defaultSchedule = () =>
+  [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, isOpen: true, open: '06:00', close: '22:00' }));
+
+const librarySchema = new Schema(
+  {
+    libraryId: { type: String, required: true, unique: true }, // e.g. LIB-7KQ2M9XA
+    code: { type: String, required: true, unique: true }, // short join code, e.g. HQ7K2M
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    description: { type: String, trim: true, maxlength: 2000, default: '' },
+    address: { type: String, required: true, trim: true, maxlength: 300 },
+    country: { type: Schema.Types.ObjectId, ref: 'Country', required: true },
+    state: { type: Schema.Types.ObjectId, ref: 'State', required: true },
+    city: { type: Schema.Types.ObjectId, ref: 'City', required: true },
+    pincode: { type: String, required: true, match: /^[1-9]\d{5}$/ },
+    contactNumber: { type: String, required: true, trim: true },
+    email: { type: String, trim: true, lowercase: true },
+    logo: String,
+    images: { type: [String], default: [] },
+    owner: { type: Schema.Types.ObjectId, ref: 'User' },
+
+    status: { type: String, enum: ['pending', 'approved', 'rejected', 'suspended'], default: 'pending' },
+    statusReason: { type: String, trim: true, maxlength: 500 },
+    statusUpdatedAt: Date,
+    statusUpdatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    approvedAt: Date,
+    isActive: { type: Boolean, default: true },
+
+    is24x7: { type: Boolean, default: false },
+    schedule: { type: [scheduleDaySchema], default: defaultSchedule },
+    facilities: { type: [String], default: [] },
+    rules: { type: [String], default: [] },
+    timezone: { type: String, default: 'Asia/Kolkata' },
+
+    // Denormalised counters for fast public listing and filtering.
+    seatSummary: {
+      total: { type: Number, default: 0 },
+      available: { type: Number, default: 0 },
+      occupied: { type: Number, default: 0 },
+      reserved: { type: Number, default: 0 },
+      maintenance: { type: Number, default: 0 },
+    },
+    planSummary: {
+      count: { type: Number, default: 0 },
+      minPrice: { type: Number },
+      maxPrice: { type: Number },
+      durations: { type: [Number], default: [] },
+    },
+
+    settings: {
+      defaultSeatType: { type: String, enum: ['flexible', 'fixed'], default: 'flexible' },
+      autoAllocateSeat: { type: Boolean, default: true },
+      requireSeatForEntry: { type: Boolean, default: false },
+      requireActiveMembership: { type: Boolean, default: true },
+      restrictToOpeningHours: { type: Boolean, default: false },
+      allowStudentSignup: { type: Boolean, default: true },
+      gracePeriodDays: { type: Number, default: 0, min: 0, max: 30 },
+      maxSessionHours: { type: Number, default: 16, min: 1, max: 24 },
+      expiryReminderDays: { type: Number, default: 3, min: 0, max: 30 },
+      membershipPolicy: { type: String, trim: true, maxlength: 3000, default: '' },
+      entryRules: { type: String, trim: true, maxlength: 3000, default: '' },
+      notifyEmail: { type: Boolean, default: true },
+      notifySms: { type: Boolean, default: false },
+    },
+  },
+  { timestamps: true },
+);
+
+librarySchema.index({ status: 1, isActive: 1, state: 1, city: 1, 'seatSummary.available': -1 });
+librarySchema.index({ status: 1, isActive: 1, state: 1, name: 1 });
+librarySchema.index({ status: 1, isActive: 1, pincode: 1 });
+librarySchema.index({ status: 1, createdAt: -1 });
+librarySchema.index({ owner: 1 });
+
+librarySchema.set('toJSON', { versionKey: false });
+
+export const Library = mongoose.model('Library', librarySchema, 'libraries');

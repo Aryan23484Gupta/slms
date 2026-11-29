@@ -1,0 +1,106 @@
+import { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import api, { getErrorMessage, getFieldErrors } from '../api/client';
+import { useToast } from '../context/ToastContext';
+import { useFetch } from '../hooks/useFetch';
+import { durationLabel, formatCurrency } from '../lib/format';
+import { AppText, Banner, Button, Segmented, SelectField, Sheet, TextField } from './ui';
+
+const METHODS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'upi', label: 'UPI' },
+];
+const STATUSES = [
+  { value: 'paid', label: 'Paid now' },
+  { value: 'pending', label: 'Collect later' },
+];
+
+/**
+ * Assign a first plan, or renew (the new plan starts the day after the current one ends).
+ * Plan changes (upgrade/downgrade) and fixed-seat choices stay on the web dashboard.
+ */
+export function AssignPlanSheet({ visible, onClose, student, onDone }) {
+  const toast = useToast();
+  const renewing = ['active', 'upcoming'].includes(student?.membership?.status);
+  const { data: plans } = useFetch(visible ? '/memberships/plans' : null);
+  const options = useMemo(
+    () =>
+      (plans || [])
+        .filter((p) => p.status === 'active')
+        .map((p) => ({ value: p._id, label: `${p.name} · ${formatCurrency(p.price)}`, hint: `${durationLabel(p.durationDays)}${p.seatType === 'fixed' ? ' · fixed seat' : ''}`, plan: p })),
+    [plans],
+  );
+  const [planId, setPlanId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState('cash');
+  const [status, setStatus] = useState('paid');
+  const [reference, setReference] = useState('');
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    const preferred = options.find((o) => String(o.value) === String(student?.membership?.plan)) || options[0];
+    setPlanId(preferred?.value || '');
+    setAmount(preferred ? String(preferred.plan.price) : '');
+    setMethod('cash');
+    setStatus('paid');
+    setReference('');
+    setErrors({});
+  }, [visible, options, student?.membership?.plan]);
+
+  const choosePlan = (value, option) => {
+    setPlanId(value);
+    setAmount(String(option.plan.price));
+  };
+
+  const submit = async () => {
+    if (!planId) {
+      setErrors({ planId: 'Choose a plan' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const body = { studentId: student._id, planId, amount: Number(amount || 0), paymentMethod: method, paymentStatus: status, ...(reference.trim() ? { paymentReference: reference.trim() } : {}) };
+      const { data } = await api.post(renewing ? '/memberships/renew' : '/memberships/assign', body);
+      toast.success(data.message || (renewing ? 'Renewal booked' : 'Plan assigned'));
+      onDone?.();
+      onClose();
+    } catch (err) {
+      setErrors(getFieldErrors(err));
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title={renewing ? 'Renew membership' : 'Assign a plan'}
+      subtitle={student?.name}
+      footer={
+        <Button onPress={submit} loading={busy} disabled={!options.length}>
+          {renewing ? 'Book renewal' : 'Assign plan'}
+        </Button>
+      }
+    >
+      {renewing ? <Banner tone="info" message="The new plan starts the day after the current plan ends." /> : null}
+      {plans && !options.length ? <Banner tone="warning" message="There are no active plans. Create plans on the web dashboard first." /> : null}
+      <SelectField label="Plan" value={planId} options={options} onChange={choosePlan} error={errors.planId} placeholder="Choose a plan" loading={!plans} />
+      <TextField label="Amount (₹)" value={amount} onChangeText={(v) => setAmount(v.replace(/[^\d.]/g, ''))} keyboardType="decimal-pad" error={errors.amount} />
+      <View style={styles.group}>
+        <AppText variant="label">Payment</AppText>
+        <Segmented options={STATUSES} value={status} onChange={setStatus} />
+        <Segmented options={METHODS} value={method} onChange={setMethod} />
+      </View>
+      {method === 'upi' && status === 'paid' ? <TextField label="UPI reference (optional)" value={reference} onChangeText={setReference} autoCapitalize="characters" error={errors.paymentReference} /> : null}
+      {status === 'pending' ? <AppText variant="small">The plan is added now and the amount is recorded as due. Confirm it under Payments when the student pays.</AppText> : null}
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  group: { gap: 8 },
+});

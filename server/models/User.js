@@ -1,0 +1,98 @@
+import mongoose from 'mongoose';
+import bcrypt from 'bcrypt';
+import { config } from '../config/env.js';
+
+const { Schema } = mongoose;
+
+const MEMBERSHIP_STATUSES = ['none', 'pending', 'upcoming', 'active', 'expired', 'cancelled'];
+
+const userSchema = new Schema(
+  {
+    role: { type: String, enum: ['admin', 'librarian', 'student'], required: true },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    email: { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
+    mobile: { type: String, required: true, trim: true, match: /^\d{10}$/ },
+    password: { type: String, required: true, select: false },
+    // Librarians manage exactly one library; student accounts are library-specific.
+    library: { type: Schema.Types.ObjectId, ref: 'Library' },
+    avatar: { type: String },
+
+    // Student profile
+    studentId: { type: String, trim: true, maxlength: 50 },
+    college: { type: String, trim: true, maxlength: 150 },
+    memberNo: { type: Number },
+    notes: { type: String, trim: true, maxlength: 1000 },
+    qrVersion: { type: Number, default: 1 },
+    // Denormalised summary of the student's current membership (kept in sync by membershipService).
+    membership: {
+      membership: { type: Schema.Types.ObjectId, ref: 'StudentMembership' },
+      plan: { type: Schema.Types.ObjectId, ref: 'MembershipPlan' },
+      planName: String,
+      status: { type: String, enum: MEMBERSHIP_STATUSES, default: 'none' },
+      seatType: String,
+      startDate: Date,
+      endDate: Date,
+    },
+    notificationPrefs: {
+      email: { type: Boolean, default: true },
+      sms: { type: Boolean, default: true },
+      push: { type: Boolean, default: true },
+    },
+    // Expo push tokens of the mobile devices this account is signed in on (newest last, max 5).
+    pushTokens: {
+      type: [{ _id: false, token: { type: String, required: true }, platform: String, updatedAt: Date }],
+      select: false,
+      default: undefined,
+    },
+
+    isActive: { type: Boolean, default: true },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    lastLoginAt: Date,
+    tokenVersion: { type: Number, default: 0 },
+    resetPasswordToken: { type: String, select: false },
+    resetPasswordExpires: { type: Date, select: false },
+  },
+  { timestamps: true },
+);
+
+// Uniqueness: staff accounts are global, student accounts are unique per library.
+userSchema.index({ email: 1, role: 1 }, { unique: true, partialFilterExpression: { role: 'librarian' } });
+userSchema.index({ mobile: 1, role: 1 }, { unique: true, partialFilterExpression: { role: 'librarian' } });
+userSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { role: 'admin' } });
+userSchema.index({ library: 1, email: 1 }, { unique: true, partialFilterExpression: { role: 'student' } });
+userSchema.index({ library: 1, mobile: 1 }, { unique: true, partialFilterExpression: { role: 'student' } });
+userSchema.index({ library: 1, memberNo: 1 }, { unique: true, partialFilterExpression: { role: 'student' } });
+userSchema.index({ library: 1, role: 1, createdAt: -1 });
+userSchema.index({ library: 1, role: 1, name: 1 });
+userSchema.index({ library: 1, studentId: 1 });
+userSchema.index({ library: 1, role: 1, 'membership.status': 1, 'membership.endDate': 1 });
+userSchema.index({ 'pushTokens.token': 1 }, { sparse: true });
+
+userSchema.pre('save', async function hashPassword() {
+  if (!this.isModified('password')) return;
+  this.password = await bcrypt.hash(this.password, config.bcryptRounds);
+});
+
+userSchema.methods.comparePassword = function comparePassword(plain) {
+  return bcrypt.compare(String(plain || ''), this.password || '');
+};
+
+userSchema.set('toJSON', {
+  versionKey: false,
+  transform(doc, ret) {
+    delete ret.password;
+    delete ret.tokenVersion;
+    delete ret.resetPasswordToken;
+    delete ret.resetPasswordExpires;
+    delete ret.qrVersion;
+    delete ret.pushTokens;
+    if (ret.role !== 'student') {
+      delete ret.membership;
+      delete ret.memberNo;
+    }
+    return ret;
+  },
+});
+
+export const User = mongoose.model('User', userSchema, 'users');
+export { MEMBERSHIP_STATUSES };

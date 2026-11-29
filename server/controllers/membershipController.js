@@ -1,0 +1,195 @@
+import { MembershipPlan, StudentMembership, User } from '../models/index.js';
+import { ApiError } from '../utils/ApiError.js';
+import { getPagination, searchRegex, sendPaginated, sendSuccess } from '../utils/http.js';
+import { DAY_MS, dateKey, formatDate } from '../utils/dates.js';
+import { audit } from '../services/audit.js';
+import { notify } from '../services/notifications.js';
+import { refreshPlanSummary } from '../services/libraries.js';
+import { assignMembership, cancelMembership, changeMembershipPlan, effectiveStatus, renewMembership } from '../services/memberships.js';
+import { sendTableExport } from '../services/documents.js';
+import { findLibraryStudent } from './studentController.js';
+
+const PLAN_FIELDS = ['name', 'durationDays', 'price', 'description', 'seatType', 'validFrom', 'validUntil', 'status'];
+
+function applyPlan(plan, b) {
+  for (const key of PLAN_FIELDS) if (b[key] !== undefined) plan[key] = b[key] === '' ? undefined : b[key];
+  if (b.accessRules) {
+    const fullDay = b.accessRules.fullDay !== false;
+    plan.accessRules = {
+      fullDay,
+      startTime: fullDay ? undefined : b.accessRules.startTime,
+      endTime: fullDay ? undefined : b.accessRules.endTime,
+      notes: b.accessRules.notes || undefined,
+    };
+  }
+  if (plan.validFrom && plan.validUntil && plan.validFrom > plan.validUntil) throw ApiError.badRequest('"Valid from" must be before "valid until"');
+}
+
+export async function listPlans(req, res) {
+  const plans = await MembershipPlan.find({ library: req.libraryId }).sort({ status: 1, durationDays: 1, price: 1 }).lean();
+  const counts = await StudentMembership.aggregate([
+    { $match: { library: req.libraryId, status: 'active', endDate: { $gte: new Date() } } },
+    { $group: { _id: '$plan', count: { $sum: 1 } } },
+  ]);
+  const byPlan = new Map(counts.map((c) => [String(c._id), c.count]));
+  return sendSuccess(res, plans.map((p) => ({ ...p, activeMembers: byPlan.get(String(p._id)) || 0 })));
+}
+
+export async function createPlan(req, res) {
+  const plan = new MembershipPlan({ library: req.libraryId, createdBy: req.user._id, seatType: req.library.settings.defaultSeatType });
+  applyPlan(plan, req.body);
+  await plan.save();
+  await refreshPlanSummary(req.libraryId);
+  await audit(req, 'plan.create', { entityType: 'MembershipPlan', entityId: plan._id, details: { name: plan.name, price: plan.price } });
+  return sendSuccess(res, plan, 'Membership plan created', 201);
+}
+
+export async function updatePlan(req, res) {
+  const plan = await MembershipPlan.findOne({ _id: req.params.id, library: req.libraryId });
+  if (!plan) throw ApiError.notFound('Plan not found');
+  applyPlan(plan, req.body);
+  await plan.save(); // existing memberships keep their planSnapshot, so history is never altered
+  await refreshPlanSummary(req.libraryId);
+  await audit(req, 'plan.update', { entityType: 'MembershipPlan', entityId: plan._id, details: req.body });
+  return sendSuccess(res, plan, plan.status === 'inactive' ? 'Plan saved (inactive - hidden from new sign-ups)' : 'Plan saved');
+}
+
+async function loadPlan(libraryId, planId) {
+  const plan = await MembershipPlan.findOne({ _id: planId, library: libraryId });
+  if (!plan) throw ApiError.notFound('Membership plan not found');
+  if (plan.status !== 'active') throw ApiError.badRequest('This plan is inactive. Activate it or choose another plan.');
+  return plan;
+}
+
+const paymentFrom = (b) => ({ method: b.paymentMethod || 'cash', status: b.paymentStatus || 'paid', reference: b.paymentReference, notes: b.notes });
+
+function membershipResponse(res, result, message, status = 201) {
+  return sendSuccess(res, { membership: result.membership, payment: result.payment, seat: result.seat, warning: result.warning }, message, status);
+}
+
+export async function assign(req, res) {
+  const student = await findLibraryStudent(req.libraryId, req.body.studentId);
+  if (!student.isActive) throw ApiError.badRequest('Activate the student account before assigning a membership');
+  const plan = await loadPlan(req.libraryId, req.body.planId);
+  const result = await assignMembership({
+    library: req.library,
+    student,
+    plan,
+    startKey: req.body.startDate,
+    amount: req.body.amount,
+    payment: paymentFrom(req.body),
+    actor: req.user,
+    seatId: req.body.seatId,
+    notes: req.body.notes,
+  });
+  await audit(req, 'membership.assign', { entityType: 'StudentMembership', entityId: result.membership._id, details: { student: student._id, plan: plan.name } });
+  return membershipResponse(res, result, `${plan.name} plan assigned to ${student.name}`);
+}
+
+export async function renew(req, res) {
+  const student = await findLibraryStudent(req.libraryId, req.body.studentId);
+  const planId = req.body.planId || student.membership?.plan;
+  if (!planId) throw ApiError.badRequest('Choose a plan to renew');
+  const plan = await loadPlan(req.libraryId, planId);
+  const result = await renewMembership({ library: req.library, student, plan, amount: req.body.amount, payment: paymentFrom(req.body), actor: req.user, notes: req.body.notes });
+  await audit(req, 'membership.renew', { entityType: 'StudentMembership', entityId: result.membership._id, details: { student: student._id, plan: plan.name } });
+  const tz = req.library.timezone;
+  return membershipResponse(res, result, `Renewed: ${plan.name} from ${formatDate(result.membership.startDate, tz)} to ${formatDate(result.membership.endDate, tz)}`);
+}
+
+export async function changePlan(req, res) {
+  const student = await findLibraryStudent(req.libraryId, req.body.studentId);
+  const plan = await loadPlan(req.libraryId, req.body.planId);
+  const result = await changeMembershipPlan({ library: req.library, student, plan, amount: req.body.amount, payment: paymentFrom(req.body), actor: req.user, seatId: req.body.seatId, notes: req.body.notes });
+  await audit(req, `membership.${result.membership.type}`, { entityType: 'StudentMembership', entityId: result.membership._id, details: { student: student._id, plan: plan.name } });
+  return membershipResponse(res, result, `${student.name} moved to the ${plan.name} plan (${result.membership.type})`);
+}
+
+export async function cancel(req, res) {
+  const membership = await StudentMembership.findOne({ _id: req.params.id, library: req.libraryId });
+  if (!membership) throw ApiError.notFound('Membership not found');
+  const wasPending = membership.status === 'pending';
+  const updated = await cancelMembership(membership, { library: req.library, reason: req.body.reason });
+  await audit(req, wasPending ? 'membership.request_rejected' : 'membership.cancel', { entityType: 'StudentMembership', entityId: membership._id, details: { reason: req.body.reason } });
+  await notify({
+    library: req.library,
+    recipients: [membership.student],
+    type: 'system',
+    title: wasPending ? 'Membership request declined' : 'Membership cancelled',
+    message: `Your ${membership.planSnapshot?.name} ${wasPending ? 'request was declined' : 'membership was cancelled'}${req.body.reason ? `: ${req.body.reason}` : ''}.`,
+    link: '/student/membership',
+  });
+  return sendSuccess(res, updated, wasPending ? 'Request declined' : 'Membership cancelled');
+}
+
+export async function listMemberships(req, res) {
+  const q = req.query;
+  const now = new Date();
+  const filter = { library: req.libraryId };
+  switch (q.status) {
+    case 'active':
+      Object.assign(filter, { status: { $in: ['active', 'upcoming'] }, startDate: { $lte: now }, endDate: { $gte: now } });
+      break;
+    case 'expiring':
+      Object.assign(filter, { status: 'active', endDate: { $gte: now, $lte: new Date(now.getTime() + 7 * DAY_MS) } });
+      break;
+    case 'expired':
+      Object.assign(filter, { status: { $in: ['active', 'expired'] }, endDate: { $lt: now } });
+      break;
+    case 'upcoming':
+      Object.assign(filter, { status: { $in: ['upcoming', 'active'] }, startDate: { $gt: now } });
+      break;
+    case 'pending':
+    case 'cancelled':
+      filter.status = q.status;
+      break;
+    default:
+  }
+  if (q.student) filter.student = q.student;
+  if (q.plan) filter.plan = q.plan;
+  if (q.search && String(q.search).trim()) {
+    filter.student = { $in: await User.find({ library: req.libraryId, role: 'student', name: searchRegex(q.search) }).distinct('_id') };
+  }
+  const sort = q.status === 'expiring' ? { endDate: 1 } : q.status === 'pending' ? { createdAt: -1 } : { startDate: -1 };
+  const tz = req.library.timezone;
+
+  if (q.format === 'pdf' || q.format === 'xlsx') {
+    const rows = await StudentMembership.find(filter).sort(sort).limit(10000).populate('student', 'name memberNo mobile').lean();
+    return sendTableExport(res, q.format, {
+      title: 'Memberships',
+      subtitle: q.status ? `Status: ${q.status}` : 'All memberships',
+      libraryName: req.library.name,
+      filename: `memberships-${dateKey(now, tz)}`,
+      summary: [['Records', rows.length], ['Total value', `Rs. ${rows.reduce((s, r) => s + (r.amount || 0), 0).toLocaleString('en-IN')}`]],
+      columns: [
+        { header: 'Member No.', key: 'memberNo', width: 11 },
+        { header: 'Student', key: 'name', width: 26 },
+        { header: 'Mobile', key: 'mobile', width: 13 },
+        { header: 'Plan', key: 'plan', width: 18 },
+        { header: 'Type', key: 'type', width: 11 },
+        { header: 'Start', key: 'start', width: 13 },
+        { header: 'End', key: 'end', width: 13 },
+        { header: 'Status', key: 'status', width: 11 },
+        { header: 'Amount', key: 'amount', width: 11, numFmt: '#,##0.00' },
+      ],
+      rows: rows.map((m) => ({
+        memberNo: m.student?.memberNo,
+        name: m.student?.name,
+        mobile: m.student?.mobile,
+        plan: m.planSnapshot?.name,
+        type: m.type,
+        start: formatDate(m.startDate, tz),
+        end: formatDate(m.endDate, tz),
+        status: effectiveStatus(m, now),
+        amount: m.amount,
+      })),
+    });
+  }
+
+  const { page, limit, skip } = getPagination(q);
+  const [items, total] = await Promise.all([
+    StudentMembership.find(filter).sort(sort).skip(skip).limit(limit).populate('student', 'name memberNo mobile avatar').populate('payment', 'status method amount receiptNo').lean(),
+    StudentMembership.countDocuments(filter),
+  ]);
+  return sendPaginated(res, items.map((m) => ({ ...m, status: effectiveStatus(m, now) })), { page, limit, total });
+}

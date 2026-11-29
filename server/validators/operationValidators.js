@@ -1,0 +1,186 @@
+import { body, query } from 'express-validator';
+import {
+  amountField,
+  booleanField,
+  dayKeyBody,
+  dayKeyQuery,
+  emailField,
+  exportFormatRule,
+  methodField,
+  mobileField,
+  optionalId,
+  optionalText,
+  paginationRules,
+  passwordField,
+  requiredId,
+  requiredText,
+  timeField,
+} from './common.js';
+
+// ---- Students (librarian) ----
+export const createStudentRules = [
+  requiredText('name', 'Full name'),
+  emailField(),
+  mobileField(),
+  optionalText('studentId', 'Student ID', 50),
+  optionalText('college', 'College/University', 150),
+  optionalText('notes', 'Notes', 1000),
+  passwordField().optional({ values: 'falsy' }),
+  optionalId('planId', 'membership plan'),
+  amountField('amount', { optional: true }),
+  methodField('paymentMethod'),
+  body('paymentStatus').optional().isIn(['paid', 'pending']).withMessage('Payment status must be paid or pending'),
+  optionalText('paymentReference', 'Payment reference', 100),
+  optionalId('seatId', 'seat'),
+  dayKeyBody('startDate', 'Start date'),
+];
+
+export const updateStudentRules = [
+  body('name', 'Name cannot be empty').optional().isString().trim().notEmpty().isLength({ max: 100 }),
+  emailField('email', { optional: true }),
+  mobileField('mobile', 'mobile number', { optional: true }),
+  optionalText('studentId', 'Student ID', 50),
+  optionalText('college', 'College/University', 150),
+  optionalText('notes', 'Notes', 1000),
+  booleanField('isActive'),
+];
+
+export const studentStatusRules = [body('isActive').isBoolean().withMessage('isActive must be true or false').toBoolean()];
+
+export const listStudentsRules = [
+  ...paginationRules,
+  exportFormatRule,
+  query('status').optional({ values: 'falsy' }).isIn(['active', 'inactive']),
+  query('membership').optional({ values: 'falsy' }).isIn(['none', 'pending', 'upcoming', 'active', 'expired', 'cancelled', 'expiring']),
+  query('search').optional().isString().isLength({ max: 100 }),
+];
+
+// ---- Attendance ----
+export const manualAttendanceRules = [requiredId('studentId', 'student'), optionalId('seatId', 'seat')];
+export const scanRules = [
+  body('qrData', 'QR data is required').isString().trim().notEmpty().isLength({ max: 300 }),
+  body('action').optional().isIn(['auto', 'check-in', 'check-out']).withMessage('Invalid scan action'),
+  optionalId('seatId', 'seat'),
+];
+export const attendanceListRules = [
+  ...paginationRules,
+  exportFormatRule,
+  dayKeyQuery('date'),
+  dayKeyQuery('from'),
+  dayKeyQuery('to'),
+  query('student').optional({ values: 'falsy' }).isMongoId(),
+  query('status').optional({ values: 'falsy' }).isIn(['in', 'out']),
+];
+
+// ---- Seats ----
+const seatText = (field, label, max) => body(field).optional({ values: 'falsy' }).isString().trim().isLength({ min: 1, max }).withMessage(`${label} must be 1-${max} characters`);
+export const createSeatRules = [
+  body('mode').optional().isIn(['single', 'bulk']),
+  body('number', 'Seat number is required').if(body('mode').not().equals('bulk')).isString().trim().notEmpty().isLength({ max: 20 }),
+  body('prefix').if(body('mode').equals('bulk')).optional().isString().trim().isLength({ max: 10 }).withMessage('Prefix must be at most 10 characters'),
+  body('start').if(body('mode').equals('bulk')).isInt({ min: 0, max: 99999 }).withMessage('Start number is required').toInt(),
+  body('count').if(body('mode').equals('bulk')).isInt({ min: 1, max: 300 }).withMessage('You can add 1-300 seats at a time').toInt(),
+  seatText('floor', 'Floor', 40),
+  seatText('room', 'Room', 40),
+  optionalText('notes', 'Notes', 200),
+];
+export const updateSeatRules = [
+  body('number', 'Seat number must be 1-20 characters').optional().isString().trim().notEmpty().isLength({ max: 20 }).withMessage('Seat number must be 1-20 characters'),
+  seatText('floor', 'Floor', 40),
+  seatText('room', 'Room', 40),
+  optionalText('notes', 'Notes', 200),
+  body('status').optional().isIn(['available', 'maintenance']).withMessage('Status can only be set to available or maintenance'),
+];
+export const assignSeatRules = [
+  requiredId('seatId', 'seat'),
+  requiredId('studentId', 'student'),
+  body('mode').isIn(['reserve', 'occupy']).withMessage('Choose reserve (fixed seat) or occupy (current visit)'),
+];
+export const releaseSeatRules = [requiredId('seatId', 'seat'), body('type').optional().isIn(['all', 'reservation', 'occupancy'])];
+
+// ---- Membership plans ----
+const planRules = (optional) => {
+  const req = (chain) => (optional ? chain.optional() : chain);
+  return [
+    req(body('name', 'Plan name is required')).isString().trim().notEmpty().isLength({ max: 80 }),
+    req(body('durationDays')).isInt({ min: 1, max: 1095 }).withMessage('Duration must be 1-1095 days').toInt(),
+    req(body('price')).isFloat({ min: 0, max: 1_000_000 }).withMessage('Price must be between 0 and 10,00,000').toFloat(),
+    optionalText('description', 'Description', 1000),
+    body('seatType').optional().isIn(['flexible', 'fixed']).withMessage('Seat allocation must be flexible or fixed'),
+    body('accessRules.fullDay').optional().isBoolean().toBoolean(),
+    timeField('accessRules.startTime', 'Access start time'),
+    timeField('accessRules.endTime', 'Access end time'),
+    body('accessRules').optional().custom((rules) => {
+      if (rules && rules.fullDay === false && (!rules.startTime || !rules.endTime)) throw new Error('Set access start and end times, or allow full-day access');
+      return true;
+    }),
+    optionalText('accessRules.notes', 'Access notes', 300),
+    body('validFrom').optional({ values: 'falsy' }).isISO8601().withMessage('Valid-from must be a date').toDate(),
+    body('validUntil').optional({ values: 'falsy' }).isISO8601().withMessage('Valid-until must be a date').toDate(),
+    body('status').optional().isIn(['active', 'inactive']),
+  ];
+};
+export const createPlanRules = planRules(false);
+export const updatePlanRules = planRules(true);
+
+const paymentRules = [
+  amountField('amount', { optional: true }),
+  methodField('paymentMethod'),
+  body('paymentStatus').optional().isIn(['paid', 'pending']).withMessage('Payment status must be paid or pending'),
+  optionalText('paymentReference', 'Payment reference', 100),
+  optionalText('notes', 'Notes', 500),
+];
+export const assignMembershipRules = [requiredId('studentId', 'student'), requiredId('planId', 'plan'), optionalId('seatId', 'seat'), dayKeyBody('startDate', 'Start date'), ...paymentRules];
+export const renewMembershipRules = [requiredId('studentId', 'student'), optionalId('planId', 'plan'), ...paymentRules];
+export const changePlanRules = [requiredId('studentId', 'student'), requiredId('planId', 'plan'), optionalId('seatId', 'seat'), ...paymentRules];
+export const cancelMembershipRules = [optionalText('reason', 'Reason', 300)];
+export const listMembershipRules = [
+  ...paginationRules,
+  exportFormatRule,
+  query('status').optional({ values: 'falsy' }).isIn(['pending', 'upcoming', 'active', 'expired', 'cancelled', 'expiring']),
+  query('student').optional({ values: 'falsy' }).isMongoId(),
+  query('plan').optional({ values: 'falsy' }).isMongoId(),
+];
+export const membershipRequestRules = [requiredId('planId', 'plan'), body('method').isIn(['cash', 'upi']).withMessage('Choose cash or UPI')];
+
+// ---- Payments ----
+export const recordPaymentRules = [
+  requiredId('studentId', 'student'),
+  amountField('amount', { min: 0.01 }),
+  body('method').isIn(['cash', 'upi']).withMessage('Payment method must be cash or UPI'),
+  body('status').optional().isIn(['paid', 'pending']),
+  body('purpose').optional().isIn(['membership', 'renewal', 'other']),
+  requiredText('description', 'Description', 200),
+  optionalText('reference', 'Reference', 100),
+  optionalText('notes', 'Notes', 500),
+  dayKeyBody('dueDate', 'Due date'),
+];
+export const confirmPaymentRules = [body('method').optional().isIn(['cash', 'upi']).withMessage('Payment method must be cash or UPI'), optionalText('reference', 'Reference', 100)];
+export const refundRules = [amountField('amount', { optional: true, min: 0.01 }), requiredText('reason', 'Refund reason', 300), booleanField('cancelMembership')];
+export const listPaymentRules = [
+  ...paginationRules,
+  exportFormatRule,
+  dayKeyQuery('from'),
+  dayKeyQuery('to'),
+  query('status').optional({ values: 'falsy' }).isIn(['pending', 'paid', 'failed', 'refunded', 'partially_refunded', 'cancelled']),
+  query('method').optional({ values: 'falsy' }).isIn(['cash', 'upi', 'online']),
+  query('student').optional({ values: 'falsy' }).isMongoId(),
+];
+export const gatewayOrderRules = [optionalId('planId', 'plan'), optionalId('paymentId', 'payment')];
+export const gatewayVerifyRules = [
+  body('razorpay_order_id').isString().notEmpty().isLength({ max: 100 }),
+  body('razorpay_payment_id').isString().notEmpty().isLength({ max: 100 }),
+  body('razorpay_signature').isString().notEmpty().isLength({ max: 200 }),
+];
+
+// ---- Reports ----
+export const reportRangeRules = [...paginationRules, exportFormatRule, dayKeyQuery('from'), dayKeyQuery('to')];
+
+// ---- Announcements ----
+export const announcementRules = [
+  requiredText('title', 'Title', 150),
+  requiredText('message', 'Message', 2000),
+  body('type').optional().isIn(['general', 'schedule_change', 'holiday', 'urgent']),
+  booleanField('sendEmail'),
+  booleanField('sendSms'),
+];

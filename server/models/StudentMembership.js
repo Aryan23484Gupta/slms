@@ -1,0 +1,48 @@
+import mongoose from 'mongoose';
+
+const { Schema } = mongoose;
+
+export const MEMBERSHIP_RECORD_STATUSES = ['pending', 'upcoming', 'active', 'expired', 'cancelled'];
+
+const studentMembershipSchema = new Schema(
+  {
+    library: { type: Schema.Types.ObjectId, ref: 'Library', required: true },
+    student: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    plan: { type: Schema.Types.ObjectId, ref: 'MembershipPlan', required: true },
+    // Snapshot so history stays correct even if the plan is edited or deactivated later.
+    planSnapshot: {
+      name: String,
+      durationDays: Number,
+      price: Number,
+      seatType: String,
+      accessRules: { fullDay: Boolean, startTime: String, endTime: String },
+    },
+    startDate: { type: Date, required: true },
+    endDate: { type: Date, required: true }, // inclusive end (23:59:59.999 local time)
+    status: { type: String, enum: MEMBERSHIP_RECORD_STATUSES, default: 'active' },
+    type: { type: String, enum: ['new', 'renewal', 'upgrade', 'downgrade'], default: 'new' },
+    previousMembership: { type: Schema.Types.ObjectId, ref: 'StudentMembership' },
+    payment: { type: Schema.Types.ObjectId, ref: 'Payment' },
+    amount: { type: Number, default: 0, min: 0 },
+    seat: { type: Schema.Types.ObjectId, ref: 'Seat' },
+    requestedBy: { type: String, enum: ['librarian', 'student'], default: 'librarian' },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    notes: { type: String, trim: true, maxlength: 500 },
+    activatedAt: Date,
+    cancelledAt: Date,
+    cancelReason: { type: String, trim: true, maxlength: 300 },
+    reminderSentAt: Date,
+    expiredNotifiedAt: Date,
+  },
+  { timestamps: true },
+);
+
+studentMembershipSchema.index({ library: 1, student: 1, startDate: -1 });
+studentMembershipSchema.index({ library: 1, status: 1, endDate: 1 });
+studentMembershipSchema.index({ status: 1, endDate: 1 });
+studentMembershipSchema.index({ status: 1, startDate: 1 });
+studentMembershipSchema.index({ student: 1, endDate: -1 });
+
+studentMembershipSchema.set('toJSON', { versionKey: false });
+
+export const StudentMembership = mongoose.model('StudentMembership', studentMembershipSchema, 'studentMemberships');

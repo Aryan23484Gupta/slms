@@ -1,0 +1,21 @@
+import { Router } from 'express';
+import * as comms from '../controllers/communicationController.js';
+import { authenticate, authorize, librarianOnly, loadLibrary } from '../middleware/auth.js';
+import { validate } from '../middleware/validate.js';
+import { idParam, paginationRules } from '../validators/common.js';
+import { announcementRules } from '../validators/operationValidators.js';
+
+export const notificationRoutes = Router();
+notificationRoutes.use(authenticate);
+notificationRoutes.get('/', validate(paginationRules), comms.listNotifications);
+notificationRoutes.get('/unread-count', comms.unreadCount);
+notificationRoutes.patch('/read-all', comms.markAllRead);
+notificationRoutes.patch('/:id/read', validate([idParam()]), comms.markRead);
+
+export const announcementRoutes = Router();
+announcementRoutes.get('/', authenticate, authorize('librarian', 'student'), loadLibrary, validate(paginationRules), comms.listAnnouncements);
+announcementRoutes.post('/', ...librarianOnly, validate(announcementRules), comms.createAnnouncement);
+announcementRoutes.delete('/:id', ...librarianOnly, validate([idParam()]), comms.deleteAnnouncement);
+
+export const auditRoutes = Router();
+auditRoutes.get('/', authenticate, authorize('librarian', 'admin'), validate(paginationRules), comms.listAuditLogs);
