@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { colors } from '../theme';
-import { capitalize, formatCurrency, formatDate } from '../lib/format';
+import { capitalize, formatCurrency, formatDate, paymentDisplayStatus } from '../lib/format';
 import { ReceiptIcon } from './icons';
 import { AppText, StatusBadge } from './ui';
 
@@ -27,11 +27,17 @@ export function PaymentRow({ payment: p, onPress, showStudent = false, right }) 
           {formatDate(when)} · {String(p.method || '').toUpperCase()}
           {p.receiptNo ? ` · ${p.receiptNo}` : ''}
         </AppText>
+        {p.utr ? <AppText variant="tiny">UTR {p.utr}</AppText> : null}
+        {p.verification?.status === 'rejected' && p.verification.rejectionReason ? (
+          <AppText variant="tiny" color={colors.dangerText}>
+            Rejected: {p.verification.rejectionReason}
+          </AppText>
+        ) : null}
         {p.refundedAmount > 0 ? <AppText variant="tiny" color={colors.violet}>Refunded {formatCurrency(p.refundedAmount)}</AppText> : null}
       </View>
       <View style={styles.right}>
         <AppText variant="subheading">{formatCurrency(p.amount)}</AppText>
-        <StatusBadge status={p.status} />
+        <StatusBadge status={paymentDisplayStatus(p)} />
         {right || null}
       </View>
       {onPress && hasReceipt(p) ? <ReceiptIcon color={colors.faint} size={18} /> : null}

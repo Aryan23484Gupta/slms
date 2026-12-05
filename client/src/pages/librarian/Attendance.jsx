@@ -24,7 +24,7 @@ function ScanResult({ result }) {
       <div className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4" role="alert">
         <XCircle className="mt-0.5 size-5 shrink-0 text-danger" />
         <div>
-          <p className="font-medium text-red-900">{result.code === 'DUPLICATE_SCAN' ? 'Already recorded' : 'Entry not recorded'}</p>
+          <p className="font-medium text-red-900">{result.code === 'DUPLICATE_SCAN' ? 'Already recorded' : result.code === 'CARD_INVALID' ? 'ID card not valid - entry not recorded' : 'Entry not recorded'}</p>
           <p className="text-sm text-red-800">{result.error}</p>
         </div>
       </div>
@@ -174,7 +174,7 @@ export default function AttendanceDesk() {
     <>
       <PageHeader
         title="Entry & exit"
-        description="Scan student QR codes or check students in and out manually."
+        description="Scan a student's entry QR code or ID card, or check students in and out manually."
         actions={
           <Button variant="secondary" icon={RefreshCw} onClick={refreshAll}>
             Refresh

@@ -6,6 +6,22 @@ export const PAYMENT_METHODS = ['cash', 'upi', 'online'];
 export const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded', 'partially_refunded', 'cancelled'];
 export const REVENUE_STATUSES = ['paid', 'partially_refunded', 'refunded'];
 
+export const UTR_PATTERN = /^[A-Z0-9]{12,22}$/;
+export const VERIFICATION_STATUSES = ['not_required', 'awaiting_utr', 'submitted', 'approved', 'rejected'];
+
+const verificationEventSchema = new Schema(
+  {
+    action: { type: String, enum: ['submitted', 'approved', 'rejected', 'resubmitted'], required: true },
+    utr: String,
+    amount: Number,
+    reason: { type: String, trim: true, maxlength: 300 },
+    by: { type: Schema.Types.ObjectId, ref: 'User' },
+    byRole: String,
+    at: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
 const refundSchema = new Schema(
   {
     amount: { type: Number, required: true, min: 0.01 },
@@ -32,6 +48,22 @@ const paymentSchema = new Schema(
     purpose: { type: String, enum: ['membership', 'renewal', 'upgrade', 'downgrade', 'other'], default: 'membership' },
     description: { type: String, trim: true, maxlength: 200 },
     reference: { type: String, trim: true, maxlength: 100 }, // e.g. UPI transaction ID
+    // UPI transaction reference (UTR) submitted by the student. Unique across the platform while it is
+    // attached to a payment; a rejected UTR moves to verification.history so the student can resubmit.
+    utr: { type: String, trim: true, uppercase: true, match: UTR_PATTERN },
+    // Manual verification of student-submitted UPI payments. Entering a UTR never marks a payment paid:
+    // only a librarian approval (or a verified gateway payment) does.
+    verification: {
+      status: { type: String, enum: VERIFICATION_STATUSES, default: 'not_required' },
+      submittedAmount: Number,
+      screenshot: String, // private file key (served only through an authorised endpoint)
+      submittedAt: Date,
+      reviewedAt: Date,
+      reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+      rejectionReason: { type: String, trim: true, maxlength: 300 },
+      attempts: { type: Number, default: 0 },
+      history: { type: [verificationEventSchema], default: [] },
+    },
     gateway: {
       provider: String,
       orderId: String,
@@ -56,6 +88,8 @@ paymentSchema.index({ library: 1, paidAt: -1 });
 paymentSchema.index({ library: 1, student: 1, createdAt: -1 });
 paymentSchema.index({ 'gateway.orderId': 1 }, { unique: true, partialFilterExpression: { 'gateway.orderId': { $type: 'string' } } });
 paymentSchema.index({ status: 1, createdAt: 1 });
+paymentSchema.index({ utr: 1 }, { unique: true, partialFilterExpression: { utr: { $type: 'string' } } });
+paymentSchema.index({ library: 1, 'verification.status': 1, 'verification.submittedAt': -1 });
 
 paymentSchema.virtual('netAmount').get(function netAmount() {
   return Math.max(0, (this.amount || 0) - (this.refundedAmount || 0));

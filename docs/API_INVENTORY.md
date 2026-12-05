@@ -1,6 +1,6 @@
 # SLMS API inventory
 
-This inventory was checked against the Express route declarations in `server/routes/`, plus the webhook mounted in `server/app.js`. It documents the 97 registered HTTP endpoints currently in this repository. Paths below are relative to `/api`; for example, `GET /locations/states` means `GET https://<api-host>/api/locations/states`.
+This inventory was checked against the Express route declarations in `server/routes/`, plus the webhook mounted in `server/app.js`. It documents the 118 registered HTTP endpoints currently in this repository. Paths below are relative to `/api`; for example, `GET /locations/states` means `GET https://<api-host>/api/locations/states`.
 
 ## Access and client labels
 
@@ -47,13 +47,13 @@ This inventory was checked against the Express route declarations in `server/rou
 | GET | `/locations/cities/:stateId` | List districts/cities for a state; optional `search` | Public | W, A |
 | GET | `/libraries` | Discover and filter approved libraries; supports location, text, PIN, features, price, sort and pagination filters | Public | W, A |
 | GET | `/libraries/mine` | Read the current librarian's library | Bearer: librarian | W |
-| PUT | `/libraries/mine/logo` | Replace the current library logo | Bearer: librarian | W |
-| POST | `/libraries/mine/images` | Add library images | Bearer: librarian | W |
-| DELETE | `/libraries/mine/images` | Remove a library image by URL | Bearer: librarian | W |
+| PUT | `/libraries/mine/logo` | Replace the current library logo | Bearer: librarian (library owner) | W, A |
+| POST | `/libraries/mine/images` | Add library images | Bearer: librarian (library owner) | W, A |
+| DELETE | `/libraries/mine/images` | Remove a library image by URL | Bearer: librarian (library owner) | W, A |
 | POST | `/libraries` | Admin creates a library and librarian account | Bearer: admin | W |
 | GET | `/libraries/:id` | Read a library by database ID or public library code; optional auth permits owner/admin preview | Optional bearer | W, A |
 | GET | `/libraries/:id/seats` | Read public seat availability for a library | Optional bearer | W |
-| PUT | `/libraries/:id` | Update the current librarian's library settings | Bearer: librarian | W |
+| PUT | `/libraries/:id` | Update the library's settings, including payment settings (UPI ID) and plan-change policy | Bearer: librarian (library owner) | W, A |
 
 ## Platform admin
 
@@ -87,7 +87,8 @@ This inventory was checked against the Express route declarations in `server/rou
 | GET | `/me/dashboard` | Student dashboard data | Bearer: student | W, A |
 | GET | `/me/qr` | Read the signed-in student's QR code | Bearer: student | W, A |
 | GET | `/me/membership` | Read current and pending membership details | Bearer: student | W, A |
-| POST | `/me/membership/request` | Request a membership plan | Bearer: student | W, A |
+| GET | `/me/membership/upi` | Library UPI ID, amount and QR for a plan (shown in the request form) | Bearer: student | W, A |
+| POST | `/me/membership/request` | Request a membership plan (Cash, or UPI with UTR + amount in the same request) | Bearer: student | W, A |
 | DELETE | `/me/membership/request/:id` | Cancel a pending membership request | Bearer: student | W, A |
 | GET | `/me/attendance` | Read own attendance history; supports date filters | Bearer: student | W, A |
 | GET | `/me/study-hours` | Read own study-hour totals; supports date filters | Bearer: student | W, A |
@@ -121,8 +122,8 @@ This inventory was checked against the Express route declarations in `server/rou
 | Method | API endpoint | Purpose | Authentication | Used by |
 |---|---|---|---|---|
 | GET | `/memberships/plans` | List plans for the librarian's library | Bearer: librarian | W |
-| POST | `/memberships/plans` | Create a membership plan | Bearer: librarian | W |
-| PUT | `/memberships/plans/:id` | Update plan details or status | Bearer: librarian | W |
+| POST | `/memberships/plans` | Create a membership plan | Bearer: librarian (library owner) | W, A |
+| PUT | `/memberships/plans/:id` | Update plan details or status | Bearer: librarian (library owner) | W, A |
 | GET | `/memberships` | List/filter memberships | Bearer: librarian | W |
 | POST | `/memberships/assign` | Assign a plan to a student | Bearer: librarian | W, A |
 | POST | `/memberships/renew` | Renew a student's plan | Bearer: librarian | W, A |
@@ -168,6 +169,33 @@ This inventory was checked against the Express route declarations in `server/rou
 | POST | `/announcements` | Create a library announcement | Bearer: librarian | W |
 | DELETE | `/announcements/:id` | Delete a library announcement | Bearer: librarian | W |
 | GET | `/audit-logs` | Read library/platform audit records; supports pagination | Bearer: librarian/admin | W |
+
+## Membership lifecycle, UPI verification and ID cards
+
+Added for web/Android parity. Details in [API.md](API.md).
+
+| Method | API endpoint | Purpose | Authentication | Used by |
+|---|---|---|---|---|
+| POST | `/students/:id/remove` | Remove a student from the library (reason required; history kept) | Bearer: librarian | W, A |
+| POST | `/students/:id/restore` | Restore a removed student | Bearer: librarian | W, A |
+| GET | `/students/:id/history` | Membership event timeline | Bearer: librarian | W, A |
+| GET | `/students/:id/id-card` | ID card data with QR | Bearer: librarian | W, A |
+| GET | `/students/:id/id-card/download` | ID card PNG or PDF | Bearer: librarian | W, A |
+| POST | `/students/:id/id-card/regenerate` | Replace the card token (old cards stop verifying) | Bearer: librarian | W, A |
+| GET | `/memberships/change-plan/preview` | Price-difference quote for a plan change | Bearer: librarian | W, A |
+| GET | `/memberships/:id/reactivation` | Reactivation options (resume / renew) | Bearer: librarian | W, A |
+| POST | `/memberships/:id/reactivate` | Reactivate an expired or cancelled membership | Bearer: librarian | W, A |
+| GET | `/payments/verifications` | UPI payments awaiting or after review | Bearer: librarian | W, A |
+| GET | `/payments/:id/verification` | One UPI payment with UTR, amounts and history | Bearer: librarian | W, A |
+| POST | `/payments/:id/approve` | Approve a submitted UTR (activates the membership) | Bearer: librarian | W, A |
+| POST | `/payments/:id/reject` | Reject a submitted UTR with a reason | Bearer: librarian | W, A |
+| GET | `/payments/:id/screenshot` | Private payment screenshot | Bearer: librarian/student (own) | W, A |
+| GET | `/me/payments/:id/upi` | Library UPI details, UPI link and QR for a pending payment | Bearer: student | W, A |
+| POST | `/me/payments/:id/utr` | Submit UTR (and optional screenshot) | Bearer: student | W, A |
+| GET | `/me/history` | Own membership timeline | Bearer: student | W, A |
+| GET | `/me/id-card` | Own ID card data | Bearer: student | W, A |
+| GET | `/me/id-card/download` | Own ID card PNG or PDF | Bearer: student | W, A |
+| GET | `/verify/:token` | ID card verification for the librarian's own students (rate-limited) | Bearer: librarian | W, A |
 
 ## APIs not present
 

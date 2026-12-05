@@ -23,6 +23,7 @@ export async function createPayment({
   actor,
   notes,
   gateway,
+  verification,
 }) {
   const payment = new Payment({
     library: library._id,
@@ -39,6 +40,7 @@ export async function createPayment({
     createdBy: actor?._id,
     notes,
     gateway,
+    verification,
   });
   if (status === 'paid') {
     payment.paidAt = new Date();
@@ -53,13 +55,26 @@ export async function createPayment({
  * Atomically moves a pending payment to paid. Idempotent: returns { changed: false } when the
  * payment was already processed (e.g. gateway verification and webhook arriving together).
  */
-export async function markPaymentPaid(paymentId, { library, actor, method, reference, gatewayPaymentId }) {
-  const set = { status: 'paid', paidAt: new Date(), receiptNo: await nextReceiptNo(library) };
+export async function markPaymentPaid(paymentId, { library, actor, method, reference, gatewayPaymentId, requireVerification }) {
+  const now = new Date();
+  const set = { status: 'paid', paidAt: now, receiptNo: await nextReceiptNo(library) };
   if (actor) set.confirmedBy = actor._id;
   if (method) set.method = method;
   if (reference) set.reference = reference;
   if (gatewayPaymentId) set['gateway.paymentId'] = gatewayPaymentId;
-  const updated = await Payment.findOneAndUpdate({ _id: paymentId, library: library._id, status: 'pending' }, { $set: set }, { returnDocument: 'after' });
+  const filter = { _id: paymentId, library: library._id, status: 'pending' };
+  if (requireVerification) filter['verification.status'] = requireVerification;
+  const current = await Payment.findOne(filter).select('verification utr').lean();
+  const update = { $set: set };
+  // A student-submitted UPI payment confirmed by the librarian counts as an approved verification.
+  if (current && actor && current.verification?.status && current.verification.status !== 'not_required') {
+    set['verification.status'] = 'approved';
+    set['verification.reviewedAt'] = now;
+    set['verification.reviewedBy'] = actor._id;
+    if (current.utr && !reference) set.reference = current.utr;
+    update.$push = { 'verification.history': { action: 'approved', utr: current.utr, amount: current.verification.submittedAmount, by: actor._id, byRole: actor.role, at: now } };
+  }
+  const updated = current ? await Payment.findOneAndUpdate(filter, update, { returnDocument: 'after' }) : null;
   if (!updated) return { payment: await Payment.findById(paymentId), changed: false };
   return { payment: updated, changed: true };
 }

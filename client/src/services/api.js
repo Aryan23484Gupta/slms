@@ -1,6 +1,9 @@
 import axios from 'axios';
 
-export const API_BASE = import.meta.env.VITE_API_URL || '/api';
+const configuredApiBase = String(import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+export const API_BASE = configuredApiBase
+  ? (/\/api$/i.test(configuredApiBase) ? configuredApiBase : `${configuredApiBase}/api`)
+  : '/api';
 const API_ORIGIN = API_BASE.startsWith('http') ? new URL(API_BASE).origin : '';
 const TOKEN_KEY = 'slms_token';
 

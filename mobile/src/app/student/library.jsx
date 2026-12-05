@@ -18,7 +18,7 @@ export default function MyLibrary() {
       <HoursCard library={library} />
       <FacilitiesCard library={library} />
       <RulesCard library={library} />
-      <PlansCard plans={library.plans} />
+      <PlansCard plans={library.plans} payments={library.payments} />
     </Screen>
   );
 }

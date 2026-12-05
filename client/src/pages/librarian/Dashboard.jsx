@@ -10,8 +10,12 @@ import {
   IndianRupee,
   LogIn,
   LogOut,
+  Hourglass,
   RefreshCw,
   ScanLine,
+  ShieldCheck,
+  UserMinus,
+  XCircle,
   UserCheck,
   UserPlus,
   Users,
@@ -21,7 +25,7 @@ import { useFetch } from '../../hooks/useFetch.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { ColumnChart, SeatSegmentedBar } from '../../components/charts/Charts.jsx';
 import { Alert, Avatar, Button, Card, EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../../components/ui/index.js';
-import { formatCompact, formatCurrency, formatDate, formatDayKey, formatMinutes, formatTime } from '../../utils/format.js';
+import { formatCompact, formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus } from '../../utils/format.js';
 
 function SetupChecklist({ stats, setup }) {
   const steps = [
@@ -78,6 +82,20 @@ export default function LibrarianDashboard() {
       />
 
       {data && <SetupChecklist stats={s} setup={data.setup} />}
+      {s.pendingVerifications > 0 && (
+        <Alert
+          tone="warning"
+          className="mb-5"
+          title={`${s.pendingVerifications} UPI payment${s.pendingVerifications > 1 ? 's' : ''} waiting for verification · ${formatCurrency(s.pendingVerificationAmount)}`}
+          action={
+            <Button as={Link} to="/librarian/payments/verification" size="sm" variant="secondary">
+              Verify
+            </Button>
+          }
+        >
+          Memberships start only after you approve the UTR.
+        </Alert>
+      )}
       {s.pendingPayments?.count > 0 && (
         <Alert
           tone="warning"
@@ -102,6 +120,18 @@ export default function LibrarianDashboard() {
         <StatCard label="Expired memberships" value={s.expiredMemberships} icon={CalendarClock} tone="red" loading={!data} hint="Not yet renewed" />
         <StatCard label="Today's revenue" value={formatCurrency(s.todayRevenue)} icon={IndianRupee} tone="green" loading={!data} />
         <StatCard label="This month's revenue" value={formatCurrency(s.monthlyRevenue)} icon={Wallet} tone="green" loading={!data} />
+      </div>
+      <h2 className="mt-6 mb-3 text-sm font-semibold text-slate-700">Memberships & payment verification</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <StatCard label="Active students" value={s.activeStudents} icon={UserCheck} tone="green" loading={!data} hint={data && s.removedStudents ? `${s.removedStudents} removed` : undefined} />
+        <StatCard label="Expired students" value={s.expiredStudents} icon={CalendarClock} tone="red" loading={!data} />
+        <StatCard label="Cancelled memberships" value={s.cancelledMemberships} icon={XCircle} tone="slate" loading={!data} />
+        <StatCard label="Pending applications" value={s.pendingApplications} icon={Hourglass} tone="amber" loading={!data} />
+        <StatCard label="Pending verifications" value={s.pendingVerifications} icon={ShieldCheck} tone="amber" loading={!data} hint={data && s.awaitingUtr ? `${s.awaitingUtr} awaiting UTR` : undefined} />
+        <StatCard label="Approved UPI payments" value={s.approvedPayments} icon={CheckCircle2} tone="green" loading={!data} />
+        <StatCard label="Rejected UPI payments" value={s.rejectedPayments} icon={XCircle} tone="red" loading={!data} />
+        <StatCard label="Total revenue" value={formatCurrency(s.totalRevenue)} icon={IndianRupee} tone="green" loading={!data} hint="All time, after refunds" />
+        <StatCard label="Removed students" value={s.removedStudents} icon={UserMinus} tone="slate" loading={!data} />
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
@@ -239,7 +269,36 @@ export default function LibrarianDashboard() {
         </Card>
       </div>
 
+      <Card title="Recent payments" flush className="mt-5" actions={<Link to="/librarian/payments" className="text-xs font-medium text-primary hover:underline">All payments</Link>}>
+        {data?.recentPayments?.length ? (
+          <ul className="divide-y divide-slate-100">
+            {data.recentPayments.map((p) => (
+              <li key={p._id} className="flex items-center gap-3 px-5 py-2.5">
+                <Avatar src={p.student?.avatar} name={p.student?.name} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm text-slate-800">{p.student?.name || 'Student'}</p>
+                  <p className="truncate text-xs text-slate-500">
+                    {p.description || 'Payment'} · {p.method.toUpperCase()}
+                    {p.utr ? ` · UTR ${p.utr}` : ''} · {formatDateTime(p.paidAt || p.updatedAt)}
+                  </p>
+                </div>
+                <span className="text-sm font-medium whitespace-nowrap text-slate-900">{formatCurrency(p.amount)}</span>
+                <StatusBadge status={paymentDisplayStatus(p)} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState icon={CreditCard} title="No payments yet" />
+        )}
+      </Card>
+
       <div className="mt-5 flex flex-wrap gap-2">
+        <Button as={Link} to="/librarian/payments/verification" variant="secondary" icon={ShieldCheck}>
+          Verify payments
+        </Button>
+        <Button as={Link} to="/librarian/memberships?tab=requests" variant="secondary" icon={Hourglass}>
+          Membership requests
+        </Button>
         <Button as={Link} to="/librarian/students?new=1" variant="secondary" icon={UserPlus}>
           Add student
         </Button>

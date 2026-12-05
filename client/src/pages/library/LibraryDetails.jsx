@@ -51,6 +51,13 @@ function Plans({ plans }) {
             </p>
           )}
           {p.description && <p className="mt-2 text-sm text-slate-600">{p.description}</p>}
+          {p.benefits?.length > 0 && (
+            <ul className="mt-2 list-inside list-disc space-y-0.5 text-sm text-slate-600">
+              {p.benefits.map((b) => (
+                <li key={b}>{b}</li>
+              ))}
+            </ul>
+          )}
         </div>
       ))}
     </div>
@@ -71,6 +78,11 @@ export function LibraryInfo({ library, seats }) {
         )}
         <Card title="Membership plans">
           <Plans plans={library.plans} />
+          {library.payments && (
+            <p className="mt-4 text-xs text-slate-500">
+              Pay by: {[library.payments.cash && 'cash at the desk', library.payments.upi && 'UPI (verified by the library)', library.payments.online && 'online payment'].filter(Boolean).join(', ') || 'contact the library'}
+            </p>
+          )}
         </Card>
         <Card
           title="Seat availability"

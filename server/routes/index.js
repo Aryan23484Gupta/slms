@@ -13,6 +13,9 @@ import paymentRoutes from './paymentRoutes.js';
 import reportRoutes from './reportRoutes.js';
 import { announcementRoutes, auditRoutes, notificationRoutes } from './communicationRoutes.js';
 import { publicConfig } from '../controllers/communicationController.js';
+import { verifyCard } from '../controllers/verifyController.js';
+import { librarianOnly } from '../middleware/auth.js';
+import { verifyLimiter } from '../middleware/rateLimiters.js';
 
 const router = Router();
 
@@ -20,6 +23,8 @@ router.get('/health', (req, res) =>
   res.json({ success: true, status: 'ok', database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', time: new Date() }),
 );
 router.get('/config', publicConfig);
+// ID card check: signed-in librarians only, and only for students of their own library.
+router.get('/verify/:token', verifyLimiter, ...librarianOnly, verifyCard);
 router.use('/auth', authRoutes);
 router.use('/locations', locationRoutes);
 router.use('/libraries', libraryRoutes);

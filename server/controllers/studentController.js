@@ -1,23 +1,27 @@
-import { Attendance, Counter, MembershipPlan, Payment, Seat, StudentMembership, User } from '../models/index.js';
+import { Attendance, Counter, Library, MembershipPlan, Payment, Seat, StudentMembership, User } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
-import { escapeRegex, getPagination, getSort, searchRegex, sendPaginated, sendSuccess } from '../utils/http.js';
+import { escapeRegex, getPagination, getSort, searchRegex, sendPaginated, sendSuccess, setContentDisposition } from '../utils/http.js';
 import { temporaryPassword } from '../utils/security.js';
 import { DAY_MS, addDaysKey, dateKey, formatDate } from '../utils/dates.js';
 import { audit } from '../services/audit.js';
 import { notify } from '../services/notifications.js';
-import { assignMembership, effectiveStatus } from '../services/memberships.js';
+import { assignMembership, effectiveStatus, removeStudentFromLibrary, restoreStudentToLibrary } from '../services/memberships.js';
 import { checkOut } from '../services/attendance.js';
 import { buildQrPayload, qrDataUrl } from '../services/qr.js';
 import { studentAttendanceSummary } from '../services/stats.js';
 import { sendTableExport } from '../services/documents.js';
 import { deleteUpload, fileUrl } from '../middleware/upload.js';
+import { listMembershipEvents } from '../services/membershipEvents.js';
+import { idCardData, idCardPdf, memberNoFromCode, membershipCode, renderIdCardPng, rotateCardToken } from '../services/idCard.js';
 
 const SORTS = { name: 'name', memberNo: 'memberNo', joined: 'createdAt', expiry: 'membership.endDate' };
 
 /** Safe representation of a student for librarian views. */
-export function studentView(s) {
+export function studentView(s, library) {
   if (!s) return null;
   return {
+    membershipId: library ? membershipCode(library, s) : undefined,
+    enrollment: { status: s.enrollment?.status || 'active', removedAt: s.enrollment?.removedAt, removalReason: s.enrollment?.removalReason, restoredAt: s.enrollment?.restoredAt },
     _id: s._id,
     name: s.name,
     email: s.email,
@@ -40,13 +44,19 @@ export async function findLibraryStudent(libraryId, studentId) {
   return student;
 }
 
-function buildFilter(libraryId, q) {
+function buildFilter(library, q) {
+  const libraryId = library._id ?? library;
   const filter = { library: libraryId, role: 'student' };
   if (q.status === 'active') filter.isActive = true;
   if (q.status === 'inactive') filter.isActive = false;
+  // Removed students are hidden unless asked for (they keep their records).
+  if (q.enrollment === 'removed') filter['enrollment.status'] = 'removed';
+  else if (q.enrollment !== 'all') filter['enrollment.status'] = { $ne: 'removed' };
   if (q.membership === 'expiring') {
     filter['membership.status'] = 'active';
     filter['membership.endDate'] = { $lte: new Date(Date.now() + 7 * DAY_MS) };
+  } else if (q.membership === 'inactive') {
+    filter['membership.status'] = { $in: ['none', 'upcoming', null] };
   } else if (q.membership) {
     filter['membership.status'] = q.membership;
   }
@@ -56,6 +66,8 @@ function buildFilter(libraryId, q) {
     const digits = term.replace(/\D/g, '');
     if (digits.length >= 3) or.push({ mobile: { $regex: escapeRegex(digits) } });
     if (/^\d{1,9}$/.test(term)) or.push({ memberNo: Number(term) });
+    const fromCode = library.code ? memberNoFromCode(library, term) : null;
+    if (fromCode) or.push({ memberNo: fromCode });
     filter.$or = or;
   }
   return filter;
@@ -63,7 +75,7 @@ function buildFilter(libraryId, q) {
 
 export async function listStudents(req, res) {
   const q = req.query;
-  const filter = buildFilter(req.libraryId, q);
+  const filter = buildFilter(req.library, q);
   const sort = getSort(q, SORTS, { createdAt: -1 });
 
   if (q.format === 'pdf' || q.format === 'xlsx') {
@@ -75,7 +87,7 @@ export async function listStudents(req, res) {
       filename: `students-${dateKey(new Date(), tz)}`,
       summary: [['Total students', rows.length]],
       columns: [
-        { header: 'Member No.', key: 'memberNo', width: 11 },
+        { header: 'Membership ID', key: 'membershipId', width: 15 },
         { header: 'Name', key: 'name', width: 26 },
         { header: 'Mobile', key: 'mobile', width: 14 },
         { header: 'Email', key: 'email', width: 28 },
@@ -89,6 +101,7 @@ export async function listStudents(req, res) {
       ],
       rows: rows.map((s) => ({
         ...s,
+        membershipId: membershipCode(req.library, s),
         plan: s.membership?.planName || '',
         membershipStatus: s.membership?.status || 'none',
         validTill: s.membership?.endDate ? formatDate(s.membership.endDate, tz) : '',
@@ -106,7 +119,7 @@ export async function listStudents(req, res) {
   const presentBy = new Map(present.map((p) => [String(p.student), p]));
   return sendPaginated(
     res,
-    items.map((s) => ({ ...studentView(s), presence: presentBy.get(String(s._id)) || null })),
+    items.map((s) => ({ ...studentView(s, req.library), presence: presentBy.get(String(s._id)) || null })),
     { page, limit, total },
   );
 }
@@ -115,8 +128,8 @@ export async function getStudent(req, res) {
   const student = await findLibraryStudent(req.libraryId, req.params.id);
   const tz = req.library.timezone;
   const today = dateKey(new Date(), tz);
-  const [memberships, open, reservedSeat, occupiedSeat, pending, lifetime, recent] = await Promise.all([
-    StudentMembership.find({ student: student._id }).sort({ startDate: -1 }).limit(50).lean(),
+  const [memberships, open, reservedSeat, occupiedSeat, pending, lifetime, recent, payments, history] = await Promise.all([
+    StudentMembership.find({ student: student._id }).sort({ startDate: -1 }).limit(50).populate('cancelledBy', 'name').populate('payment', 'status method amount receiptNo utr verification.status').lean(),
     Attendance.findOne({ student: student._id, status: 'in' }).lean(),
     Seat.findOne({ library: req.libraryId, reservedFor: student._id }).select('number floor room status').lean(),
     Seat.findOne({ library: req.libraryId, currentOccupant: student._id }).select('number floor room status').lean(),
@@ -126,10 +139,14 @@ export async function getStudent(req, res) {
       { $group: { _id: null, minutes: { $sum: '$durationMinutes' }, days: { $addToSet: '$date' }, sessions: { $sum: 1 }, lastVisit: { $max: '$checkIn' } } },
     ]),
     studentAttendanceSummary({ library: req.library, studentId: student._id, from: addDaysKey(today, -29), to: today, joinedAt: student.createdAt }),
+    Payment.find({ library: req.libraryId, student: student._id }).sort({ createdAt: -1 }).limit(50).select('-verification.history -refunds').lean(),
+    listMembershipEvents({ library: req.libraryId, student: student._id, limit: 50 }),
   ]);
   const life = lifetime[0];
   return sendSuccess(res, {
-    student: studentView(student),
+    student: studentView(student, req.library),
+    payments,
+    history,
     memberships: memberships.map((m) => ({ ...m, status: effectiveStatus(m) })),
     presence: open ? { checkIn: open.checkIn, seatNumber: open.seatNumber, attendanceId: open._id } : null,
     seats: { reserved: reservedSeat, occupied: occupiedSeat },
@@ -203,7 +220,7 @@ export async function createStudent(req, res) {
   return sendSuccess(
     res,
     {
-      student: studentView(fresh),
+      student: studentView(fresh, library),
       tempPassword,
       membership: membership?.membership || null,
       payment: membership?.payment || null,
@@ -230,7 +247,7 @@ export async function updateStudent(req, res) {
   await student.save();
   if (statusChanged && !student.isActive) await checkOutIfPresent(req, student);
   await audit(req, 'student.update', { entityType: 'User', entityId: student._id, details: { fields: Object.keys(b) } });
-  return sendSuccess(res, studentView(student), 'Student details updated');
+  return sendSuccess(res, studentView(student, req.library), 'Student details updated');
 }
 
 async function checkOutIfPresent(req, student) {
@@ -245,7 +262,7 @@ export async function setStudentStatus(req, res) {
   await student.save();
   if (!student.isActive) await checkOutIfPresent(req, student);
   await audit(req, student.isActive ? 'student.activate' : 'student.deactivate', { entityType: 'User', entityId: student._id });
-  return sendSuccess(res, studentView(student), student.isActive ? 'Account activated' : 'Account deactivated');
+  return sendSuccess(res, studentView(student, req.library), student.isActive ? 'Account activated' : 'Account deactivated');
 }
 
 export async function deleteStudent(req, res) {
@@ -297,18 +314,80 @@ export async function uploadStudentAvatar(req, res) {
   student.avatar = fileUrl('avatars', req.file);
   await student.save();
   deleteUpload(previous);
-  return sendSuccess(res, studentView(student), 'Photo updated');
+  return sendSuccess(res, studentView(student, req.library), 'Photo updated');
 }
 
 /** Lightweight lookup used by pickers (check-in desk, seat assignment, payments). */
 export async function searchStudents(req, res) {
   const term = String(req.query.q || '').trim();
-  const filter = buildFilter(req.libraryId, { search: term, status: req.query.includeInactive ? undefined : 'active' });
+  const filter = buildFilter(req.library, { search: term, status: req.query.includeInactive ? undefined : 'active' });
   const items = await User.find(filter).sort({ name: 1 }).limit(15).select('name memberNo mobile avatar membership isActive').lean();
   const present = await Attendance.find({ status: 'in', student: { $in: items.map((s) => s._id) } }).select('student').lean();
   const presentIds = new Set(present.map((p) => String(p.student)));
   return sendSuccess(
     res,
-    items.map((s) => ({ ...studentView(s), isPresent: presentIds.has(String(s._id)) })),
+    items.map((s) => ({ ...studentView(s, req.library), isPresent: presentIds.has(String(s._id)) })),
   );
+}
+
+// ---------------- Removal, history and ID cards ----------------
+
+/** Removes the student from this library (memberships end, records stay). Reason is mandatory. */
+export async function removeStudent(req, res) {
+  const student = await findLibraryStudent(req.libraryId, req.params.id);
+  const open = await Attendance.exists({ student: student._id, status: 'in' });
+  if (open) await checkOut({ library: req.library, student, actor: req.user });
+  const result = await removeStudentFromLibrary({ library: req.library, student, actor: req.user, reason: req.body.reason });
+  await audit(req, 'student.remove', { entityType: 'User', entityId: student._id, details: { reason: req.body.reason, cancelledMemberships: result.cancelledMemberships } });
+  return sendSuccess(
+    res,
+    { student: studentView(result.student, req.library), cancelledMemberships: result.cancelledMemberships },
+    `${student.name} was removed from the library. Payment and membership history is kept.`,
+  );
+}
+
+export async function restoreStudent(req, res) {
+  const student = await findLibraryStudent(req.libraryId, req.params.id);
+  const updated = await restoreStudentToLibrary({ library: req.library, student, actor: req.user, reason: req.body.reason });
+  await audit(req, 'student.restore', { entityType: 'User', entityId: student._id, details: { reason: req.body.reason } });
+  return sendSuccess(res, studentView(updated, req.library), `${student.name} was restored. Assign or reactivate a membership to give access again.`);
+}
+
+export async function studentHistory(req, res) {
+  const student = await findLibraryStudent(req.libraryId, req.params.id);
+  return sendSuccess(res, await listMembershipEvents({ library: req.libraryId, student: student._id, limit: 200 }));
+}
+
+async function cardFor(req) {
+  const student = await findLibraryStudent(req.libraryId, req.params.id);
+  const library = await Library.findById(req.libraryId).populate('state', 'name').populate('city', 'name').lean();
+  const locationText = [library.city?.name, library.state?.name, library.pincode].filter(Boolean).join(', ');
+  return idCardData({ library, student, locationText });
+}
+
+export async function getStudentIdCard(req, res) {
+  return sendSuccess(res, await cardFor(req));
+}
+
+export async function downloadStudentIdCard(req, res) {
+  const data = await cardFor(req);
+  const png = await renderIdCardPng(data);
+  await audit(req, 'student.id_card_download', { entityType: 'User', entityId: req.params.id, details: { format: req.query.format || 'png' } });
+  const base = `id-card-${data.membershipId}`;
+  if (req.query.format === 'pdf') {
+    res.setHeader('Content-Type', 'application/pdf');
+    setContentDisposition(res, `${base}.pdf`);
+    return res.send(idCardPdf(png, data));
+  }
+  res.setHeader('Content-Type', 'image/png');
+  setContentDisposition(res, `${base}.png`);
+  return res.send(png);
+}
+
+/** Issues a new verification token: previously downloaded/printed cards stop verifying. */
+export async function regenerateStudentIdCard(req, res) {
+  const student = await findLibraryStudent(req.libraryId, req.params.id);
+  await rotateCardToken(student._id);
+  await audit(req, 'student.id_card_regenerated', { entityType: 'User', entityId: student._id });
+  return sendSuccess(res, await cardFor(req), 'New ID card QR issued. Previously downloaded cards no longer verify.');
 }

@@ -312,6 +312,13 @@ describe('HTTP layer (no database required)', () => {
     assert.equal(wrongSecret.status, 401);
   });
 
+  test('librarian login is mounted under the /api prefix', async () => {
+    const apiRoute = await call('/api/auth/librarian/login', { method: 'POST', body: {} });
+    assert.equal(apiRoute.status, 422, 'the login route responds with its input validation error');
+    const missingApiPrefix = await call('/auth/librarian/login', { method: 'POST', body: {} });
+    assert.equal(missingApiPrefix.status, 404, 'the root-level path is not registered');
+  });
+
   test('mobile device registration needs a signed-in user', async () => {
     const res = await call('/api/auth/push-token', { method: 'POST', body: { token: 'ExponentPushToken[xxxxxxxxxxxx]', platform: 'android' } });
     assert.equal(res.status, 401);

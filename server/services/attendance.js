@@ -41,6 +41,7 @@ export async function closeStaleSession(student, library, now = new Date()) {
 export async function checkIn({ library, student, method = 'manual', actor, seatId }) {
   if (String(student.library) !== String(library._id)) throw ApiError.forbidden('This student is not registered with your library', { code: 'WRONG_LIBRARY' });
   if (!student.isActive) throw ApiError.forbidden(`${student.name}'s account is deactivated`, { code: 'ACCOUNT_INACTIVE' });
+  if (student.enrollment?.status === 'removed') throw ApiError.forbidden(`${student.name} has been removed from this library`, { code: 'STUDENT_REMOVED' });
 
   const now = new Date();
   const settings = library.settings || {};

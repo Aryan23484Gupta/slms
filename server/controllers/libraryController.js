@@ -27,7 +27,10 @@ const SETTINGS_KEYS = [
   'entryRules',
   'notifyEmail',
   'notifySms',
+  'planChangePolicy',
 ];
+
+const PAYMENT_KEYS = ['acceptCash', 'acceptUpi', 'acceptOnline', 'upiId', 'upiPayeeName', 'requireUpiScreenshot', 'upiInstructions'];
 
 const canSeeUnlisted = (user, library) => user && (user.role === 'admin' || String(user.library) === String(library._id));
 
@@ -101,7 +104,7 @@ export async function getLibrary(req, res) {
   const library = await findVisibleLibrary(req);
   const plans = await MembershipPlan.find(purchasablePlanFilter(library._id))
     .sort({ durationDays: 1, price: 1 })
-    .select('name durationDays price description seatType accessRules')
+    .select('name durationDays price description seatType accessRules benefits')
     .lean();
   return sendSuccess(res, {
     ...toPublicLibrary(library, { includeStatus: canSeeUnlisted(req.user, library) }),
@@ -119,7 +122,7 @@ export async function getLibrarySeats(req, res) {
 
 export async function getMyLibrary(req, res) {
   const library = await Library.findById(req.libraryId).populate('state', 'name code').populate('city', 'name').populate('country', 'name code').lean();
-  return sendSuccess(res, library);
+  return sendSuccess(res, { ...library, isOwner: !library.owner || String(library.owner) === String(req.user._id) });
 }
 
 export async function updateLibrary(req, res) {
@@ -162,6 +165,20 @@ export async function updateLibrary(req, res) {
       if (b.settings[key] !== undefined) library.settings[key] = b.settings[key];
     }
     changed.push('settings');
+  }
+  if (b.paymentSettings && typeof b.paymentSettings === 'object') {
+    library.paymentSettings ??= {};
+    for (const key of PAYMENT_KEYS) {
+      if (b.paymentSettings[key] !== undefined) library.paymentSettings[key] = b.paymentSettings[key] === '' ? undefined : b.paymentSettings[key];
+    }
+    const ps = library.paymentSettings;
+    if (ps.acceptUpi !== false && !ps.upiId && b.paymentSettings.acceptUpi === true) {
+      throw ApiError.unprocessable('Enter the library UPI ID to accept UPI payments', [{ field: 'paymentSettings.upiId', message: 'Enter the library UPI ID' }]);
+    }
+    if (ps.acceptCash === false && ps.acceptUpi === false && ps.acceptOnline === false) {
+      throw ApiError.unprocessable('Keep at least one payment method enabled', [{ field: 'paymentSettings', message: 'Keep at least one payment method enabled' }]);
+    }
+    changed.push('paymentSettings');
   }
 
   let resubmitted = false;

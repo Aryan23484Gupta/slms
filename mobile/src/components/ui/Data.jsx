@@ -25,6 +25,10 @@ const STATUS = {
   in: ['green', 'Inside'],
   upcoming: ['blue', 'Upcoming'],
   pending: ['amber', 'Pending'],
+  pending_verification: ['amber', 'Pending verification'],
+  awaiting_payment: ['amber', 'Awaiting payment'],
+  submitted: ['amber', 'Pending verification'],
+  awaiting_utr: ['amber', 'Awaiting UTR'],
   expiring: ['amber', 'Expiring'],
   partially_refunded: ['violet', 'Part refunded'],
   refunded: ['violet', 'Refunded'],
@@ -36,6 +40,7 @@ const STATUS = {
   out: ['gray', 'Checked out'],
   none: ['gray', 'No plan'],
   inactive: ['gray', 'Inactive'],
+  removed: ['red', 'Removed'],
 };
 
 export function StatusBadge({ status, style }) {

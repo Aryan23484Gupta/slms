@@ -36,7 +36,7 @@ export default function LibraryDetails() {
         {library.status && library.status !== 'approved' ? <Banner tone="warning" title="Preview" message="This library is waiting for approval and is not listed yet." /> : null}
         <ContactCard library={library} />
         <SeatsCard library={library} />
-        <PlansCard plans={library.plans} />
+        <PlansCard plans={library.plans} payments={library.payments} />
         <FacilitiesCard library={library} />
         <HoursCard library={library} />
         <RulesCard library={library} />

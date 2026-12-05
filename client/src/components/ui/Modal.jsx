@@ -49,7 +49,7 @@ export default function Modal({ open, onClose, title, description, size = 'md', 
 }
 
 /** Confirmation dialog. When `reasonLabel` is set a reason textarea is shown and passed to onConfirm. */
-export function ConfirmDialog({ open, onClose, onConfirm, title, message, confirmLabel = 'Confirm', tone = 'primary', reasonLabel, reasonRequired = false, loading = false }) {
+export function ConfirmDialog({ open, onClose, onConfirm, title, message, confirmLabel = 'Confirm', tone = 'primary', reasonLabel, reasonRequired = false, reasonMinLength = 3, loading = false, children }) {
   const [reason, setReason] = useState('');
   useEffect(() => {
     if (open) setReason('');
@@ -65,14 +65,25 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, message, confir
           <Button variant="secondary" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button variant={tone} loading={loading} disabled={reasonRequired && !reason.trim()} onClick={() => onConfirm(reason.trim())}>
+          <Button variant={tone} loading={loading} disabled={reasonRequired && reason.trim().length < reasonMinLength} onClick={() => onConfirm(reason.trim())}>
             {confirmLabel}
           </Button>
         </>
       }
     >
       {message && <div className="text-sm text-slate-600">{message}</div>}
-      {reasonLabel && <Textarea className="mt-3" label={reasonLabel} value={reason} onChange={(e) => setReason(e.target.value)} required={reasonRequired} maxLength={300} />}
+      {children}
+      {reasonLabel && (
+        <Textarea
+          className="mt-3"
+          label={reasonLabel}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          required={reasonRequired}
+          maxLength={300}
+          hint={reasonRequired ? `Required, at least ${reasonMinLength} characters` : undefined}
+        />
+      )}
     </Modal>
   );
 }

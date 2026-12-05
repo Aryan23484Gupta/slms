@@ -35,10 +35,14 @@ export const config = {
   qrSecret: env.QR_SECRET || env.JWT_SECRET,
   bcryptRounds: nodeEnv === 'test' ? 4 : int(env.BCRYPT_ROUNDS, 11),
   clientUrl,
+  // Base URL printed in ID card QR codes (the web app's /verify/:token page). Defaults to CLIENT_URL.
+  verifyBaseUrl: (env.VERIFY_BASE_URL || clientUrl).replace(/\/$/, ''),
   corsOrigins: list(env.CORS_ORIGINS, [clientUrl]),
   trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : bool(env.TRUST_PROXY)) : false,
   timezone: env.APP_TIMEZONE || 'Asia/Kolkata',
   uploadDir: path.resolve(root, env.UPLOAD_DIR || 'uploads'),
+  // Payment screenshots: never served statically, only through authorised endpoints.
+  privateUploadDir: path.resolve(root, env.PRIVATE_UPLOAD_DIR || 'private-uploads'),
   maxUploadMb: int(env.MAX_UPLOAD_MB, 2),
   serveClient: bool(env.SERVE_CLIENT, false),
   clientDist: path.resolve(root, env.CLIENT_DIST || '../client/dist'),
@@ -47,6 +51,7 @@ export const config = {
     loginMax: int(env.RATE_LIMIT_LOGIN_MAX, 10),
     authMax: int(env.RATE_LIMIT_AUTH_MAX, 30),
     apiMax: int(env.RATE_LIMIT_API_MAX, 600),
+    verifyMax: int(env.RATE_LIMIT_VERIFY_MAX, 30),
   },
   scheduler: {
     enabled: bool(env.ENABLE_SCHEDULER, nodeEnv !== 'test'),

@@ -4,6 +4,7 @@ import { randomCode } from '../utils/security.js';
 import { toObjectId } from '../utils/http.js';
 import { ApiError } from '../utils/ApiError.js';
 import { config } from '../config/env.js';
+import { isRazorpayEnabled } from './razorpay.js';
 import { timeToMinutes, zonedParts } from '../utils/dates.js';
 
 /** Validates that the city/district belongs to the state. Returns both documents. */
@@ -98,6 +99,12 @@ export function toPublicLibrary(lib, { includeStatus = false } = {}) {
       membershipPolicy: s.membershipPolicy,
       entryRules: s.entryRules,
       requireActiveMembership: s.requireActiveMembership !== false,
+    },
+    // Which payment methods the library accepts (the UPI ID itself is shown only to its students).
+    payments: {
+      cash: lib.paymentSettings?.acceptCash !== false,
+      upi: lib.paymentSettings?.acceptUpi !== false && Boolean(lib.paymentSettings?.upiId),
+      online: lib.paymentSettings?.acceptOnline !== false && isRazorpayEnabled(),
     },
   };
   if (includeStatus) Object.assign(out, { status: lib.status, statusReason: lib.statusReason, isActive: lib.isActive });

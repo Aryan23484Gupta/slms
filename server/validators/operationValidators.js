@@ -51,7 +51,8 @@ export const listStudentsRules = [
   ...paginationRules,
   exportFormatRule,
   query('status').optional({ values: 'falsy' }).isIn(['active', 'inactive']),
-  query('membership').optional({ values: 'falsy' }).isIn(['none', 'pending', 'upcoming', 'active', 'expired', 'cancelled', 'expiring']),
+  query('membership').optional({ values: 'falsy' }).isIn(['none', 'pending', 'upcoming', 'active', 'expired', 'cancelled', 'expiring', 'inactive']),
+  query('enrollment').optional({ values: 'falsy' }).isIn(['active', 'removed', 'all']),
   query('search').optional().isString().isLength({ max: 100 }),
 ];
 
@@ -106,6 +107,8 @@ const planRules = (optional) => {
     req(body('durationDays')).isInt({ min: 1, max: 1095 }).withMessage('Duration must be 1-1095 days').toInt(),
     req(body('price')).isFloat({ min: 0, max: 1_000_000 }).withMessage('Price must be between 0 and 10,00,000').toFloat(),
     optionalText('description', 'Description', 1000),
+    body('benefits').optional().isArray({ max: 15 }).withMessage('Benefits must be a list of up to 15 items'),
+    body('benefits.*').optional().isString().trim().isLength({ min: 1, max: 120 }).withMessage('Each benefit must be 1-120 characters'),
     body('seatType').optional().isIn(['flexible', 'fixed']).withMessage('Seat allocation must be flexible or fixed'),
     body('accessRules.fullDay').optional().isBoolean().toBoolean(),
     timeField('accessRules.startTime', 'Access start time'),
@@ -132,8 +135,8 @@ const paymentRules = [
 ];
 export const assignMembershipRules = [requiredId('studentId', 'student'), requiredId('planId', 'plan'), optionalId('seatId', 'seat'), dayKeyBody('startDate', 'Start date'), ...paymentRules];
 export const renewMembershipRules = [requiredId('studentId', 'student'), optionalId('planId', 'plan'), ...paymentRules];
-export const changePlanRules = [requiredId('studentId', 'student'), requiredId('planId', 'plan'), optionalId('seatId', 'seat'), ...paymentRules];
-export const cancelMembershipRules = [optionalText('reason', 'Reason', 300)];
+export const changePlanRules = [requiredId('studentId', 'student'), requiredId('planId', 'plan'), optionalId('seatId', 'seat'), optionalText('reason', 'Reason', 300), ...paymentRules];
+export const cancelMembershipRules = [requiredText('reason', 'Cancellation reason', 300).isLength({ min: 3 }).withMessage('Enter a reason of at least 3 characters')];
 export const listMembershipRules = [
   ...paginationRules,
   exportFormatRule,
@@ -141,7 +144,39 @@ export const listMembershipRules = [
   query('student').optional({ values: 'falsy' }).isMongoId(),
   query('plan').optional({ values: 'falsy' }).isMongoId(),
 ];
-export const membershipRequestRules = [requiredId('planId', 'plan'), body('method').isIn(['cash', 'upi']).withMessage('Choose cash or UPI')];
+export const membershipRequestRules = [
+  requiredId('planId', 'plan'),
+  body('method').isIn(['cash', 'upi']).withMessage('Choose cash or UPI'),
+  // UPI requests carry the UTR and amount; the controller checks them against the plan price.
+  body('utr').if(body('method').equals('upi')).optional({ values: 'falsy' }).isString().isLength({ max: 40 }).withMessage('Enter a valid UTR'),
+  body('amount').if(body('method').equals('upi')).optional({ values: 'falsy' }).isFloat({ min: 0 }).withMessage('Enter the amount you paid').toFloat(),
+];
+export const submitUtrRules = [
+  body('utr')
+    .isString()
+    .withMessage('Enter the UTR / UPI transaction reference number')
+    .customSanitizer((v) => String(v ?? '').replace(/[\s-]/g, '').toUpperCase())
+    .notEmpty()
+    .withMessage('Enter the UTR / UPI transaction reference number')
+    .matches(/^[A-Z0-9]{12,22}$/)
+    .withMessage('The UTR must be 12-22 letters and digits (UPI references are usually 12 digits)'),
+  amountField('amount', { min: 0.01 }),
+];
+export const reviewPaymentRules = [requiredText('reason', 'Rejection reason', 300).isLength({ min: 3 }).withMessage('Enter a reason of at least 3 characters')];
+export const approvePaymentRules = [optionalText('note', 'Note', 300)];
+export const verificationListRules = [
+  ...paginationRules,
+  query('status').optional({ values: 'falsy' }).isIn(['submitted', 'approved', 'rejected', 'awaiting_utr', 'all']),
+  query('search').optional().isString().isLength({ max: 100 }),
+];
+export const removeStudentRules = [requiredText('reason', 'Removal reason', 300).isLength({ min: 3 }).withMessage('Enter a reason of at least 3 characters')];
+export const restoreStudentRules = [optionalText('reason', 'Reason', 300)];
+export const planChangePreviewRules = [query('studentId').isMongoId().withMessage('Select a valid student'), query('planId').isMongoId().withMessage('Select a valid plan')];
+export const reactivateRules = [
+  body('mode').optional().isIn(['resume', 'renew']).withMessage('Mode must be resume or renew'),
+  optionalText('reason', 'Reason', 300),
+  ...[amountField('amount', { optional: true }), methodField('paymentMethod'), body('paymentStatus').optional().isIn(['paid', 'pending']), optionalText('paymentReference', 'Payment reference', 100)],
+];
 
 // ---- Payments ----
 export const recordPaymentRules = [
@@ -165,6 +200,7 @@ export const listPaymentRules = [
   query('status').optional({ values: 'falsy' }).isIn(['pending', 'paid', 'failed', 'refunded', 'partially_refunded', 'cancelled']),
   query('method').optional({ values: 'falsy' }).isIn(['cash', 'upi', 'online']),
   query('student').optional({ values: 'falsy' }).isMongoId(),
+  query('verification').optional({ values: 'falsy' }).isIn(['awaiting_utr', 'submitted', 'approved', 'rejected']),
 ];
 export const gatewayOrderRules = [optionalId('planId', 'plan'), optionalId('paymentId', 'payment')];
 export const gatewayVerifyRules = [

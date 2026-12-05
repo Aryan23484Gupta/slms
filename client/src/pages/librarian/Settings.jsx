@@ -16,6 +16,7 @@ const TABS = [
   { key: 'hours', label: 'Hours & holidays' },
   { key: 'seating', label: 'Seating & entry' },
   { key: 'policies', label: 'Memberships & notifications' },
+  { key: 'payments', label: 'Payments & UPI' },
   { key: 'facilities', label: 'Facilities & rules' },
   { key: 'account', label: 'My account' },
   { key: 'activity', label: 'Activity log' },
@@ -242,6 +243,98 @@ function SettingsForm({ library, onSaved, fields, title, description }) {
   );
 }
 
+const UPI_ID_PATTERN = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/;
+
+function PaymentsTab({ library, onSaved, razorpay, readOnly }) {
+  const { save, saving, errors } = useLibrarySave(library, onSaved);
+  const [form, setForm] = useState({});
+  const [localError, setLocalError] = useState('');
+  useEffect(() => {
+    const ps = library.paymentSettings || {};
+    setForm({
+      acceptCash: ps.acceptCash !== false,
+      acceptUpi: ps.acceptUpi !== false, // on by default; saving then asks for the UPI ID
+      acceptOnline: ps.acceptOnline !== false,
+      upiId: ps.upiId || '',
+      upiPayeeName: ps.upiPayeeName || '',
+      requireUpiScreenshot: Boolean(ps.requireUpiScreenshot),
+      upiInstructions: ps.upiInstructions || '',
+      planChangePolicy: library.settings?.planChangePolicy || 'prorated',
+    });
+  }, [library]);
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const submit = () => {
+    setLocalError('');
+    const upiId = form.upiId.trim();
+    if (form.acceptUpi && !upiId) return setLocalError('Enter the library UPI ID to accept UPI payments.');
+    if (upiId && !UPI_ID_PATTERN.test(upiId)) return setLocalError('Enter a valid UPI ID, for example mylibrary@okaxis.');
+    if (!form.acceptCash && !form.acceptUpi && !(form.acceptOnline && razorpay)) return setLocalError('Keep at least one payment method enabled.');
+    save({
+      paymentSettings: {
+        acceptCash: form.acceptCash,
+        acceptUpi: form.acceptUpi,
+        acceptOnline: form.acceptOnline,
+        upiId,
+        upiPayeeName: form.upiPayeeName.trim(),
+        requireUpiScreenshot: form.requireUpiScreenshot,
+        upiInstructions: form.upiInstructions.trim(),
+      },
+      settings: { planChangePolicy: form.planChangePolicy },
+    });
+  };
+
+  return (
+    <div className="space-y-5">
+      {readOnly && <Alert tone="info">Only the library owner can change payment settings.</Alert>}
+      <Card title="Payment methods" description="What students can choose when they buy a plan online. Prices come from your membership plans.">
+        <fieldset disabled={readOnly} className="space-y-5">
+          <Toggle label="Cash at the library desk" description="The request stays pending until you confirm the cash payment." checked={Boolean(form.acceptCash)} onChange={(v) => set('acceptCash', v)} />
+          <Toggle label="UPI (manual verification)" description="Students pay to your UPI ID and submit the UTR. You verify it under Payment verification before the plan starts." checked={Boolean(form.acceptUpi)} onChange={(v) => set('acceptUpi', v)} />
+          <Toggle
+            label="Online payment gateway (Razorpay)"
+            description={razorpay ? 'Payments are verified automatically by the gateway.' : 'Not available: the gateway is not configured on the server.'}
+            checked={Boolean(form.acceptOnline) && razorpay}
+            disabled={!razorpay}
+            onChange={(v) => set('acceptOnline', v)}
+          />
+        </fieldset>
+      </Card>
+      <Card title="UPI details" description="Shown to students as a QR code and a pay link with the exact plan amount.">
+        <fieldset disabled={readOnly} className="grid gap-4 sm:grid-cols-2">
+          <Input label="Library UPI ID" value={form.upiId || ''} onChange={(e) => set('upiId', e.target.value)} error={errors['paymentSettings.upiId']} placeholder="mylibrary@okaxis" maxLength={100} required={form.acceptUpi} />
+          <Input label="Payee name" value={form.upiPayeeName || ''} onChange={(e) => set('upiPayeeName', e.target.value)} error={errors['paymentSettings.upiPayeeName']} hint={`Defaults to ${library.name}`} maxLength={100} />
+          <div className="sm:col-span-2">
+            <Toggle label="Require a payment screenshot with the UTR" description="Students must attach a screenshot of the successful payment. Screenshots are private to you and the student." checked={Boolean(form.requireUpiScreenshot)} onChange={(v) => set('requireUpiScreenshot', v)} />
+          </div>
+          <Textarea label="Instructions for students (optional)" value={form.upiInstructions || ''} onChange={(e) => set('upiInstructions', e.target.value)} rows={3} maxLength={1000} className="sm:col-span-2" error={errors['paymentSettings.upiInstructions']} />
+        </fieldset>
+      </Card>
+      <Card title="Plan changes" description="How the amount is suggested when you move a student to another plan mid-term.">
+        <fieldset disabled={readOnly}>
+          <Select
+            label="Plan change pricing"
+            value={form.planChangePolicy || 'prorated'}
+            onChange={(e) => set('planChangePolicy', e.target.value)}
+            className="max-w-md"
+            options={[
+              { value: 'prorated', label: 'Credit unused days of the current plan (prorated)' },
+              { value: 'full_price', label: 'Charge the full price of the new plan' },
+            ]}
+            hint="You can still edit the amount before confirming a change."
+          />
+        </fieldset>
+      </Card>
+      {(localError || errors.paymentSettings) && <Alert tone="error">{localError || errors.paymentSettings}</Alert>}
+      {!readOnly && (
+        <Button loading={saving} onClick={submit}>
+          Save payment settings
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function FacilitiesTab({ library, onSaved, facilityOptions }) {
   const { save, saving } = useLibrarySave(library, onSaved);
   const [selected, setSelected] = useState(library.facilities || []);
@@ -323,6 +416,11 @@ export default function LibrarySettings() {
     <>
       <PageHeader title="Settings" description="Library profile, hours, seating, policies and your account." />
       <Tabs value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })} tabs={TABS} />
+      {library.isOwner === false && !['account', 'activity'].includes(tab) && (
+        <Alert tone="info" className="mb-5">
+          Library settings can only be changed by the library owner. Your changes will be refused.
+        </Alert>
+      )}
       {tab === 'profile' && <ProfileTab library={library} onSaved={onSaved} />}
       {tab === 'hours' && <HoursTab library={library} onSaved={onSaved} />}
       {tab === 'seating' && (
@@ -364,6 +462,7 @@ export default function LibrarySettings() {
           />
         </div>
       )}
+      {tab === 'payments' && <PaymentsTab library={library} onSaved={onSaved} razorpay={Boolean(config?.integrations?.razorpay)} readOnly={library.isOwner === false} />}
       {tab === 'facilities' && <FacilitiesTab library={library} onSaved={onSaved} facilityOptions={config?.facilities || DEFAULT_FACILITIES} />}
       {tab === 'account' && (
         <div className="grid gap-5 lg:grid-cols-2">

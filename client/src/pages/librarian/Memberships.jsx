@@ -23,14 +23,14 @@ import {
   Tabs,
   Textarea,
 } from '../../components/ui/index.js';
-import { capitalize, durationLabel, formatClock, formatCurrency, formatDate } from '../../utils/format.js';
+import { capitalize, durationLabel, formatClock, formatCurrency, formatDate, paymentDisplayStatus } from '../../utils/format.js';
 import { PLAN_PRESETS } from '../../utils/constants.js';
 
 const toDateInput = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
 function PlanDialog({ open, plan, onClose, onSaved }) {
   const toast = useToast();
-  const blank = { name: '', durationDays: '30', price: '', description: '', seatType: 'flexible', fullDay: true, startTime: '06:00', endTime: '14:00', validFrom: '', validUntil: '', status: 'active' };
+  const blank = { name: '', durationDays: '30', price: '', description: '', seatType: 'flexible', fullDay: true, startTime: '06:00', endTime: '14:00', validFrom: '', validUntil: '', status: 'active', benefits: '' };
   const [form, setForm] = useState(blank);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -53,6 +53,7 @@ function PlanDialog({ open, plan, onClose, onSaved }) {
             validFrom: toDateInput(plan.validFrom),
             validUntil: toDateInput(plan.validUntil),
             status: plan.status,
+            benefits: (plan.benefits || []).join('\n'),
           }
         : blank,
     );
@@ -72,6 +73,10 @@ function PlanDialog({ open, plan, onClose, onSaved }) {
       validFrom: form.validFrom || '',
       validUntil: form.validUntil || '',
       status: form.status,
+      benefits: form.benefits
+        .split('\n')
+        .map((b) => b.trim())
+        .filter(Boolean),
     };
     try {
       const { data } = plan ? await api.put(`/memberships/plans/${plan._id}`, body) : await api.post('/memberships/plans', body);
@@ -131,6 +136,14 @@ function PlanDialog({ open, plan, onClose, onSaved }) {
           />
         </div>
         <Textarea label="Description" value={form.description} onChange={(e) => set('description', e.target.value)} rows={2} maxLength={1000} />
+        <Textarea
+          label="Benefits (optional)"
+          hint="One per line, up to 15 (e.g. AC hall, Wi-Fi, Locker). Shown to students when they choose a plan."
+          value={form.benefits}
+          onChange={(e) => set('benefits', e.target.value)}
+          rows={3}
+          error={errors.benefits || Object.entries(errors).find(([k]) => k.startsWith('benefits['))?.[1]}
+        />
         <div className="rounded-lg border border-slate-200 p-4">
           <Checkbox label="Full-day access" description="Untick for shift plans (e.g. morning only). Entry is blocked outside these hours." checked={form.fullDay} onChange={(e) => set('fullDay', e.target.checked)} />
           {!form.fullDay && (
@@ -204,6 +217,14 @@ function PlansTab() {
                 {(p.validFrom || p.validUntil) && <Badge tone="violet">{p.validUntil ? `Until ${formatDate(p.validUntil)}` : `From ${formatDate(p.validFrom)}`}</Badge>}
               </div>
               {p.description && <p className="mt-3 line-clamp-2 text-sm text-slate-600">{p.description}</p>}
+              {p.benefits?.length > 0 && (
+                <ul className="mt-3 list-inside list-disc space-y-0.5 text-sm text-slate-600">
+                  {p.benefits.slice(0, 5).map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                  {p.benefits.length > 5 && <li className="list-none text-xs text-slate-500">+{p.benefits.length - 5} more</li>}
+                </ul>
+              )}
               <p className="mt-3 text-xs text-slate-500">{p.activeMembers} active member(s)</p>
               <div className="mt-4 flex gap-2">
                 <Button size="sm" variant="secondary" icon={Pencil} onClick={() => setEditing(p)}>
@@ -255,7 +276,7 @@ function MembershipsTab() {
     { key: 'start', header: 'Start', render: (m) => formatDate(m.startDate) },
     { key: 'end', header: 'End', render: (m) => formatDate(m.endDate) },
     { key: 'amount', header: 'Amount', render: (m) => formatCurrency(m.amount) },
-    { key: 'payment', header: 'Payment', render: (m) => (m.payment ? <StatusBadge status={m.payment.status} /> : '-') },
+    { key: 'payment', header: 'Payment', render: (m) => (m.payment ? <StatusBadge status={paymentDisplayStatus(m.payment)} /> : '-') },
     { key: 'status', header: 'Status', render: (m) => <StatusBadge status={m.status} /> },
     {
       key: 'actions',
@@ -292,7 +313,7 @@ function RequestsTab() {
   const decline = async (reason) => {
     setBusy(true);
     try {
-      const { data: res } = await api.post(`/memberships/${declining._id}/cancel`, { reason: reason || undefined });
+      const { data: res } = await api.post(`/memberships/${declining._id}/cancel`, { reason });
       toast.success(res.message);
       refetch();
     } catch (err) {
@@ -307,14 +328,29 @@ function RequestsTab() {
     { key: 'mobile', header: 'Mobile', render: (m) => m.student?.mobile },
     { key: 'plan', header: 'Plan', render: (m) => `${m.planSnapshot?.name} · ${durationLabel(m.planSnapshot?.durationDays)}` },
     { key: 'amount', header: 'Amount', render: (m) => formatCurrency(m.amount) },
-    { key: 'method', header: 'Pays by', render: (m) => (m.payment?.method || '').toUpperCase() },
+    {
+      key: 'method',
+      header: 'Payment',
+      render: (m) => (
+        <div>
+          <span>{(m.payment?.method || '').toUpperCase()}</span>
+          {m.payment && <span className="ml-2"><StatusBadge status={paymentDisplayStatus(m.payment)} /></span>}
+          {m.payment?.utr && <p className="font-mono text-xs text-slate-500">UTR {m.payment.utr}</p>}
+        </div>
+      ),
+    },
     { key: 'requested', header: 'Requested', render: (m) => formatDate(m.createdAt) },
     {
       key: 'actions',
       header: '',
       render: (m) => (
         <div className="flex justify-end gap-1">
-          {m.payment?.method !== 'online' && (
+          {m.payment?.method === 'upi' && m.payment?.verification?.status === 'submitted' && (
+            <Button as={Link} size="xs" variant="success" to={`/librarian/payments/verification?payment=${m.payment._id}`}>
+              Verify UTR
+            </Button>
+          )}
+          {m.payment && m.payment.method !== 'online' && !(m.payment.method === 'upi' && m.payment.verification?.status === 'submitted') && (
             <Button size="xs" variant="success" onClick={() => setConfirming({ ...m.payment, student: m.student, description: m.planSnapshot?.name })}>
               Confirm payment
             </Button>
@@ -327,11 +363,11 @@ function RequestsTab() {
     },
   ];
   return (
-    <Card flush description="Students who chose a plan online and will pay at the desk. Confirming the payment activates the membership.">
+    <Card flush description="Students who chose a plan online. Cash requests are activated when you confirm the payment; UPI requests after you verify the UTR. Submitting a UTR never activates a plan on its own.">
       <DataTable columns={columns} rows={data || []} loading={loading} minWidth={860} empty={<EmptyState icon={IdCard} title="No pending requests" />} />
       <Pagination pagination={pagination} onPageChange={setPage} />
       <ConfirmPaymentDialog open={Boolean(confirming)} payment={confirming} onClose={() => setConfirming(null)} onDone={refetch} />
-      <ConfirmDialog open={Boolean(declining)} onClose={() => setDeclining(null)} onConfirm={decline} loading={busy} tone="danger" title="Decline this request?" reasonLabel="Reason (sent to the student)" confirmLabel="Decline" />
+      <ConfirmDialog open={Boolean(declining)} onClose={() => setDeclining(null)} onConfirm={decline} loading={busy} tone="danger" title="Decline this request?" message="Any payment submitted for it stays on record. Record a refund separately if money was received." reasonLabel="Reason (sent to the student)" reasonRequired confirmLabel="Decline" />
     </Card>
   );
 }

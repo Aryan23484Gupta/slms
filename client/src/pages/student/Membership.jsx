@@ -1,44 +1,255 @@
 import { useState } from 'react';
-import { CreditCard, IdCard, Wallet } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Banknote, CheckCircle2, CreditCard, IdCard, Smartphone, Wallet } from 'lucide-react';
 import api, { getErrorMessage } from '../../services/api.js';
 import { payOnline } from '../../services/razorpay.js';
 import { useFetch } from '../../hooks/useFetch.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { Alert, Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, KeyValue, Modal, PageHeader, PageLoader, Select, StatusBadge } from '../../components/ui/index.js';
-import { capitalize, durationLabel, formatClock, formatCurrency, formatDate } from '../../utils/format.js';
-import { PAYMENT_METHODS } from '../../utils/constants.js';
+import { Alert, Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, KeyValue, Modal, PageHeader, PageLoader, StatusBadge } from '../../components/ui/index.js';
+import { UpiPayPanel, UtrForm } from '../../components/UpiPayment.jsx';
+import { capitalize, durationLabel, formatClock, formatCurrency, formatDate, formatDateTime, paymentDisplayStatus } from '../../utils/format.js';
+
+const accessText = (p) => (p?.accessRules?.fullDay === false ? `${formatClock(p.accessRules.startTime)} - ${formatClock(p.accessRules.endTime)}` : 'Full day');
+
+function MethodOption({ value, selected, onSelect, icon: Icon, title, description, disabled }) {
+  return (
+    <label
+      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${selected ? 'border-primary bg-primary-soft' : 'border-slate-200 hover:bg-slate-50'} ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+    >
+      <input type="radio" name="payment-method" value={value} checked={selected} onChange={() => onSelect(value)} disabled={disabled} className="mt-1 accent-primary" />
+      <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+      <span>
+        <span className="block text-sm font-medium text-slate-900">{title}</span>
+        <span className="block text-xs text-slate-500">{description}</span>
+      </span>
+    </label>
+  );
+}
+
+/**
+ * Enrolment: plan summary -> payment method (Cash or UPI). For UPI the form shows the library's UPI ID
+ * and QR for the exact price; the student pays, then sends the request with the UTR and amount. A wrong
+ * amount or a bad UTR stops the request. The plan starts only after the librarian approves it.
+ */
+function EnrollDialog({ plan, data, onClose, onChanged }) {
+  const toast = useToast();
+  const options = data.paymentOptions || {};
+  const firstMethod = options.cash ? 'cash' : options.upi ? 'upi' : options.online ? 'online' : '';
+  const [method, setMethod] = useState(firstMethod);
+  const [busy, setBusy] = useState(false);
+  const upiWithUtr = Boolean(plan) && method === 'upi' && plan.price > 0;
+  const upi = useFetch(upiWithUtr ? '/me/membership/upi' : null, upiWithUtr ? { planId: plan._id } : undefined, { keepPrevious: false });
+
+  const close = () => {
+    setMethod(firstMethod);
+    onClose();
+  };
+
+  const sendRequest = async () => {
+    setBusy(true);
+    try {
+      if (method === 'online') {
+        const result = await payOnline({ planId: plan._id });
+        toast.success(result.message || 'Payment successful');
+        close();
+      } else {
+        const { data: res } = await api.post('/me/membership/request', { planId: plan._id, method });
+        toast.success(res.message);
+        onChanged();
+        close();
+      }
+    } catch (err) {
+      if (!err.dismissed) toast.error(getErrorMessage(err, err.message));
+    } finally {
+      setBusy(false);
+      if (method === 'online') onChanged();
+    }
+  };
+
+  return (
+    <Modal
+      open={Boolean(plan)}
+      onClose={close}
+      title="Join membership plan"
+      description={data.library?.name}
+      size="lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={close} disabled={busy}>
+            Cancel
+          </Button>
+          {!upiWithUtr && (
+            <Button onClick={sendRequest} loading={busy} disabled={!method}>
+              {method === 'online' ? `Pay ${formatCurrency(plan?.price)}` : 'Send request'}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {plan && (
+        <div className="space-y-5">
+          <div className="rounded-xl border border-slate-200 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs text-slate-500">{data.library?.name}</p>
+                <p className="text-lg font-semibold text-slate-900">{plan.name}</p>
+                <p className="text-sm text-slate-500">
+                  {durationLabel(plan.durationDays)} · {accessText(plan)} · {plan.seatType === 'fixed' ? 'Fixed seat' : 'Any free seat'}
+                </p>
+              </div>
+              <p className="text-2xl font-semibold text-slate-900">{formatCurrency(plan.price)}</p>
+            </div>
+            {(plan.benefits?.length > 0 || plan.description) && (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                {plan.description && <p className="text-sm text-slate-600">{plan.description}</p>}
+                {plan.benefits?.length > 0 && (
+                  <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+                    {plan.benefits.map((b) => (
+                      <li key={b} className="flex items-center gap-2 text-sm text-slate-700">
+                        <CheckCircle2 className="size-4 text-success" aria-hidden /> {b}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            {data.current && <p className="mt-3 text-xs text-slate-500">This plan will start right after your current plan ends ({formatDate(data.current.endDate)}).</p>}
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="label">Payment method</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {options.cash && <MethodOption value="cash" selected={method === 'cash'} onSelect={setMethod} icon={Banknote} title="Cash" description="Send the request now and pay at the library desk. The librarian confirms it." />}
+              {options.upi && <MethodOption value="upi" selected={method === 'upi'} onSelect={setMethod} icon={Smartphone} title="UPI" description="Pay the library's UPI ID, then enter the UTR and amount here. The librarian verifies it." />}
+            </div>
+            {options.online && plan.price > 0 && (
+              <MethodOption value="online" selected={method === 'online'} onSelect={setMethod} icon={CreditCard} title="Pay online (Razorpay)" description="Cards, UPI and net banking. The plan starts as soon as the payment gateway verifies it." />
+            )}
+            {!options.upi && !options.cash && !options.online && <Alert tone="warning">This library has not set up any payment method yet. Please contact the library.</Alert>}
+          </fieldset>
+          {upiWithUtr && (
+            <div className="space-y-5 border-t border-slate-100 pt-5">
+              {upi.loading && <PageLoader label="Loading the library's UPI details..." />}
+              {upi.error && <Alert tone="error">{upi.error}</Alert>}
+              {upi.data && (
+                <>
+                  <UpiPayPanel upi={upi.data} />
+                  <div className="border-t border-slate-100 pt-5">
+                    <h3 className="mb-3 text-sm font-semibold text-slate-900">After paying, enter the UTR and amount to send your request</h3>
+                    <UtrForm
+                      amount={plan.price}
+                      requireScreenshot={upi.data.requireScreenshot}
+                      endpoint="/me/membership/request"
+                      extraFields={{ planId: plan._id, method: 'upi' }}
+                      submitLabel="Send request"
+                      onSubmitted={() => {
+                        onChanged();
+                        close();
+                      }}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Pay / resubmit for an existing pending UPI request. */
+function PayPendingDialog({ pending, onClose, onChanged }) {
+  const payment = pending?.payment;
+  const { data: upi, loading, error, refetch } = useFetch(payment ? `/me/payments/${payment._id}/upi` : null);
+  return (
+    <Modal open={Boolean(pending)} onClose={onClose} title="Pay by UPI" description={pending ? `${pending.planSnapshot.name} · ${formatCurrency(pending.amount)}` : ''} size="lg" footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+      {loading && !upi ? (
+        <PageLoader />
+      ) : error && !upi ? (
+        <ErrorState message={error} onRetry={refetch} />
+      ) : upi && payment ? (
+        <div className="space-y-6">
+          <UpiPayPanel upi={upi} />
+          <div className="border-t border-slate-100 pt-5">
+            <UtrForm
+              paymentId={payment._id}
+              amount={payment.amount}
+              requireScreenshot={upi.requireScreenshot}
+              rejectedReason={payment.verification?.status === 'rejected' ? payment.verification.rejectionReason : undefined}
+              onSubmitted={() => {
+                onChanged();
+                onClose();
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}
+
+function PendingRequest({ pending, data, onPay, onCancel, busy, onPayOnline }) {
+  const pay = pending.payment;
+  const status = paymentDisplayStatus(pay);
+  const isUpi = pay?.method === 'upi';
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-medium text-slate-900">
+          {pending.planSnapshot.name} · {formatCurrency(pending.amount)}
+        </p>
+        <StatusBadge status={status} />
+      </div>
+      {isUpi && status === 'awaiting_payment' && <p className="text-slate-600">Pay by UPI and submit the UTR number to complete your request.</p>}
+      {isUpi && status === 'pending_verification' && (
+        <Alert tone="info" title="Waiting for the librarian">
+          UTR {pay.utr} submitted {pay.verification?.submittedAt ? `on ${formatDateTime(pay.verification.submittedAt)}` : ''}. Your plan starts once the payment is verified.
+        </Alert>
+      )}
+      {isUpi && status === 'rejected' && (
+        <Alert tone="error" title="Payment rejected">
+          {pay.verification?.rejectionReason || 'The librarian could not verify the payment.'} You can submit the correct UTR again.
+        </Alert>
+      )}
+      {pay?.method === 'cash' && <p className="text-slate-600">Pay by cash at the library desk. The librarian will confirm it and activate your plan.</p>}
+      {pay?.method === 'online' && <p className="text-slate-600">Online payment not completed yet.</p>}
+      <div className="flex flex-wrap gap-2">
+        {isUpi && ['awaiting_payment', 'rejected'].includes(status) && (
+          <Button size="sm" icon={Smartphone} onClick={onPay}>
+            {status === 'rejected' ? 'Resubmit UTR' : 'Pay & submit UTR'}
+          </Button>
+        )}
+        {pay?.method === 'online' && data.onlinePaymentsEnabled && (
+          <Button size="sm" icon={CreditCard} loading={busy} onClick={onPayOnline}>
+            Pay now
+          </Button>
+        )}
+        {status !== 'pending_verification' && (
+          <Button size="sm" variant="danger-outline" onClick={onCancel}>
+            Cancel request
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function StudentMembership() {
   const toast = useToast();
   const { data: d, loading, error, refetch } = useFetch('/me/membership');
   const [choosing, setChoosing] = useState(null);
-  const [method, setMethod] = useState('cash');
+  const [paying, setPaying] = useState(null);
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
   if (loading && !d) return <PageLoader />;
   if (error && !d) return <ErrorState message={error} onRetry={refetch} />;
 
-  const requestAtDesk = async () => {
-    setBusy(true);
-    try {
-      const { data } = await api.post('/me/membership/request', { planId: choosing._id, method });
-      toast.success(data.message);
-      setChoosing(null);
-      refetch();
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const online = async (args) => {
     setBusy(true);
     try {
       const result = await payOnline(args);
       toast.success(result.message || 'Payment successful');
-      setChoosing(null);
     } catch (err) {
       if (!err.dismissed) toast.error(getErrorMessage(err, err.message));
     } finally {
@@ -63,11 +274,25 @@ export default function StudentMembership() {
 
   const current = d.current;
   const pending = d.pendingRequest;
-  const pendingOnline = pending?.payment?.method === 'online';
+  const removed = d.enrollment?.status === 'removed';
+  const lastCancelled = !current && d.summary?.status === 'cancelled' ? d.cancelled?.[0] : null;
 
   return (
     <>
-      <PageHeader title="My membership" description="Your plan, renewals and membership history." />
+      <PageHeader
+        title="My membership"
+        description="Your plan, validity, payments and membership history."
+        actions={
+          <Button as={Link} to="/student/id-card" variant="secondary" icon={IdCard}>
+            View ID card
+          </Button>
+        }
+      />
+      {removed && (
+        <Alert tone="error" title="You have been removed from this library" className="mb-5">
+          {d.enrollment.reason ? `Reason: ${d.enrollment.reason}. ` : ''}You cannot use the library or buy a plan. Your payment history and receipts are still available. Contact the library if you think this is a mistake.
+        </Alert>
+      )}
       <div className="grid gap-5 lg:grid-cols-3">
         <Card title="Current plan" className="lg:col-span-2">
           {current ? (
@@ -76,10 +301,10 @@ export default function StudentMembership() {
                 items={[
                   { label: 'Plan', value: current.planSnapshot?.name },
                   { label: 'Status', value: <StatusBadge status={current.status} /> },
-                  { label: 'Started', value: formatDate(current.startDate) },
-                  { label: 'Valid till', value: formatDate(current.endDate) },
+                  { label: 'Valid from', value: formatDate(current.startDate) },
+                  { label: 'Valid till (expiry)', value: formatDate(current.endDate) },
                   { label: 'Seat', value: current.planSnapshot?.seatType === 'fixed' ? 'Fixed (reserved) seat' : 'Any free seat' },
-                  { label: 'Access', value: current.planSnapshot?.accessRules?.fullDay === false ? `${formatClock(current.planSnapshot.accessRules.startTime)} - ${formatClock(current.planSnapshot.accessRules.endTime)}` : 'Full day' },
+                  { label: 'Access', value: accessText(current.planSnapshot) },
                 ]}
               />
               {d.upcoming.length > 0 && (
@@ -88,28 +313,18 @@ export default function StudentMembership() {
                 </Alert>
               )}
             </>
+          ) : lastCancelled ? (
+            <Alert tone="warning" title={`Your ${lastCancelled.planName} membership was cancelled`}>
+              {lastCancelled.cancelledAt ? `Cancelled on ${formatDate(lastCancelled.cancelledAt)}. ` : ''}
+              {lastCancelled.reason ? `Reason: ${lastCancelled.reason}. ` : ''}Choose a plan below to join again.
+            </Alert>
           ) : (
             <EmptyState icon={IdCard} title={d.summary?.status === 'expired' ? 'Your membership has expired' : 'No active membership'} description="Choose a plan below. Your membership starts once the payment is confirmed." />
           )}
         </Card>
         <Card title="Membership request">
           {pending ? (
-            <div className="space-y-3 text-sm">
-              <p className="font-medium text-slate-900">
-                {pending.planSnapshot.name} · {formatCurrency(pending.amount)}
-              </p>
-              <p className="text-slate-600">{pendingOnline ? 'Online payment not completed yet.' : `Pay by ${pending.payment?.method?.toUpperCase()} at the library desk. The librarian will confirm it and activate your plan.`}</p>
-              <div className="flex flex-wrap gap-2">
-                {pendingOnline && d.onlinePaymentsEnabled && (
-                  <Button size="sm" icon={CreditCard} loading={busy} onClick={() => online({ paymentId: pending.payment._id })}>
-                    Pay now
-                  </Button>
-                )}
-                <Button size="sm" variant="danger-outline" onClick={() => setCancelling(true)}>
-                  Cancel request
-                </Button>
-              </div>
-            </div>
+            <PendingRequest pending={pending} data={d} busy={busy} onPay={() => setPaying(pending)} onCancel={() => setCancelling(true)} onPayOnline={() => online({ paymentId: pending.payment._id })} />
           ) : (
             <p className="text-sm text-slate-500">No pending requests. Pick a plan below to renew or start a membership.</p>
           )}
@@ -128,18 +343,29 @@ export default function StudentMembership() {
                 <p className="mt-2 text-2xl font-semibold text-slate-900">{formatCurrency(p.price)}</p>
                 <p className="text-xs text-slate-500">
                   {durationLabel(p.durationDays)}
-                  {p.accessRules?.fullDay === false ? ` · ${formatClock(p.accessRules.startTime)}-${formatClock(p.accessRules.endTime)}` : ''}
+                  {p.accessRules?.fullDay === false ? ` · ${accessText(p)}` : ''}
                 </p>
                 {p.description && <p className="mt-2 text-sm text-slate-600">{p.description}</p>}
-                <Button className="mt-4" size="sm" disabled={Boolean(pending)} onClick={() => setChoosing(p)}>
+                {p.benefits?.length > 0 && (
+                  <ul className="mt-2 space-y-1">
+                    {p.benefits.map((b) => (
+                      <li key={b} className="flex items-center gap-1.5 text-xs text-slate-600">
+                        <CheckCircle2 className="size-3.5 text-success" aria-hidden /> {b}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex-1" />
+                <Button className="mt-4" size="sm" disabled={Boolean(pending) || removed} onClick={() => setChoosing(p)}>
                   Choose plan
                 </Button>
               </div>
             ))}
           </div>
         ) : (
-          <EmptyState title="No plans available" description="Please contact the library for membership options." />
+          <EmptyState icon={Wallet} title="No plans available" description="Please contact the library for membership options." />
         )}
+        {pending && <p className="mt-3 text-xs text-slate-500">Finish or cancel your pending request to choose another plan.</p>}
         {d.policy && <p className="mt-4 text-xs whitespace-pre-line text-slate-500">Policy: {d.policy}</p>}
       </Card>
 
@@ -150,53 +376,26 @@ export default function StudentMembership() {
             { key: 'type', header: 'Type', render: (m) => capitalize(m.type) },
             { key: 'period', header: 'Period', render: (m) => (m.status === 'pending' ? 'On activation' : `${formatDate(m.startDate)} - ${formatDate(m.endDate)}`) },
             { key: 'amount', header: 'Amount', render: (m) => formatCurrency(m.amount) },
-            { key: 'payment', header: 'Payment', render: (m) => (m.payment ? <StatusBadge status={m.payment.status} /> : '-') },
-            { key: 'status', header: 'Status', render: (m) => <StatusBadge status={m.status} /> },
+            { key: 'payment', header: 'Payment', render: (m) => (m.payment ? <StatusBadge status={paymentDisplayStatus(m.payment)} /> : '-') },
+            {
+              key: 'status',
+              header: 'Status',
+              render: (m) => (
+                <div>
+                  <StatusBadge status={m.status} />
+                  {m.status === 'cancelled' && m.cancelReason && <p className="mt-1 max-w-56 text-xs text-slate-500">{m.cancelReason}</p>}
+                </div>
+              ),
+            },
           ]}
           rows={d.history}
-          minWidth={640}
+          minWidth={720}
           empty={<EmptyState title="No memberships yet" />}
         />
       </Card>
 
-      <Modal
-        open={Boolean(choosing)}
-        onClose={() => setChoosing(null)}
-        title={choosing ? `${choosing.name} · ${formatCurrency(choosing.price)}` : ''}
-        description={choosing ? durationLabel(choosing.durationDays) : ''}
-        size="sm"
-        footer={
-          <Button variant="secondary" onClick={() => setChoosing(null)} disabled={busy}>
-            Close
-          </Button>
-        }
-      >
-        <div className="space-y-5">
-          <div className="rounded-lg border border-slate-200 p-4">
-            <p className="flex items-center gap-2 text-sm font-medium text-slate-900">
-              <Wallet className="size-4 text-primary" /> Pay at the library desk
-            </p>
-            <p className="mt-1 text-xs text-slate-500">Send a request now and pay by cash or UPI at the desk. The plan activates when the librarian confirms the payment.</p>
-            <div className="mt-3 flex gap-2">
-              <Select value={method} onChange={(e) => setMethod(e.target.value)} options={PAYMENT_METHODS} aria-label="Payment method" className="flex-1" />
-              <Button loading={busy} onClick={requestAtDesk}>
-                Send request
-              </Button>
-            </div>
-          </div>
-          {d.onlinePaymentsEnabled && choosing?.price > 0 && (
-            <div className="rounded-lg border border-slate-200 p-4">
-              <p className="flex items-center gap-2 text-sm font-medium text-slate-900">
-                <CreditCard className="size-4 text-primary" /> Pay online now
-              </p>
-              <p className="mt-1 text-xs text-slate-500">UPI, cards and net banking via Razorpay. Your plan activates as soon as the payment is verified.</p>
-              <Button className="mt-3 w-full" loading={busy} onClick={() => online({ planId: choosing._id })}>
-                Pay {formatCurrency(choosing.price)}
-              </Button>
-            </div>
-          )}
-        </div>
-      </Modal>
+      <EnrollDialog plan={choosing} data={d} onClose={() => setChoosing(null)} onChanged={refetch} />
+      <PayPendingDialog pending={paying} onClose={() => setPaying(null)} onChanged={refetch} />
       <ConfirmDialog open={cancelling} onClose={() => setCancelling(false)} onConfirm={cancelRequest} loading={busy} tone="danger" title="Cancel this request?" confirmLabel="Cancel request" />
     </>
   );

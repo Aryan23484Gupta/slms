@@ -33,9 +33,17 @@ const MEMBERSHIP_FILTERS = [
   { value: 'active', label: 'Active' },
   { value: 'expiring', label: 'Expiring in 7 days' },
   { value: 'expired', label: 'Expired' },
+  { value: 'cancelled', label: 'Cancelled' },
   { value: 'pending', label: 'Pending request' },
   { value: 'upcoming', label: 'Starts later' },
+  { value: 'inactive', label: 'Inactive (no current plan)' },
   { value: 'none', label: 'No membership' },
+];
+
+const ENROLLMENT_FILTERS = [
+  { value: '', label: 'Current students' },
+  { value: 'removed', label: 'Removed students' },
+  { value: 'all', label: 'Current and removed' },
 ];
 
 const BLANK = { name: '', email: '', mobile: '', studentId: '', college: '', notes: '', password: '', assignPlan: false, planId: '', startDate: todayKey(), amount: '', paymentMethod: 'cash', paymentStatus: 'paid', paymentReference: '' };
@@ -207,14 +215,16 @@ export default function Students() {
   const [search, setSearch] = useState('');
   const debounced = useDebounce(search);
   const [status, setStatus] = useState('');
+  const [enrollment, setEnrollment] = useState(params.get('enrollment') || '');
   const [membership, setMembership] = useState(params.get('membership') || '');
   const [sort, setSort] = useState('-joined');
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(params.get('new') === '1');
   const [created, setCreated] = useState(null);
 
-  useEffect(() => setPage(1), [debounced, status, membership, sort]);
-  const query = { search: debounced || undefined, status: status || undefined, membership: membership || undefined, sort, page, limit: 20 };
+  useEffect(() => setPage(1), [debounced, status, membership, enrollment, sort]);
+  const filters = { search: debounced || undefined, status: status || undefined, membership: membership || undefined, enrollment: enrollment || undefined, sort };
+  const query = { ...filters, page, limit: 20 };
   const { data, pagination, loading, error, refetch } = useFetch('/students', query);
 
   const closeAdd = () => {
@@ -223,7 +233,7 @@ export default function Students() {
   };
 
   const columns = [
-    { key: 'memberNo', header: 'No.', sortKey: 'memberNo', render: (s) => <span className="tabular text-slate-500">#{s.memberNo}</span> },
+    { key: 'memberNo', header: 'Membership ID', sortKey: 'memberNo', render: (s) => <span className="tabular text-slate-500">{s.membershipId || `#${s.memberNo}`}</span> },
     {
       key: 'name',
       header: 'Student',
@@ -234,6 +244,11 @@ export default function Students() {
           <div className="min-w-0">
             <p className="truncate font-medium text-slate-900">{s.name}</p>
             <p className="truncate text-xs text-slate-500">{s.email}</p>
+            {s.enrollment?.status === 'removed' && (
+              <Badge tone="red" className="mt-1">
+                Removed
+              </Badge>
+            )}
           </div>
         </div>
       ),
@@ -249,7 +264,7 @@ export default function Students() {
           {s.membership?.planName && (
             <p className="mt-1 text-xs text-slate-500">
               {s.membership.planName}
-              {s.membership.endDate && ['active', 'upcoming', 'expired'].includes(s.membership.status) ? ` · till ${formatDate(s.membership.endDate, { year: undefined })}` : ''}
+              {s.membership.endDate && ['active', 'upcoming', 'expired', 'cancelled'].includes(s.membership.status) ? ` · ${s.membership.status === 'cancelled' ? 'was till' : 'till'} ${formatDate(s.membership.endDate, { year: undefined })}` : ''}
             </p>
           )}
         </div>
@@ -267,7 +282,7 @@ export default function Students() {
         description="Everyone registered with your library."
         actions={
           <>
-            <ExportButtons url="/students" params={{ search: debounced || undefined, status: status || undefined, membership: membership || undefined, sort }} filename="students" />
+            <ExportButtons url="/students" params={filters} filename="students" />
             <Button icon={UserPlus} onClick={() => setAdding(true)}>
               Add student
             </Button>
@@ -276,8 +291,9 @@ export default function Students() {
       />
       <Card flush>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row">
-          <Input icon={Search} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, mobile, email, student ID or member no." aria-label="Search students" className="flex-1" />
+          <Input icon={Search} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, mobile, email, student ID or membership ID" aria-label="Search students" className="flex-1" />
           <Select value={membership} onChange={(e) => setMembership(e.target.value)} options={MEMBERSHIP_FILTERS} aria-label="Membership filter" className="md:w-52" />
+          <Select value={enrollment} onChange={(e) => setEnrollment(e.target.value)} options={ENROLLMENT_FILTERS} aria-label="Enrollment filter" className="md:w-48" />
           <Select
             value={status}
             onChange={(e) => setStatus(e.target.value)}
@@ -303,7 +319,7 @@ export default function Students() {
             onSort={setSort}
             onRowClick={(s) => navigate(`/librarian/students/${s._id}`)}
             minWidth={860}
-            empty={<EmptyState icon={Users} title={debounced || status || membership ? 'No students match these filters' : 'No students yet'} description="Students who sign up online or are added here will appear in this list." />}
+            empty={<EmptyState icon={Users} title={debounced || status || membership || enrollment ? 'No students match these filters' : 'No students yet'} description="Students who sign up online or are added here will appear in this list." />}
           />
         )}
         <Pagination pagination={pagination} onPageChange={setPage} />

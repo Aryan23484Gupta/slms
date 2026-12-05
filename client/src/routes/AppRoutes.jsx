@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import {
+  BadgeCheck,
   Armchair,
   BarChart3,
   Bell,
@@ -14,6 +15,7 @@ import {
   Megaphone,
   ScanLine,
   Settings,
+  ShieldCheck,
   UserRound,
   Users,
 } from 'lucide-react';
@@ -29,6 +31,7 @@ const Landing = page(() => import('../pages/Landing.jsx'));
 const NotFound = page(() => import('../pages/NotFound.jsx'));
 const FindLibrary = page(() => import('../pages/library/FindLibrary.jsx'));
 const LibraryDetails = page(() => import('../pages/library/LibraryDetails.jsx'));
+const VerifyCard = page(() => import('../pages/verify/VerifyCard.jsx'));
 
 const LibrarianLogin = page(() => import('../pages/auth/LibrarianLogin.jsx'));
 const LibrarianSignup = page(() => import('../pages/auth/LibrarianSignup.jsx'));
@@ -45,6 +48,7 @@ const AttendanceDesk = page(() => import('../pages/librarian/Attendance.jsx'));
 const Seats = page(() => import('../pages/librarian/Seats.jsx'));
 const Memberships = page(() => import('../pages/librarian/Memberships.jsx'));
 const Payments = page(() => import('../pages/librarian/Payments.jsx'));
+const PaymentVerification = page(() => import('../pages/librarian/PaymentVerification.jsx'));
 const Reports = page(() => import('../pages/librarian/Reports.jsx'));
 const Announcements = page(() => import('../pages/librarian/Announcements.jsx'));
 const LibrarySettings = page(() => import('../pages/librarian/Settings.jsx'));
@@ -57,6 +61,7 @@ const StudentStudyHours = page(() => import('../pages/student/StudyHours.jsx'));
 const StudentSeat = page(() => import('../pages/student/Seat.jsx'));
 const StudentPayments = page(() => import('../pages/student/Payments.jsx'));
 const StudentLibrary = page(() => import('../pages/student/LibraryInfo.jsx'));
+const StudentIdCard = page(() => import('../pages/student/IdCard.jsx'));
 
 const AdminLibraries = page(() => import('../pages/admin/Libraries.jsx'));
 const Notifications = page(() => import('../pages/shared/Notifications.jsx'));
@@ -68,7 +73,9 @@ const LIBRARIAN_NAV = [
   { to: '/librarian/students', label: 'Students', icon: Users },
   { to: '/librarian/seats', label: 'Seats', icon: Armchair },
   { to: '/librarian/memberships', label: 'Memberships', icon: IdCard },
-  { to: '/librarian/payments', label: 'Payments', icon: CreditCard },
+  { to: '/librarian/payments', label: 'Payments', icon: CreditCard, end: true },
+  { to: '/librarian/payments/verification', label: 'Payment verification', icon: ShieldCheck },
+  { to: '/librarian/verify', label: 'Verify ID card', icon: BadgeCheck },
   { to: '/librarian/reports', label: 'Reports', icon: BarChart3 },
   { to: '/librarian/announcements', label: 'Announcements', icon: Megaphone },
   { to: '/librarian/notifications', label: 'Notifications', icon: Bell },
@@ -79,6 +86,7 @@ const STUDENT_NAV = [
   { to: '/student/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/student/profile', label: 'My Profile', icon: UserRound },
   { to: '/student/membership', label: 'My Membership', icon: IdCard },
+  { to: '/student/id-card', label: 'ID card', icon: IdCard },
   { to: '/student/attendance', label: 'Attendance History', icon: CalendarCheck },
   { to: '/student/study-hours', label: 'Study Hours', icon: Clock },
   { to: '/student/seat', label: 'Seat Information', icon: Armchair },
@@ -93,6 +101,12 @@ const ADMIN_NAV = [
   { to: '/admin/account', label: 'Account', icon: UserRound },
 ];
 
+/** Old/printed QR links: send signed-in librarians to the verify page inside their dashboard. */
+function VerifyRedirect() {
+  const { token } = useParams();
+  return <Navigate to={token ? `/librarian/verify/${token}` : '/librarian/verify'} replace />;
+}
+
 export default function AppRoutes() {
   return (
     <Suspense fallback={<PageLoader />}>
@@ -102,6 +116,10 @@ export default function AppRoutes() {
           <Route path="libraries" element={<FindLibrary />} />
           <Route path="libraries/:id" element={<LibraryDetails />} />
         </Route>
+
+        {/* ID card QR links (".../verify/<token>") open the librarian-only check after sign-in. */}
+        <Route path="verify" element={<ProtectedRoute roles={['librarian']}><VerifyRedirect /></ProtectedRoute>} />
+        <Route path="verify/:token" element={<ProtectedRoute roles={['librarian']}><VerifyRedirect /></ProtectedRoute>} />
 
         <Route element={<AuthLayout />}>
           <Route path="librarian/login" element={<GuestOnly><LibrarianLogin /></GuestOnly>} />
@@ -129,6 +147,9 @@ export default function AppRoutes() {
           <Route path="seats" element={<Seats />} />
           <Route path="memberships" element={<Memberships />} />
           <Route path="payments" element={<Payments />} />
+          <Route path="payments/verification" element={<PaymentVerification />} />
+          <Route path="verify" element={<VerifyCard />} />
+          <Route path="verify/:token" element={<VerifyCard />} />
           <Route path="reports" element={<Reports />} />
           <Route path="announcements" element={<Announcements />} />
           <Route path="notifications" element={<Notifications />} />
@@ -147,6 +168,7 @@ export default function AppRoutes() {
           <Route path="dashboard" element={<StudentDashboard />} />
           <Route path="profile" element={<StudentProfilePage />} />
           <Route path="membership" element={<StudentMembership />} />
+          <Route path="id-card" element={<StudentIdCard />} />
           <Route path="attendance" element={<StudentAttendance />} />
           <Route path="study-hours" element={<StudentStudyHours />} />
           <Route path="seat" element={<StudentSeat />} />

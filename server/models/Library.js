@@ -91,6 +91,19 @@ const librarySchema = new Schema(
       entryRules: { type: String, trim: true, maxlength: 3000, default: '' },
       notifyEmail: { type: Boolean, default: true },
       notifySms: { type: Boolean, default: false },
+      // How the price of a mid-term plan change is worked out (see services/memberships.js#planChangeQuote).
+      planChangePolicy: { type: String, enum: ['prorated', 'full_price'], default: 'prorated' },
+    },
+
+    // Payment options shown to students. The UPI ID is the library's own (never hardcoded in the apps).
+    paymentSettings: {
+      acceptCash: { type: Boolean, default: true },
+      acceptUpi: { type: Boolean, default: true },
+      acceptOnline: { type: Boolean, default: true }, // only effective when Razorpay is configured on the server
+      upiId: { type: String, trim: true, maxlength: 100 },
+      upiPayeeName: { type: String, trim: true, maxlength: 100 },
+      requireUpiScreenshot: { type: Boolean, default: false },
+      upiInstructions: { type: String, trim: true, maxlength: 1000, default: '' },
     },
   },
   { timestamps: true },

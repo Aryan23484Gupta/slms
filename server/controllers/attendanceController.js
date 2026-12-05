@@ -6,6 +6,7 @@ import { checkIn, checkOut, scanAction } from '../services/attendance.js';
 import { parseQrPayload } from '../services/qr.js';
 import { studentAttendanceSummary } from '../services/stats.js';
 import { sendTableExport } from '../services/documents.js';
+import { cardStatus, isCardToken } from '../services/idCard.js';
 import { findLibraryStudent, studentView } from './studentController.js';
 
 function describe(result, student, library) {
@@ -25,7 +26,7 @@ function describe(result, student, library) {
     message,
     data: {
       action,
-      student: studentView(student),
+      student: studentView(student, library),
       attendance,
       seat: seat ? { _id: seat._id, number: seat.number, floor: seat.floor, room: seat.room } : attendance.seatNumber ? { number: attendance.seatNumber } : null,
       membership: membership ? { planName: membership.planSnapshot?.name, endDate: membership.endDate } : null,
@@ -48,7 +49,57 @@ export async function manualCheckOut(req, res) {
   return sendSuccess(res, data, message);
 }
 
+/** Extracts the card token from an ID card QR (".../verify/<token>") or a bare token. */
+export function cardTokenFromScan(text) {
+  const value = String(text || '').trim();
+  if (isCardToken(value)) return value;
+  const match = value.match(/\/verify\/([A-Za-z0-9_-]{32})(?:[/?#]|$)/);
+  return match ? match[1] : null;
+}
+
+const CARD_REFUSAL = {
+  expired: (name) => `${name}'s membership has expired`,
+  cancelled: (name) => `${name}'s membership was cancelled`,
+  inactive: (name) => `${name} has no active membership`,
+  deactivated: (name) => `${name}'s account is deactivated`,
+};
+
+/**
+ * ID card QR scanned at the desk. The card only works while the membership is active today (no grace
+ * period): an expired, cancelled or removed member's card is refused for entry. A member who is already
+ * inside can still be checked out with it, so the visit is closed properly.
+ */
+async function scanIdCard(req, res, token) {
+  const student = await User.findOne({ cardToken: token, role: 'student' });
+  if (!student) {
+    throw ApiError.badRequest('This ID card is not valid (it may have been replaced). Ask the student for their latest card.', { code: 'CARD_INVALID' });
+  }
+  if (String(student.library) !== String(req.libraryId)) {
+    throw ApiError.forbidden('This student is registered with a different library', { code: 'WRONG_LIBRARY' });
+  }
+  if (student.enrollment?.status === 'removed') {
+    throw ApiError.forbidden(`ID card not valid: ${student.name} has been removed from this library`, { code: 'STUDENT_REMOVED' });
+  }
+  const status = cardStatus(student);
+  const requested = req.body.action || 'auto';
+  if (status !== 'active') {
+    const inside = await Attendance.exists({ student: student._id, status: 'in' });
+    if (!inside || requested === 'check-in') {
+      const why = (!student.isActive ? CARD_REFUSAL.deactivated : CARD_REFUSAL[status] || CARD_REFUSAL.inactive)(student.name);
+      throw ApiError.forbidden(`ID card not valid: ${why}. Entry not allowed.`, {
+        code: 'CARD_INVALID',
+        details: { cardStatus: status },
+      });
+    }
+  }
+  const result = await scanAction({ library: req.library, student, requested, actor: req.user, seatId: req.body.seatId });
+  const { message, data } = describe(result, student, req.library);
+  return sendSuccess(res, { ...data, source: 'id-card' }, message, result.action === 'check-in' ? 201 : 200);
+}
+
 export async function scanQr(req, res) {
+  const cardToken = cardTokenFromScan(req.body.qrData);
+  if (cardToken) return scanIdCard(req, res, cardToken);
   const parsed = parseQrPayload(req.body.qrData);
   if (!parsed) throw ApiError.badRequest('This is not a valid Smart Library student QR code', { code: 'INVALID_QR' });
   if (parsed.libraryId !== String(req.libraryId)) {

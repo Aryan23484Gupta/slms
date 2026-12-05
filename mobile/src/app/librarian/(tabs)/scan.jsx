@@ -118,7 +118,7 @@ export default function Scan() {
       <View style={[styles.cameraBox, styles.placeholder, { height: cameraSize * 0.8 }]}>
         <CameraIcon color={colors.faint} size={32} />
         <AppText align="center" color={colors.text}>
-          Allow camera access to scan student QR codes.
+          Allow camera access to scan student QR codes and ID cards.
         </AppText>
         {permission.canAskAgain ? (
           <Button onPress={requestPermission}>Allow camera</Button>
@@ -171,7 +171,7 @@ export default function Scan() {
         {result ? <ScanResult result={result} onNext={next} /> : camera}
         {!result ? (
           <AppText variant="small" align="center">
-            {mode === 'auto' ? 'Point the camera at the student’s QR code. Inside students are checked out, others are checked in.' : `Every scan is recorded as ${mode === 'check-in' ? 'a check-in' : 'a check-out'}.`}
+            {mode === 'auto' ? 'Point the camera at the student’s QR code or ID card. Inside students are checked out, others are checked in.' : `Every scan is recorded as ${mode === 'check-in' ? 'a check-in' : 'a check-out'}.`}
           </AppText>
         ) : null}
         <Button variant="secondary" icon={SearchIcon} onPress={() => setSearchOpen(true)}>

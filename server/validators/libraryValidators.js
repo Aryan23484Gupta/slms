@@ -42,6 +42,17 @@ export const updateLibraryRules = [
   body('settings.gracePeriodDays').optional().isInt({ min: 0, max: 30 }).withMessage('Grace period must be 0-30 days').toInt(),
   body('settings.maxSessionHours').optional().isInt({ min: 1, max: 24 }).withMessage('Maximum session length must be 1-24 hours').toInt(),
   body('settings.expiryReminderDays').optional().isInt({ min: 0, max: 30 }).withMessage('Reminder days must be 0-30').toInt(),
+  body('settings.planChangePolicy').optional().isIn(['prorated', 'full_price']).withMessage('Plan change pricing must be prorated or full_price'),
+  body('paymentSettings').optional().isObject(),
+  ...['acceptCash', 'acceptUpi', 'acceptOnline', 'requireUpiScreenshot'].map((k) => body(`paymentSettings.${k}`).optional().isBoolean().toBoolean()),
+  body('paymentSettings.upiId')
+    .optional({ values: 'falsy' })
+    .isString()
+    .trim()
+    .matches(/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/)
+    .withMessage('Enter a valid UPI ID, for example libraryname@okaxis'),
+  body('paymentSettings.upiPayeeName').optional().isString().trim().isLength({ max: 100 }).withMessage('Payee name must be at most 100 characters'),
+  body('paymentSettings.upiInstructions').optional().isString().trim().isLength({ max: 1000 }).withMessage('Instructions must be at most 1000 characters'),
   body('settings.membershipPolicy').optional().isString().isLength({ max: 3000 }),
   body('settings.entryRules').optional().isString().isLength({ max: 3000 }),
 ];

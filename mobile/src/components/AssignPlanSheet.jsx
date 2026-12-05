@@ -17,7 +17,7 @@ const STATUSES = [
 
 /**
  * Assign a first plan, or renew (the new plan starts the day after the current one ends).
- * Plan changes (upgrade/downgrade) and fixed-seat choices stay on the web dashboard.
+ * Plan changes (upgrade/downgrade) use ChangePlanSheet; fixed-seat choices stay on the web dashboard.
  */
 export function AssignPlanSheet({ visible, onClose, student, onDone }) {
   const toast = useToast();
@@ -87,7 +87,7 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
       }
     >
       {renewing ? <Banner tone="info" message="The new plan starts the day after the current plan ends." /> : null}
-      {plans && !options.length ? <Banner tone="warning" message="There are no active plans. Create plans on the web dashboard first." /> : null}
+      {plans && !options.length ? <Banner tone="warning" message="There are no active plans. Create one under More → Membership plans first." /> : null}
       <SelectField label="Plan" value={planId} options={options} onChange={choosePlan} error={errors.planId} placeholder="Choose a plan" loading={!plans} />
       <TextField label="Amount (₹)" value={amount} onChangeText={(v) => setAmount(v.replace(/[^\d.]/g, ''))} keyboardType="decimal-pad" error={errors.amount} />
       <View style={styles.group}>

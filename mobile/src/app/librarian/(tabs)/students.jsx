@@ -14,14 +14,21 @@ const FILTERS = [
   { value: 'expiring', label: 'Expiring soon' },
   { value: 'pending', label: 'Pending' },
   { value: 'expired', label: 'Expired' },
+  { value: 'cancelled', label: 'Cancelled' },
+  { value: 'inactive', label: 'Inactive' },
   { value: 'none', label: 'No plan' },
+  { value: 'removed', label: 'Removed' },
 ];
 
 export default function Students() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const search = useDebounce(query.trim(), 350);
-  const params = useMemo(() => ({ search: search || undefined, membership: filter || undefined, sort: 'name' }), [search, filter]);
+  // "Removed" is an enrollment filter; the others filter by membership status.
+  const params = useMemo(
+    () => ({ search: search || undefined, ...(filter === 'removed' ? { enrollment: 'removed' } : { membership: filter || undefined }), sort: 'name' }),
+    [search, filter],
+  );
   const list = usePagedList('/students', params);
 
   return (
@@ -30,7 +37,7 @@ export default function Students() {
         list={list}
         header={
           <>
-            <TextField value={query} onChangeText={setQuery} placeholder="Name, member no., mobile or email" icon={SearchIcon} autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search students" />
+            <TextField value={query} onChangeText={setQuery} placeholder="Name, membership ID, mobile or email" icon={SearchIcon} autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search students" />
             <Chips options={FILTERS} value={filter} onChange={setFilter} />
             {list.total ? (
               <AppText variant="small">
@@ -48,12 +55,14 @@ export default function Students() {
                 {s.name}
               </AppText>
               <AppText variant="small" numberOfLines={1}>
-                #{s.memberNo} · {s.mobile}
+                {s.membershipId || `#${s.memberNo}`} · {s.mobile}
               </AppText>
               <View style={styles.badges}>
-                <StatusBadge status={s.isActive === false ? 'inactive' : s.membership?.status || 'none'} />
+                <StatusBadge status={s.enrollment?.status === 'removed' ? 'removed' : s.isActive === false ? 'inactive' : s.membership?.status || 'none'} />
+                {s.membership?.planName ? <AppText variant="tiny">{s.membership.planName}</AppText> : null}
                 {s.presence ? <Badge tone="green">Inside</Badge> : null}
-                {s.membership?.endDate && ['active', 'upcoming'].includes(s.membership.status) ? <AppText variant="tiny">till {formatDate(s.membership.endDate)}</AppText> : null}
+                {s.membership?.endDate && ['active', 'upcoming', 'expired'].includes(s.membership.status) ? <AppText variant="tiny">{s.membership.status === 'expired' ? 'ended' : 'till'} {formatDate(s.membership.endDate)}</AppText> : null}
+                <AppText variant="tiny">joined {formatDate(s.createdAt)}</AppText>
               </View>
             </View>
           </Pressable>

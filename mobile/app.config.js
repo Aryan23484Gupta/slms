@@ -95,7 +95,7 @@ module.exports = () => ({
       'expo-camera',
       {
         cameraPermission:
-          'Allow $(PRODUCT_NAME) to use the camera to scan student QR codes at the library desk.',
+          'Allow $(PRODUCT_NAME) to use the camera to scan student entry QR codes and membership ID cards.',
         microphonePermission: false,
         recordAudioAndroid: false,
       },
@@ -104,9 +104,9 @@ module.exports = () => ({
       'expo-image-picker',
       {
         photosPermission:
-          'Allow $(PRODUCT_NAME) to choose a profile photo.',
+          'Allow $(PRODUCT_NAME) to choose a profile photo, library logo or UPI payment screenshot.',
         cameraPermission:
-          'Allow $(PRODUCT_NAME) to take a profile photo.',
+          'Allow $(PRODUCT_NAME) to take a profile photo or a photo of a payment receipt.',
         microphonePermission: false,
       },
     ],

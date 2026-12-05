@@ -1,22 +1,24 @@
 # Testing report
 
-Last updated: 29 Nov 2026
+Last updated: 5 Dec 2026
 
 ## Summary
 
 | Check | How | Result |
 |---|---|---|
-| Unit + HTTP tests | `server/tests/unit.test.js`: 37 tests (`node:test`) | **37 / 37 pass** |
-| End-to-end API workflows | `server/tests/api.test.js`: 26 tests against a real MongoDB | **Written, not yet run.** MongoDB could not be installed in the build workspace, so the suite skipped itself. See [Running the end-to-end suite](#running-the-end-to-end-suite). |
+| Unit + HTTP tests | `server/tests/unit.test.js` (`node:test`) | Pass (part of the 78 above) |
+| End-to-end API workflows | `server/tests/api.test.js` (26) + `server/tests/workflows.test.js` (UPI/UTR, verification, plan change, cancel/reactivate, removal, ID cards, dashboard) against MongoDB 8.0 (replica set) | **Run 5 Dec 2026: the whole server suite, 78 / 78 pass** (includes scanning the ID card QR for check-in/out and refusing expired cards) |
+| Browser E2E, real API + real database (web) | Headless Chrome (Playwright) against the production build served by the API, demo seed data | **Pass.** UPI settings → student UPI enrolment → short UTR and wrong amount refused → submit → reject with reason → duplicate UTR refused → resubmit → approve → ID card PDF → public verify page. Dashboard stats, search by membership ID, change plan with price difference and confirm, cancel with reason, reactivate, remove (check-in blocked, payments kept, verify shows not active) and restore. No horizontal overflow at 390 px. ID card QR pasted into **Entry & Exit**: active member checked in (seat assigned) and out; expired member refused with *ID card not valid*; librarian verify page for the same expired card shows *Membership expired*. One-step UPI request: the form shows the library UPI ID and QR, a wrong amount is refused in the form and by the server (no request created), the correct amount creates a pending request with the UTR *submitted*. Card verification: signed-out → sign-in page and 401, student (own card) → own home and 403, other library's librarian → *could not be verified*, own librarian → result. |
+| Security probes (real API) | Scripted `curl` against the running API | **Pass.** Another library's librarian gets 404/403 on students, remove, ID card, approve, screenshot and settings; no token → 401; private screenshots not served statically; unknown card token → 404; public library API hides the UPI ID; `/verify` rate limit returns 429. |
 | Static analysis | ESLint (recommended rules, React, `rules-of-hooks`, `exhaustive-deps`) on the web app, server and mobile app | 0 errors, 0 warnings |
 | Production build (web) | `vite build` | Succeeds; every page is a separate lazily loaded chunk |
 | UI smoke test (web) | Headless Chrome (Playwright) across 50 routes × 2 viewports (1366×900 and 390×844) against a mock API | 100 page loads; 0 console errors, 0 page errors, 0 horizontal overflow on mobile |
-| Mobile app unit tests | `mobile/tests/*.test.js`: 15 tests | **15 / 15 pass** |
+| Mobile app unit tests | `mobile/tests/*.test.js`: 22 tests (now including UTR rules, payment status, card-token scan parsing and notification links for the new screens) | **22 / 22 pass** |
 | Mobile app builds | `expo export` for Android and iOS; `expo prebuild` for both platforms in a scratch copy | Both JavaScript bundles compile (about 1,530 modules each); both native projects generate. A production Android build asks only for camera, internet, vibration and (Android 12 and older) reading photos |
 | Mobile UI smoke test | The app's web build at phone size (390×844) in headless Chrome against the mock API: 28 screens + 10 flows (sign-in, route guards, library search, plan request sheet, study-hours chart, manual and typed check-in, renew sheet, payment confirmation) | 38 / 38 pass; 0 console errors, 0 page errors, 0 horizontal overflow; screenshots reviewed by eye |
 | Offline QR code | The QR the app draws on the phone, rendered in Chrome, read by a QR decoder (jsQR) and checked with the server's signature check | Decodes to the exact payload; the server accepts it |
 | Razorpay, SMTP email, SMS, push | Need real credentials | **Not tested.** Only the signature checks and the push message format have been unit-tested. |
-| Mobile app on real phones | Needs a phone or emulator (not available in the build workspace) | **Not tested yet:** camera scanning, secure storage, receipt download/share, brightness, haptics and Razorpay inside the app. See the [mobile checklist](#mobile-app-checklist-real-phone). |
+| Mobile app on real phones | Needs a phone or emulator (not available in the build workspace) | **Not tested yet:** the new UPI/UTR, verification, ID card share and card-scan screens; camera scanning, secure storage, receipt download/share, brightness, haptics and Razorpay inside the app. See the [mobile checklist](#mobile-app-checklist-real-phone). |
 
 > **Note:** The UI smoke tests (web and mobile) used a mock API that returns realistic sample data. It shows that every page renders, guards redirect correctly and layouts hold up on mobile. It does **not** show that the UI and the real API work together. That needs the end-to-end suite and the manual checklist below, run against MongoDB.
 
@@ -88,6 +90,17 @@ With the API running (`npm run seed:demo`) and `npx expo start` in `mobile/`:
 
 ## Issues found and fixed during testing
 
+### Parity release (Dec 2026)
+
+- **Existing bug:** on the librarian's student profile, opening the cancel / deactivate / reset-password / delete dialogs blanked the page (`MODE_COPY[undefined]` in `BillingDialogs.jsx`) → fixed.
+- Library settings showed UPI as off when no UPI ID was saved yet, so saving a UPI ID still left UPI disabled → UPI now defaults to on (web and mobile).
+- Student's pending-payment dialog crashed after resubmitting a UTR → guarded (web and mobile).
+- Reactivate dialog crashed after success, and Reactivate was offered for records closed by a plan change → fixed and hidden.
+- Library plan endpoints were open to every librarian of the library → now owner-only, like the other library settings.
+- Public library details advertised online payment even without Razorpay keys → now only when Razorpay is configured.
+
+### Earlier
+
 - Payment summaries filtered by student returned zero (aggregation needed an ObjectId) → fixed.
 - Find Library could not clear the state filter (it fell back to the saved location) → saved location is now restored only once.
 - The dashboard setup checklist showed stale data → the server now returns setup progress with the dashboard.
@@ -104,12 +117,12 @@ With the API running (`npm run seed:demo`) and `npx expo start` in `mobile/`:
 cd server
 npm run test:unit                     # no database needed
 npm --prefix ../mobile test           # mobile app unit tests (Node 22.13+)
-MONGODB_URI_TEST="mongodb://127.0.0.1:27017/slms_test" npm test   # unit + E2E
+MONGODB_URI_TEST="mongodb://127.0.0.1:27017/slms_test?replicaSet=rs0" npm test   # unit + E2E (transactions need a replica set)
 ```
 
 ### Running the end-to-end suite
 
-The E2E suite starts the real Express app on a random port and calls it over HTTP. It **drops the database it connects to**, so it refuses to run unless the database name contains `test`. When MongoDB is not reachable it reports `API workflows (MongoDB) # SKIP` rather than failing, which is what happened in the build workspace.
+The E2E suite starts the real Express app on a random port and calls it over HTTP. It **drops the database it connects to**, so it refuses to run unless the database name contains `test`. When MongoDB is not reachable it reports `# SKIP` rather than failing. Plan changes, approvals, reactivation and removal use transactions, so use a replica set (Atlas, or local `mongod --replSet rs0` followed by `rs.initiate()`).
 
 Any MongoDB 6+ works: local `mongod`, Docker (`docker run -d -p 27017:27017 mongo:7`), or a MongoDB Atlas cluster (use a separate `slms_test` database).
 
@@ -128,3 +141,14 @@ Run `npm run seed:demo`, then `npm run dev`, and work through these in a browser
 9. Repeat a few pages on a phone (or browser device mode).
 10. With Razorpay **test** keys configured: buy a plan online as a student and confirm the membership activates. Then close the browser tab right after paying for a second plan and confirm the webhook (`payment.captured`) still activates it. Razorpay must be able to reach the webhook URL, so use a public deployment or a tunnel.
 11. With SMTP configured: trigger *Forgot password* and confirm the email arrives.
+12. As the owner, open **Settings → Payments & UPI**, enter the library's UPI ID and save. As a student, choose a plan and pay by UPI from a phone with the shown link/QR, then enter the real 12-digit UTR. As the librarian, check the amount in your bank app and approve under **Payment verification**. Try a rejection with a reason too.
+13. Download the student's ID card (PDF and PNG), scan its QR with a phone camera and confirm the verify page shows only name, membership ID, library, plan and validity.
+14. Change a student's plan mid-term and check the credit and amount payable; cancel with a reason; reactivate; remove and restore a student.
+
+### Mobile checklist additions (real phone)
+
+1. Student: **Membership → choose plan → UPI**: tap *Open UPI app* (a UPI app should open with the library's ID and the exact amount), enter the UTR, attach a screenshot from the gallery and with the camera.
+2. Student: **More → ID card**: share PNG and PDF.
+3. Librarian: **More → Payment verification**: approve and reject; open the screenshot.
+4. Librarian: **More → Verify an ID card**: scan a printed card QR (a student's app has no verify option).
+5. Librarian: open a student → change plan, cancel, reactivate, remove, restore, ID card share.

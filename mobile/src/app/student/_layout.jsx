@@ -6,6 +6,8 @@ export default function StudentStack() {
     <Stack screenOptions={headerTheme}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
       <Stack.Screen name="payments" options={{ title: 'Payments' }} />
+      <Stack.Screen name="id-card" options={{ title: 'ID card' }} />
+      <Stack.Screen name="history" options={{ title: 'Membership history' }} />
       <Stack.Screen name="seat" options={{ title: 'My seat' }} />
       <Stack.Screen name="library" options={{ title: 'My library' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />

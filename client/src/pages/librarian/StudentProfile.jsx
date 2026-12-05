@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Ban, Camera, CheckCircle2, Copy, CreditCard, Download, KeyRound, LogIn, LogOut, Pencil, RefreshCcw, Trash2, Undo2 } from 'lucide-react';
+import { ArrowLeft, Ban, Camera, CheckCircle2, Copy, CreditCard, Download, KeyRound, LogIn, LogOut, Pencil, RefreshCcw, RotateCcw, Trash2, Undo2, UserMinus, UserPlus } from 'lucide-react';
 import api, { downloadFile, getErrorMessage, getFieldErrors } from '../../services/api.js';
 import { useFetch } from '../../hooks/useFetch.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import QrCodeCard from '../../components/QrCodeCard.jsx';
 import { ColumnChart } from '../../components/charts/Charts.jsx';
 import { ConfirmPaymentDialog, MembershipDialog, RecordPaymentDialog, RefundDialog } from '../../components/BillingDialogs.jsx';
+import IdCardPanel from '../../components/IdCardPanel.jsx';
+import MembershipTimeline from '../../components/MembershipTimeline.jsx';
 import {
   Alert,
   Avatar,
@@ -23,13 +25,15 @@ import {
   Modal,
   PageLoader,
   Pagination,
+  Select,
   StatCard,
   StatusBadge,
   Tabs,
   Textarea,
   rangeFor,
 } from '../../components/ui/index.js';
-import { capitalize, formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, todayKey } from '../../utils/format.js';
+import { capitalize, formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus, todayKey } from '../../utils/format.js';
+import { PAYMENT_METHODS } from '../../utils/constants.js';
 
 function EditStudentDialog({ open, onClose, student, onSaved }) {
   const toast = useToast();
@@ -87,26 +91,148 @@ function EditStudentDialog({ open, onClose, student, onSaved }) {
   );
 }
 
-function MembershipsTab({ memberships, onCancel }) {
+function ReactivateDialog({ membership, onClose, onDone }) {
+  const toast = useToast();
+  const open = Boolean(membership);
+  const options = useFetch(open ? `/memberships/${membership._id}/reactivation` : null);
+  const o = open ? options.data : null; // the hook keeps the last body after closing
+  const [form, setForm] = useState({ mode: 'resume', reason: '', amount: '', paymentMethod: 'cash', paymentStatus: 'paid', paymentReference: '' });
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState({});
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  useEffect(() => {
+    if (open) setErrors({});
+  }, [open]);
+  useEffect(() => {
+    if (o) setForm({ mode: o.canResume ? 'resume' : 'renew', reason: '', amount: o.plan ? String(o.plan.price) : '', paymentMethod: 'cash', paymentStatus: 'paid', paymentReference: '' });
+  }, [o]);
+
+  const submit = async () => {
+    setSaving(true);
+    setErrors({});
+    try {
+      const body = { mode: form.mode, reason: form.reason.trim() || undefined };
+      if (form.mode === 'renew') Object.assign(body, { amount: Number(form.amount), paymentMethod: form.paymentMethod, paymentStatus: form.paymentStatus, paymentReference: form.paymentReference || undefined });
+      const { data } = await api.post(`/memberships/${membership._id}/reactivate`, body);
+      toast.success(data.message);
+      onDone();
+      onClose();
+    } catch (err) {
+      setErrors(getFieldErrors(err));
+      toast.error(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Reactivate membership"
+      description={membership ? `${membership.planSnapshot?.name} · ${capitalize(membership.status)}` : undefined}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={submit} loading={saving} disabled={!o?.eligible || (form.mode === 'renew' && form.amount === '')}>
+            {form.mode === 'resume' ? 'Resume membership' : 'Create new period'}
+          </Button>
+        </>
+      }
+    >
+      {options.loading && !o && <p className="text-sm text-slate-500">Checking eligibility…</p>}
+      {options.error && <Alert tone="error">{options.error}</Alert>}
+      {o && !o.eligible && <Alert tone="warning">{o.reason}</Alert>}
+      {o?.eligible && (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label className={`flex gap-3 rounded-lg border p-3 ${o.canResume ? 'cursor-pointer' : 'opacity-60'} ${form.mode === 'resume' ? 'border-primary bg-primary/5' : 'border-slate-200'}`}>
+              <input type="radio" name="mode" value="resume" checked={form.mode === 'resume'} disabled={!o.canResume} onChange={() => set('mode', 'resume')} />
+              <span className="text-sm">
+                <span className="font-medium text-slate-900">Resume the original period</span>
+                <span className="block text-slate-500">{o.canResume ? `Valid again till ${formatDate(membership.endDate)}. No new payment.` : o.resumeBlocked}</span>
+              </span>
+            </label>
+            <label className={`flex gap-3 rounded-lg border p-3 ${o.canRenew ? 'cursor-pointer' : 'opacity-60'} ${form.mode === 'renew' ? 'border-primary bg-primary/5' : 'border-slate-200'}`}>
+              <input type="radio" name="mode" value="renew" checked={form.mode === 'renew'} disabled={!o.canRenew} onChange={() => set('mode', 'renew')} />
+              <span className="text-sm">
+                <span className="font-medium text-slate-900">Start a new period</span>
+                <span className="block text-slate-500">{o.plan ? `${o.plan.name} · ${formatCurrency(o.plan.price)} · starts today` : 'The plan is no longer available'}</span>
+              </span>
+            </label>
+          </div>
+          {form.mode === 'renew' && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input label="Amount (₹)" type="number" min="0" value={form.amount} onChange={(e) => set('amount', e.target.value)} error={errors.amount} required />
+              <Select label="Payment method" value={form.paymentMethod} onChange={(e) => set('paymentMethod', e.target.value)} options={PAYMENT_METHODS} />
+              <Select
+                label="Payment status"
+                value={form.paymentStatus}
+                onChange={(e) => set('paymentStatus', e.target.value)}
+                options={[
+                  { value: 'paid', label: 'Paid now (confirmed by me)' },
+                  { value: 'pending', label: 'Pending - collect later' },
+                ]}
+              />
+              <Input label="Reference (optional)" value={form.paymentReference} onChange={(e) => set('paymentReference', e.target.value)} maxLength={100} />
+            </div>
+          )}
+          <Input label="Reason (optional)" value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} maxLength={300} />
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Replaced plans (plan change) and requests the student withdrew are history, not something to bring back. */
+const canReactivate = (m) => m.status === 'expired' || (m.status === 'cancelled' && !['plan_change', 'student'].includes(m.cancelType));
+
+function MembershipsTab({ memberships, onCancel, onReactivate, removed }) {
   if (!memberships.length) return <EmptyState title="No memberships yet" description="Assign a plan to let this student enter the library." />;
   const columns = [
     { key: 'plan', header: 'Plan', render: (m) => <span className="font-medium text-slate-900">{m.planSnapshot?.name}</span> },
     { key: 'type', header: 'Type', render: (m) => capitalize(m.type) },
     { key: 'period', header: 'Period', render: (m) => (m.status === 'pending' ? 'Starts on activation' : `${formatDate(m.startDate)} - ${formatDate(m.endDate)}`) },
     { key: 'amount', header: 'Amount', render: (m) => formatCurrency(m.amount) },
-    { key: 'status', header: 'Status', render: (m) => <StatusBadge status={m.status} /> },
+    { key: 'payment', header: 'Payment', render: (m) => (m.payment ? <StatusBadge status={paymentDisplayStatus(m.payment)} /> : '-') },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (m) => (
+        <div>
+          <StatusBadge status={m.status} />
+          {m.change?.fromPlanName && <p className="mt-1 text-xs text-slate-500">{capitalize(m.type)} from {m.change.fromPlanName}</p>}
+          {m.status === 'cancelled' && (
+            <p className="mt-1 max-w-60 text-xs text-slate-500">
+              {formatDate(m.cancelledAt)}
+              {m.cancelledBy?.name ? ` · ${m.cancelledBy.name}` : ''}
+              {m.cancelReason ? ` · ${m.cancelReason}` : ''}
+            </p>
+          )}
+        </div>
+      ),
+    },
     {
       key: 'actions',
       header: '',
       render: (m) =>
-        ['active', 'upcoming', 'pending'].includes(m.status) && (
+        ['active', 'upcoming', 'pending'].includes(m.status) ? (
           <Button size="xs" variant="danger-outline" onClick={() => onCancel(m)}>
             {m.status === 'pending' ? 'Decline' : 'Cancel'}
           </Button>
+        ) : (
+          canReactivate(m) &&
+          !removed && (
+            <Button size="xs" variant="ghost" icon={RotateCcw} onClick={() => onReactivate(m)}>
+              Reactivate
+            </Button>
+          )
         ),
     },
   ];
-  return <DataTable columns={columns} rows={memberships} minWidth={720} />;
+  return <DataTable columns={columns} rows={memberships} minWidth={860} />;
 }
 
 function AttendanceTab({ studentId }) {
@@ -166,15 +292,38 @@ function PaymentsTab({ student }) {
     { key: 'receiptNo', header: 'Receipt', render: (p) => p.receiptNo || <span className="text-slate-400">-</span> },
     { key: 'date', header: 'Date', render: (p) => formatDateTime(p.paidAt || p.createdAt) },
     { key: 'description', header: 'For', render: (p) => p.description || capitalize(p.purpose) },
-    { key: 'method', header: 'Method', render: (p) => p.method.toUpperCase() },
+    {
+      key: 'method',
+      header: 'Method',
+      render: (p) => (
+        <div>
+          {p.method.toUpperCase()}
+          {(p.utr || p.reference) && <p className="font-mono text-xs text-slate-500">{p.utr || p.reference}</p>}
+        </div>
+      ),
+    },
     { key: 'amount', header: 'Amount', render: (p) => formatCurrency(p.amount) },
-    { key: 'status', header: 'Status', render: (p) => <StatusBadge status={p.status} /> },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (p) => (
+        <div>
+          <StatusBadge status={paymentDisplayStatus(p)} />
+          {p.verification?.status === 'rejected' && p.verification.rejectionReason && <p className="mt-1 max-w-48 text-xs text-slate-500">{p.verification.rejectionReason}</p>}
+        </div>
+      ),
+    },
     {
       key: 'actions',
       header: '',
       render: (p) => (
         <div className="flex justify-end gap-1">
-          {p.status === 'pending' && (
+          {p.status === 'pending' && p.method === 'upi' && p.verification?.status === 'submitted' && (
+            <Button as={Link} size="xs" variant="success" to={`/librarian/payments/verification?payment=${p._id}`}>
+              Verify UTR
+            </Button>
+          )}
+          {p.status === 'pending' && !(p.method === 'upi' && p.verification?.status === 'submitted') && (
             <Button size="xs" variant="success" onClick={() => setDialog({ type: 'confirm', payment: { ...p, student } })}>
               Confirm
             </Button>
@@ -255,6 +404,7 @@ export default function StudentProfile() {
   const s = p.student;
   const m = s.membership || { status: 'none' };
   const hasLive = ['active', 'upcoming'].includes(m.status);
+  const removed = s.enrollment?.status === 'removed';
 
   const act = async (fn, after) => {
     setBusy(true);
@@ -303,9 +453,10 @@ export default function StudentProfile() {
             <div className="min-w-0">
               <h1 className="text-xl font-semibold text-slate-900">{s.name}</h1>
               <p className="text-sm text-slate-500">
-                Member no. {s.memberNo} · {s.mobile} · {s.email}
+                {s.membershipId ? `Membership ID ${s.membershipId}` : `Member no. ${s.memberNo}`} · {s.mobile} · {s.email}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
+                {removed && <StatusBadge status="removed" label={`Removed ${formatDate(s.enrollment.removedAt)}`} />}
                 <StatusBadge status={s.isActive ? 'active' : 'inactive'} label={s.isActive ? 'Account active' : 'Account deactivated'} />
                 <StatusBadge status={m.status} label={m.status === 'none' ? 'No membership' : `${m.planName || 'Membership'}: ${capitalize(m.status)}`} />
                 {p.presence && (
@@ -323,7 +474,7 @@ export default function StudentProfile() {
                 Check out
               </Button>
             ) : (
-              <Button icon={LogIn} loading={busy} disabled={!s.isActive} onClick={() => act(() => api.post('/attendance/check-in', { studentId: id }))}>
+              <Button icon={LogIn} loading={busy} disabled={!s.isActive || removed} onClick={() => act(() => api.post('/attendance/check-in', { studentId: id }))}>
                 Check in
               </Button>
             )}
@@ -342,11 +493,25 @@ export default function StudentProfile() {
                 Activate
               </Button>
             )}
+            {removed ? (
+              <Button variant="success" icon={UserPlus} onClick={() => setDialog({ type: 'restore' })}>
+                Restore to library
+              </Button>
+            ) : (
+              <Button variant="danger-outline" icon={UserMinus} onClick={() => setDialog({ type: 'remove' })}>
+                Remove from library
+              </Button>
+            )}
             <Button variant="ghost" icon={Trash2} onClick={() => setDialog({ type: 'delete' })} aria-label="Delete student" />
           </div>
         </div>
       </div>
 
+      {removed && (
+        <Alert tone="error" className="mb-5" title="Removed from this library">
+          {s.enrollment.removalReason ? `Reason: ${s.enrollment.removalReason}. ` : ''}The student cannot check in or buy a plan. Payments and history are kept. Use “Restore to library” to undo.
+        </Alert>
+      )}
       <Tabs
         value={tab}
         onChange={setTab}
@@ -355,7 +520,9 @@ export default function StudentProfile() {
           { key: 'memberships', label: 'Memberships', count: p.memberships.length },
           { key: 'attendance', label: 'Attendance' },
           { key: 'payments', label: 'Payments' },
-          { key: 'qr', label: 'QR code' },
+          { key: 'history', label: 'History', count: p.history?.length },
+          { key: 'idcard', label: 'ID card' },
+          { key: 'qr', label: 'Entry QR' },
         ]}
       />
 
@@ -367,16 +534,16 @@ export default function StudentProfile() {
               actions={
                 <>
                   {!hasLive && (
-                    <Button size="sm" onClick={() => setDialog({ type: 'assign' })} disabled={!s.isActive}>
+                    <Button size="sm" onClick={() => setDialog({ type: 'assign' })} disabled={!s.isActive || removed}>
                       Assign plan
                     </Button>
                   )}
-                  {(hasLive || m.status === 'expired' || m.status === 'cancelled') && (
+                  {!removed && (hasLive || m.status === 'expired' || m.status === 'cancelled') && (
                     <Button size="sm" variant={hasLive ? 'secondary' : 'primary'} icon={RefreshCcw} onClick={() => setDialog({ type: 'renew' })}>
                       Renew
                     </Button>
                   )}
-                  {hasLive && (
+                  {hasLive && !removed && (
                     <Button size="sm" variant="secondary" onClick={() => setDialog({ type: 'change' })}>
                       Change plan
                     </Button>
@@ -394,13 +561,14 @@ export default function StudentProfile() {
                     { label: 'Valid from', value: m.status === 'pending' ? 'On activation' : formatDate(m.startDate) },
                     { label: 'Valid till', value: m.status === 'pending' ? '-' : formatDate(m.endDate) },
                     { label: 'Seat type', value: m.seatType === 'fixed' ? 'Fixed seat' : 'Flexible (any free seat)' },
+                  { label: 'Membership ID', value: s.membershipId },
                     { label: 'Pending payments', value: p.pendingPayments.count ? `${p.pendingPayments.count} · ${formatCurrency(p.pendingPayments.amount)}` : 'None' },
                   ]}
                 />
               )}
               {m.status === 'pending' && (
                 <Alert tone="warning" className="mt-4">
-                  This student requested a plan. Confirm the payment in the Payments tab to activate it.
+                  This student requested a plan. Confirm the payment in the Payments tab (or verify the UTR under Payment verification) to activate it.
                 </Alert>
               )}
             </Card>
@@ -434,6 +602,7 @@ export default function StudentProfile() {
                   { label: 'Student ID', value: s.studentId },
                   { label: 'College / University', value: s.college },
                   { label: 'Joined', value: formatDate(s.createdAt) },
+                  ...(s.enrollment?.restoredAt ? [{ label: 'Restored', value: formatDate(s.enrollment.restoredAt) }] : []),
                   { label: 'Last login', value: s.lastLoginAt ? formatDateTime(s.lastLoginAt) : 'Never' },
                   { label: 'Notes', value: s.notes },
                 ]}
@@ -444,12 +613,22 @@ export default function StudentProfile() {
       )}
       {tab === 'memberships' && (
         <Card flush>
-          <MembershipsTab memberships={p.memberships} onCancel={(membership) => setDialog({ type: 'cancel', membership })} />
+          <MembershipsTab memberships={p.memberships} removed={removed} onCancel={(membership) => setDialog({ type: 'cancel', membership })} onReactivate={(membership) => setDialog({ type: 'reactivate', membership })} />
         </Card>
       )}
       {tab === 'attendance' && <AttendanceTab studentId={id} />}
       {tab === 'payments' && <PaymentsTab student={s} />}
-      {tab === 'qr' && <QrTab studentId={id} />}
+      {tab === 'history' && (
+        <Card title="Membership history" description="Every plan, payment, cancellation and removal. Records are never overwritten.">
+          <MembershipTimeline events={p.history} />
+        </Card>
+      )}
+      {tab === 'idcard' && (
+        <Card>
+          <IdCardPanel basePath={`/students/${id}/id-card`} allowRegenerate />
+        </Card>
+      )}
+      {tab === 'qr' && (removed ? <Alert tone="warning">The entry QR is disabled while the student is removed from the library.</Alert> : <QrTab studentId={id} />)}
 
       <MembershipDialog open={['assign', 'renew', 'change'].includes(dialog?.type)} mode={dialog?.type} student={s} onClose={() => setDialog(null)} onDone={refetch} />
       <EditStudentDialog open={dialog?.type === 'edit'} onClose={() => setDialog(null)} student={s} onSaved={refetch} />
@@ -490,8 +669,32 @@ export default function StudentProfile() {
         title={dialog?.membership?.status === 'pending' ? 'Decline this request?' : 'Cancel this membership?'}
         message="Entry stops immediately and any fixed seat is released. Record refunds separately from the Payments tab."
         reasonLabel="Reason (sent to the student)"
+        reasonRequired
         confirmLabel={dialog?.membership?.status === 'pending' ? 'Decline request' : 'Cancel membership'}
-        onConfirm={(reason) => act(() => api.post(`/memberships/${dialog.membership._id}/cancel`, { reason: reason || undefined }))}
+        onConfirm={(reason) => act(() => api.post(`/memberships/${dialog.membership._id}/cancel`, { reason }))}
+      />
+      <ReactivateDialog membership={dialog?.type === 'reactivate' ? dialog.membership : null} onClose={() => setDialog(null)} onDone={refetch} />
+      <ConfirmDialog
+        open={dialog?.type === 'remove'}
+        onClose={() => setDialog(null)}
+        loading={busy}
+        tone="danger"
+        title={`Remove ${s.name} from the library?`}
+        message="Open memberships are cancelled, any seat is released and the student can no longer check in or buy a plan. Payments, receipts and history are kept, and you can restore the student later."
+        reasonLabel="Reason for removal (shared with the student)"
+        reasonRequired
+        confirmLabel="Remove student"
+        onConfirm={(reason) => act(() => api.post(`/students/${id}/remove`, { reason }))}
+      />
+      <ConfirmDialog
+        open={dialog?.type === 'restore'}
+        onClose={() => setDialog(null)}
+        loading={busy}
+        title={`Restore ${s.name}?`}
+        message="The student can use the library again. Cancelled memberships stay cancelled: reactivate one or assign a new plan afterwards."
+        reasonLabel="Note (optional)"
+        confirmLabel="Restore student"
+        onConfirm={(reason) => act(() => api.post(`/students/${id}/restore`, { reason: reason || undefined }))}
       />
       <Modal
         open={Boolean(tempPassword)}

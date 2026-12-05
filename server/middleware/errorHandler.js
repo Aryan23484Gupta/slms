@@ -13,6 +13,8 @@ const DUPLICATE_MESSAGES = {
   student: 'This student is already checked in',
   currentOccupant: 'This student is already occupying another seat',
   reservedFor: 'This student already has a reserved seat',
+  utr: 'This UTR / transaction reference has already been submitted for another payment',
+  cardToken: 'Please retry - ID card token conflict',
 };
 
 export function notFound(req, res, next) {
@@ -40,7 +42,7 @@ export function errorHandler(err, req, res, next) {
     const keys = Object.keys(err.keyValue || err.keyPattern || {});
     const field = keys.find((k) => !['library', 'role'].includes(k)) || keys[0] || 'value';
     message = DUPLICATE_MESSAGES[field] || 'This record already exists';
-    code = 'DUPLICATE';
+    code = field === 'utr' ? 'DUPLICATE_UTR' : 'DUPLICATE';
   } else if (err?.name === 'MulterError') {
     status = 400;
     message = err.code === 'LIMIT_FILE_SIZE' ? `File is too large (max ${config.maxUploadMb} MB)` : `Upload error: ${err.message}`;

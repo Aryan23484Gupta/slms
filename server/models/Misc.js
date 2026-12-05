@@ -10,6 +10,14 @@ export const NOTIFICATION_TYPES = [
   'membership_request',
   'payment_confirmation',
   'payment_reminder',
+  'payment_submitted',
+  'payment_approved',
+  'payment_rejected',
+  'payment_verification',
+  'membership_application',
+  'membership_changed',
+  'membership_cancelled',
+  'student_removed',
   'announcement',
   'schedule_change',
   'library_status',
@@ -79,6 +87,46 @@ counterSchema.statics.next = async function next(key) {
   return doc.seq;
 };
 
+/**
+ * Business history of a student's membership in a library (shown to librarians and the student):
+ * applications, activations, plan changes, cancellations, reactivations, removals and payment reviews.
+ * Security-relevant actions are additionally written to auditLogs.
+ */
+export const MEMBERSHIP_EVENT_TYPES = [
+  'applied',
+  'activated',
+  'assigned',
+  'renewed',
+  'plan_changed',
+  'cancelled',
+  'reactivated',
+  'expired',
+  'payment_submitted',
+  'payment_approved',
+  'payment_rejected',
+  'student_removed',
+  'student_restored',
+];
+const membershipEventSchema = new Schema(
+  {
+    library: { type: Schema.Types.ObjectId, ref: 'Library', required: true },
+    student: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    membership: { type: Schema.Types.ObjectId, ref: 'StudentMembership' },
+    payment: { type: Schema.Types.ObjectId, ref: 'Payment' },
+    type: { type: String, enum: MEMBERSHIP_EVENT_TYPES, required: true },
+    actor: { type: Schema.Types.ObjectId, ref: 'User' },
+    actorRole: String,
+    actorName: String,
+    reason: { type: String, trim: true, maxlength: 300 },
+    details: Schema.Types.Mixed,
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+membershipEventSchema.index({ library: 1, student: 1, createdAt: -1 });
+membershipEventSchema.index({ library: 1, type: 1, createdAt: -1 });
+membershipEventSchema.set('toJSON', { versionKey: false });
+
+export const MembershipEvent = mongoose.model('MembershipEvent', membershipEventSchema, 'membershipEvents');
 export const Notification = mongoose.model('Notification', notificationSchema, 'notifications');
 export const Announcement = mongoose.model('Announcement', announcementSchema, 'announcements');
 export const AuditLog = mongoose.model('AuditLog', auditLogSchema, 'auditLogs');

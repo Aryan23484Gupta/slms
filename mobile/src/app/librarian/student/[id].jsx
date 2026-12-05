@@ -6,10 +6,14 @@ import { useConfirm } from '../../../context/ConfirmContext';
 import { useToast } from '../../../context/ToastContext';
 import { useFetch } from '../../../hooks/useFetch';
 import { colors } from '../../../theme';
-import { capitalize, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime } from '../../../lib/format';
+import { capitalize, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime, paymentDisplayStatus } from '../../../lib/format';
 import { scanErrorTitle } from '../../../lib/scanMessages';
-import { KeyRoundIcon, MailIcon, MessageCircleIcon, PhoneIcon, QrCodeIcon, RefreshCwIcon, WalletIcon } from '../../../components/icons';
+import { ArrowLeftRightIcon, CreditCardIcon, IdCardIcon, KeyRoundIcon, MailIcon, MessageCircleIcon, PhoneIcon, QrCodeIcon, RefreshCwIcon, RotateCcwIcon, UserMinusIcon, UserPlusIcon, WalletIcon } from '../../../components/icons';
 import { AssignPlanSheet } from '../../../components/AssignPlanSheet';
+import { ChangePlanSheet } from '../../../components/ChangePlanSheet';
+import { MembershipTimeline } from '../../../components/MembershipTimeline';
+import { ReactivateSheet } from '../../../components/ReactivateSheet';
+import { ReasonSheet } from '../../../components/ReasonSheet';
 import { AppText, Avatar, Badge, Banner, Button, Card, Dialog, Divider, ErrorState, KeyValue, ListItem, Loading, Screen, Sheet, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 function ContactButton({ icon: Icon, label, onPress }) {
@@ -28,6 +32,12 @@ export default function StudentProfile() {
   const { data: d, loading, error, refresh, refreshing, refetch } = useFetch(`/students/${id}`, null, { refetchOnFocus: true });
   const [busy, setBusy] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(null);
+  const [reactivating, setReactivating] = useState(null);
+  const [removing, setRemoving] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [qr, setQr] = useState(null);
   const [tempPassword, setTempPassword] = useState(null);
 
@@ -41,6 +51,19 @@ export default function StudentProfile() {
   const s = d.student;
   const m = s.membership || {};
   const recent = d.stats.last30Days;
+  const removed = s.enrollment?.status === 'removed';
+  const live = ['active', 'upcoming'].includes(m.status);
+
+  const post = async (path, body, after) => {
+    try {
+      const { data } = await api.post(path, body);
+      toast.success(data.message);
+      after?.();
+      refetch();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
 
   const attendance = async (action) => {
     setBusy(true);
@@ -98,11 +121,12 @@ export default function StudentProfile() {
           <View style={styles.flex}>
             <AppText variant="heading">{s.name}</AppText>
             <AppText variant="small">
-              Member no. {s.memberNo}
+              {s.membershipId || `Member no. ${s.memberNo}`}
               {s.studentId ? ` · ID ${s.studentId}` : ''}
             </AppText>
             {s.college ? <AppText variant="small">{s.college}</AppText> : null}
             <View style={styles.badges}>
+              {removed ? <StatusBadge status="removed" /> : null}
               {s.isActive === false ? <StatusBadge status="inactive" /> : null}
               {d.presence ? <Badge tone="green" dot>Inside</Badge> : null}
             </View>
@@ -115,6 +139,19 @@ export default function StudentProfile() {
         </View>
       </Card>
 
+      {removed ? (
+        <Banner
+          tone="danger"
+          title={`Removed ${formatDate(s.enrollment.removedAt)}`}
+          message={`${s.enrollment.removalReason ? `Reason: ${s.enrollment.removalReason}. ` : ''}The student cannot check in or buy a plan. Payments and history are kept.`}
+          action={
+            <Button size="sm" variant="secondary" icon={UserPlusIcon} onPress={() => setRestoring(true)}>
+              Restore
+            </Button>
+          }
+        />
+      ) : null}
+
       <Card title="Attendance">
         {d.presence ? (
           <AppText>
@@ -124,7 +161,7 @@ export default function StudentProfile() {
         ) : (
           <AppText variant="small">Not inside. Last visit: {d.stats.lastVisit ? formatDateTime(d.stats.lastVisit) : 'never'}.</AppText>
         )}
-        <Button style={styles.gapTop} variant={d.presence ? 'secondary' : 'primary'} loading={busy} onPress={() => attendance(d.presence ? 'check-out' : 'check-in')} disabled={s.isActive === false}>
+        <Button style={styles.gapTop} variant={d.presence ? 'secondary' : 'primary'} loading={busy} onPress={() => attendance(d.presence ? 'check-out' : 'check-in')} disabled={s.isActive === false || (removed && !d.presence)}>
           {d.presence ? 'Check out' : 'Check in'}
         </Button>
       </Card>
@@ -150,9 +187,16 @@ export default function StudentProfile() {
             }
           />
         ) : null}
-        <Button style={styles.gapTop} variant="soft" onPress={() => setPlanOpen(true)} disabled={s.isActive === false}>
-          {['active', 'upcoming'].includes(m.status) ? 'Renew membership' : 'Assign a plan'}
-        </Button>
+        <View style={styles.planActions}>
+          <Button variant="soft" onPress={() => setPlanOpen(true)} disabled={s.isActive === false || removed} style={styles.flex}>
+            {live ? 'Renew' : 'Assign a plan'}
+          </Button>
+          {live ? (
+            <Button variant="secondary" icon={ArrowLeftRightIcon} onPress={() => setChangeOpen(true)} disabled={removed} style={styles.flex}>
+              Change plan
+            </Button>
+          ) : null}
+        </View>
       </Card>
 
       <StatGrid>
@@ -163,11 +207,21 @@ export default function StudentProfile() {
       </StatGrid>
 
       <Card flush>
+        <ListItem icon={IdCardIcon} iconTone="blue" title="ID card" subtitle="View, download PNG/PDF, issue new QR" onPress={() => router.push(`/librarian/id-card/${s._id}`)} />
+        <Divider />
+        <ListItem icon={CreditCardIcon} iconTone="green" title="Payments" onPress={() => router.push({ pathname: '/librarian/payments', params: { student: s._id, name: s.name } })} />
+        <Divider />
         <ListItem icon={QrCodeIcon} iconTone="blue" title="Show entry QR code" onPress={showQr} />
         <Divider />
         <ListItem icon={RefreshCwIcon} iconTone="amber" title="Issue a new QR code" subtitle="If a printed code was lost" onPress={regenerateQr} />
         <Divider />
         <ListItem icon={KeyRoundIcon} iconTone="red" title="Reset password" onPress={resetPassword} />
+        <Divider />
+        {removed ? (
+          <ListItem icon={UserPlusIcon} iconTone="green" title="Restore to library" onPress={() => setRestoring(true)} />
+        ) : (
+          <ListItem icon={UserMinusIcon} danger title="Remove from library" subtitle="Keeps payments and history" onPress={() => setRemoving(true)} />
+        )}
       </Card>
 
       <Card title="Membership history" flush>
@@ -179,8 +233,31 @@ export default function StudentProfile() {
                 <AppText variant="small">
                   {capitalize(ms.type)} · {ms.status === 'pending' ? 'Starts when paid' : `${formatDate(ms.startDate)} - ${formatDate(ms.endDate)}`} · {formatCurrency(ms.amount)}
                 </AppText>
+                {ms.change?.fromPlanName ? <AppText variant="tiny">From {ms.change.fromPlanName}</AppText> : null}
+                {ms.status === 'cancelled' ? (
+                  <AppText variant="tiny">
+                    Cancelled {formatDate(ms.cancelledAt)}
+                    {ms.cancelledBy?.name ? ` by ${ms.cancelledBy.name}` : ''}
+                    {ms.cancelReason ? ` · ${ms.cancelReason}` : ''}
+                  </AppText>
+                ) : null}
+                <View style={styles.rowActions}>
+                  {['active', 'upcoming', 'pending'].includes(ms.status) ? (
+                    <Button size="sm" variant="danger-outline" onPress={() => setCancelling(ms)}>
+                      {ms.status === 'pending' ? 'Decline' : 'Cancel'}
+                    </Button>
+                  ) : null}
+                  {(ms.status === 'expired' || (ms.status === 'cancelled' && !['plan_change', 'student'].includes(ms.cancelType))) && !removed ? (
+                    <Button size="sm" variant="ghost" icon={RotateCcwIcon} onPress={() => setReactivating(ms)}>
+                      Reactivate
+                    </Button>
+                  ) : null}
+                </View>
               </View>
-              <StatusBadge status={ms.status} />
+              <View style={styles.badgeCol}>
+                <StatusBadge status={ms.status} />
+                {ms.payment ? <StatusBadge status={paymentDisplayStatus(ms.payment)} /> : null}
+              </View>
             </View>
           ))
         ) : (
@@ -190,6 +267,41 @@ export default function StudentProfile() {
         )}
       </Card>
 
+      <Card title="Activity history" action={<Button size="sm" variant="ghost" onPress={() => setShowHistory((v) => !v)}>{showHistory ? 'Hide' : `Show (${d.history?.length || 0})`}</Button>} flush>
+        {showHistory ? <MembershipTimeline events={d.history} /> : null}
+      </Card>
+
+      <ChangePlanSheet visible={changeOpen} onClose={() => setChangeOpen(false)} student={s} onDone={refetch} />
+      <ReactivateSheet membership={reactivating} onClose={() => setReactivating(null)} onDone={refetch} />
+      <ReasonSheet
+        visible={Boolean(cancelling)}
+        title={cancelling?.status === 'pending' ? 'Decline this request?' : 'Cancel this membership?'}
+        message="Entry stops immediately and any fixed seat is released. Record refunds separately under Payments."
+        label="Reason (sent to the student)"
+        confirmLabel={cancelling?.status === 'pending' ? 'Decline request' : 'Cancel membership'}
+        onConfirm={(reason) => post(`/memberships/${cancelling._id}/cancel`, { reason }, () => setCancelling(null))}
+        onClose={() => setCancelling(null)}
+      />
+      <ReasonSheet
+        visible={removing}
+        title={`Remove ${s.name}?`}
+        message="Open memberships are cancelled, any seat is released and the student can no longer check in or buy a plan. Payments, receipts and history are kept. You can restore the student later."
+        label="Reason for removal (shared with the student)"
+        confirmLabel="Remove student"
+        onConfirm={(reason) => post(`/students/${s._id}/remove`, { reason }, () => setRemoving(false))}
+        onClose={() => setRemoving(false)}
+      />
+      <ReasonSheet
+        visible={restoring}
+        tone="primary"
+        optional
+        title={`Restore ${s.name}?`}
+        message="The student can use the library again. Cancelled memberships stay cancelled: reactivate one or assign a new plan afterwards."
+        label="Note (optional)"
+        confirmLabel="Restore student"
+        onConfirm={(reason) => post(`/students/${s._id}/restore`, reason ? { reason } : {}, () => setRestoring(false))}
+        onClose={() => setRestoring(false)}
+      />
       <AssignPlanSheet visible={planOpen} onClose={() => setPlanOpen(false)} student={s} onDone={refetch} />
       <Sheet visible={Boolean(qr)} onClose={() => setQr(null)} title="Entry QR code" subtitle={`${s.name} · #${s.memberNo}`}>
         {qr?.qr ? <Image source={{ uri: qr.qr }} style={styles.qr} resizeMode="contain" accessibilityLabel="Student QR code" /> : null}
@@ -216,7 +328,10 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', gap: 6, marginTop: 4 },
   contact: { flexDirection: 'row', gap: 8, marginTop: 14 },
   gapTop: { marginTop: 12 },
-  history: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  history: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  rowActions: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  badgeCol: { alignItems: 'flex-end', gap: 6 },
+  planActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   divided: { borderTopWidth: 1, borderTopColor: colors.divider },
   padded: { padding: 16 },
   qr: { width: 260, height: 260, alignSelf: 'center' },

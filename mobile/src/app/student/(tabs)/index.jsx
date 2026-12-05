@@ -31,11 +31,18 @@ export default function StudentHome() {
 
       {error && !d && !offline ? <ErrorState message={error} onRetry={refresh} /> : null}
 
-      {d && !live ? (
+      {d?.student?.enrollment === 'removed' ? (
+        <Banner
+          tone="danger"
+          title="You have been removed from this library"
+          message={`${d.student.removalReason ? `Reason: ${d.student.removalReason}. ` : ''}Your entry QR is disabled. Payments and receipts are still available.`}
+        />
+      ) : null}
+      {d && !live && d.student?.enrollment !== 'removed' ? (
         <Banner
           tone={m.status === 'pending' ? 'info' : 'warning'}
           title={m.status === 'pending' ? 'Your membership request is pending' : m.status === 'expired' ? 'Your membership has expired' : "You don't have an active membership"}
-          message={m.status === 'pending' ? 'Pay at the library desk to activate it.' : 'You need an active plan to check in at the library.'}
+          message={m.status === 'pending' ? 'Complete the payment (cash at the desk, or UPI with your UTR). It starts once the library confirms it.' : 'You need an active plan to check in at the library.'}
           action={
             <Button size="sm" onPress={() => router.push('/student/membership')}>
               {m.status === 'pending' ? 'View request' : 'Choose a plan'}
@@ -44,9 +51,12 @@ export default function StudentHome() {
         />
       ) : null}
       {d?.payments?.pendingCount > 0 && m.status !== 'pending' ? (
-        <Banner tone="warning" title={`Payment due: ${formatCurrency(d.payments.pendingAmount)}`} message="Please pay at the library desk." action={<Button size="sm" variant="secondary" onPress={() => router.push('/student/payments')}>View payments</Button>} />
+        <Banner tone="warning" title={`Payment due: ${formatCurrency(d.payments.pendingAmount)}`} message="Pay at the desk, or by UPI if the library accepts it." action={<Button size="sm" variant="secondary" onPress={() => router.push('/student/payments')}>View payments</Button>} />
       ) : null}
 
+      <Button variant="secondary" icon={IdCardIcon} onPress={() => router.push('/student/id-card')}>
+        My ID card
+      </Button>
       <Button icon={QrCodeIcon} size="lg" onPress={() => router.push('/student/qr')}>
         Show my entry QR code
       </Button>

@@ -10,7 +10,7 @@ import StudentPicker from './StudentPicker.jsx';
 const MODE_COPY = {
   assign: { title: 'Assign membership', action: 'Assign plan', endpoint: '/memberships/assign', note: 'Starts on the chosen date.' },
   renew: { title: 'Renew membership', action: 'Renew', endpoint: '/memberships/renew', note: 'The renewal starts the day after the current plan ends (or today if it has expired).' },
-  change: { title: 'Change plan (upgrade / downgrade)', action: 'Change plan', endpoint: '/memberships/change-plan', note: 'The current plan ends today and the new plan starts immediately.' },
+  change: { title: 'Change plan (upgrade / downgrade)', action: 'Review change', endpoint: '/memberships/change-plan', note: 'The current plan ends today and the new plan starts immediately. The suggested amount follows your plan-change policy (Settings → Payments).' },
 };
 
 function PaymentFields({ form, set, errors }) {
@@ -38,35 +38,93 @@ function PaymentFields({ form, set, errors }) {
   );
 }
 
+function PlanChangeQuote({ quote }) {
+  if (!quote) return null;
+  const { current, next } = quote;
+  const row = (label, a, b) => (
+    <tr className="border-t border-slate-100">
+      <td className="py-1.5 pr-3 text-slate-500">{label}</td>
+      <td className="py-1.5 pr-3">{a}</td>
+      <td className="py-1.5 font-medium text-slate-900">{b}</td>
+    </tr>
+  );
+  return (
+    <div className="rounded-lg border border-slate-200 p-3 text-sm">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="font-medium text-slate-900">{quote.type === 'upgrade' ? 'Upgrade' : 'Downgrade'}</span>
+        <span className="text-xs text-slate-500">Policy: {quote.policy === 'prorated' ? 'credit for unused days' : 'full price, no credit'}</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="text-xs text-slate-500">
+              <th className="pb-1 font-normal" />
+              <th className="pb-1 font-normal">Current</th>
+              <th className="pb-1 font-normal">New</th>
+            </tr>
+          </thead>
+          <tbody>
+            {row('Plan', current.planName, next.planName)}
+            {row('Price', formatCurrency(current.price), formatCurrency(next.price))}
+            {row('Validity', durationLabel(current.durationDays), durationLabel(next.durationDays))}
+            {row('Period', `${formatDate(current.startDate)} - ${formatDate(current.endDate)}`, `${formatDate(next.startDate)} - ${formatDate(next.endDate)}`)}
+          </tbody>
+        </table>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-100 pt-2">
+        <dt className="text-slate-500">Price difference</dt>
+        <dd className="text-right">{quote.priceDifference >= 0 ? '+' : '-'}{formatCurrency(Math.abs(quote.priceDifference))}</dd>
+        <dt className="text-slate-500">Credit for {current.remainingDays} unused day{current.remainingDays === 1 ? '' : 's'}</dt>
+        <dd className="text-right">-{formatCurrency(quote.credit)}</dd>
+        <dt className="font-medium text-slate-900">Amount payable</dt>
+        <dd className="text-right font-semibold text-slate-900">{formatCurrency(quote.payable)}</dd>
+      </dl>
+      {quote.excessCredit > 0 && <p className="mt-2 text-xs text-amber-700">The credit exceeds the new price by {formatCurrency(quote.excessCredit)}. Record a refund separately if you return it.</p>}
+    </div>
+  );
+}
+
 export function MembershipDialog({ open, onClose, mode = 'assign', student, onDone }) {
   const toast = useToast();
-  const copy = MODE_COPY[mode];
+  const copy = MODE_COPY[mode] || MODE_COPY.assign; // mode may be another dialog's type while closed
   const plans = useFetch(open ? '/memberships/plans' : null);
   const activePlans = (plans.data || []).filter((p) => p.status === 'active');
-  const blank = () => ({ planId: mode === 'renew' ? student?.membership?.plan || '' : '', startDate: todayKey(), amount: '', paymentMethod: 'cash', paymentStatus: 'paid', paymentReference: '', notes: '', seatId: '' });
+  const blank = () => ({ planId: mode === 'renew' ? student?.membership?.plan || '' : '', startDate: todayKey(), amount: '', paymentMethod: 'cash', paymentStatus: 'paid', paymentReference: '', notes: '', seatId: '', reason: '' });
   const [form, setForm] = useState(blank);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const isChange = mode === 'change';
 
   useEffect(() => {
     if (open) {
       setForm(blank());
       setErrors({});
+      setConfirming(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, student?._id]);
 
   const plan = activePlans.find((p) => p._id === form.planId);
+  const preview = useFetch(open && isChange && form.planId && student?._id ? '/memberships/change-plan/preview' : null, { studentId: student?._id, planId: form.planId });
+  const quote = isChange && form.planId && !preview.error && !preview.loading && String(preview.data?.next?.planId) === form.planId ? preview.data : null;
   useEffect(() => {
-    if (plan) setForm((f) => ({ ...f, amount: String(plan.price) }));
-  }, [plan?._id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!plan) return;
+    if (!isChange) setForm((f) => ({ ...f, amount: String(plan.price) }));
+    else if (quote) setForm((f) => ({ ...f, amount: String(quote.payable) }));
+  }, [plan?._id, quote]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const needsSeat = plan?.seatType === 'fixed' && mode !== 'renew';
   const seats = useFetch(open && needsSeat ? '/seats' : null, { status: 'available' });
 
   const submit = async (e) => {
     e.preventDefault();
+    if (isChange && !confirming) {
+      if (!quote) return;
+      setConfirming(true);
+      return;
+    }
     setSaving(true);
     setErrors({});
     try {
@@ -80,6 +138,7 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
         notes: form.notes || undefined,
         seatId: needsSeat && form.seatId ? form.seatId : undefined,
         startDate: mode === 'assign' ? form.startDate : undefined,
+        reason: isChange && form.reason.trim() ? form.reason.trim() : undefined,
       };
       const { data } = await api.post(copy.endpoint, body);
       toast.success(data.message);
@@ -88,11 +147,42 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
       onClose();
     } catch (err) {
       setErrors(getFieldErrors(err));
+      setConfirming(false);
       toast.error(getErrorMessage(err));
     } finally {
       setSaving(false);
     }
   };
+
+  if (isChange && confirming && quote) {
+    return (
+      <Modal
+        open={open}
+        onClose={onClose}
+        title="Confirm plan change"
+        description={student ? `${student.name} · member no. ${student.memberNo}` : undefined}
+        size="lg"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirming(false)} disabled={saving}>
+              Back
+            </Button>
+            <Button onClick={submit} loading={saving}>
+              Confirm change
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <PlanChangeQuote quote={quote} />
+          <Alert tone="info">
+            {formatCurrency(Number(form.amount || 0))} will be recorded as {form.paymentStatus === 'paid' ? 'paid' : 'pending'} by {form.paymentMethod.toUpperCase()}. The old plan is closed (kept in history) and the student is notified.
+            {form.reason.trim() ? ` Reason: ${form.reason.trim()}` : ''}
+          </Alert>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -106,7 +196,7 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
           <Button variant="secondary" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="membership-form" loading={saving} disabled={!form.planId}>
+          <Button type="submit" form="membership-form" loading={saving} disabled={!form.planId || (isChange && !quote)}>
             {copy.action}
           </Button>
         </>
@@ -135,7 +225,11 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
             hint="Fixed-seat plans reserve one seat for the whole membership."
           />
         )}
+        {isChange && form.planId && preview.loading && <p className="text-sm text-slate-500">Calculating price difference…</p>}
+        {isChange && form.planId && preview.error && <Alert tone="error">{preview.error}</Alert>}
+        {isChange && <PlanChangeQuote quote={quote} />}
         <PaymentFields form={form} set={set} errors={errors} />
+        {isChange && <Input label="Reason for the change (optional, shared with the student)" value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} maxLength={300} />}
         <Textarea label="Notes (optional)" value={form.notes} onChange={(e) => set('notes', e.target.value)} maxLength={500} rows={2} />
       </form>
     </Modal>

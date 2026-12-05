@@ -92,6 +92,7 @@ export function PlanRow({ plan, right }) {
           {durationLabel(plan.durationDays)} · {hours}
         </AppText>
         {plan.description ? <AppText variant="small">{plan.description}</AppText> : null}
+        {plan.benefits?.length ? <AppText variant="small">{plan.benefits.map((b) => `• ${b}`).join('\n')}</AppText> : null}
       </View>
       <View style={styles.planRight}>
         <AppText variant="heading">{formatCurrency(plan.price)}</AppText>
@@ -101,10 +102,12 @@ export function PlanRow({ plan, right }) {
   );
 }
 
-export function PlansCard({ plans }) {
+export function PlansCard({ plans, payments }) {
+  const methods = payments ? [payments.cash && 'cash at the desk', payments.upi && 'UPI (verified by the library)', payments.online && 'online payment'].filter(Boolean) : [];
   return (
     <Card title="Membership plans">
       {plans?.length ? plans.map((p, i) => <View key={p._id} style={i > 0 && styles.divided}><PlanRow plan={p} /></View>) : <AppText variant="small">This library has not published plans yet. Contact the library for prices.</AppText>}
+      {methods.length ? <AppText variant="tiny" style={styles.payBy}>Pay by: {methods.join(', ')}</AppText> : null}
     </Card>
   );
 }
@@ -136,6 +139,7 @@ export function RulesCard({ library }) {
 }
 
 const styles = StyleSheet.create({
+  payBy: { marginTop: 10 },
   flex: { flex: 1 },
   header: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   name: { fontSize: 21 },

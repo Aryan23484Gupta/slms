@@ -11,6 +11,9 @@ import { receiptPdf, rupees, sendTableExport } from '../services/documents.js';
 import * as razorpay from '../services/razorpay.js';
 import { config } from '../config/env.js';
 import { findLibraryStudent } from './studentController.js';
+import { rejectUpiPayment } from '../services/upiPayments.js';
+import { privateFilePath } from '../middleware/upload.js';
+import { membershipCode } from '../services/idCard.js';
 
 const RECEIPT_STATUSES = ['paid', 'partially_refunded', 'refunded'];
 
@@ -29,6 +32,7 @@ function buildFilter(req) {
   if (q.method) filter.method = q.method;
   // Cast explicitly: this filter is also used in an aggregation, which does not auto-cast like find().
   if (q.student) filter.student = toObjectId(q.student);
+  if (q.verification) filter['verification.status'] = q.verification;
   if (q.from || q.to) {
     const { start, end } = resolveRange(q, req.library.timezone);
     filter[q.status === 'pending' ? 'createdAt' : 'paidAt'] = { $gte: start, $lte: end };
@@ -42,7 +46,7 @@ export async function listPayments(req, res) {
   if (q.search && String(q.search).trim()) {
     const term = String(q.search).trim();
     const students = await User.find({ library: req.libraryId, role: 'student', name: searchRegex(term) }).distinct('_id');
-    filter.$or = [{ receiptNo: searchRegex(term) }, { reference: searchRegex(term) }, { student: { $in: students } }];
+    filter.$or = [{ receiptNo: searchRegex(term) }, { reference: searchRegex(term) }, { utr: searchRegex(term.replace(/[\s-]/g, '')) }, { student: { $in: students } }];
   }
   const tz = req.library.timezone;
 
@@ -134,6 +138,9 @@ export async function recordPayment(req, res) {
 export async function confirmPayment(req, res) {
   const payment = await findPayment(req, req.params.id);
   if (payment.status !== 'pending') throw ApiError.badRequest(`This payment is already ${payment.status.replace('_', ' ')}`);
+  if (payment.verification?.status === 'submitted' && req.body.method && req.body.method !== 'upi') {
+    throw ApiError.badRequest('The student submitted a UPI reference for this payment. Approve or reject it in Payment verification.');
+  }
   const method = req.body.method || (payment.method === 'online' ? 'cash' : payment.method);
   const result = await confirmPaymentAndActivate(payment._id, { library: req.library, actor: req.user, method, reference: req.body.reference });
   await audit(req, 'payment.confirm', { entityType: 'Payment', entityId: payment._id, details: { method, amount: payment.amount } });
@@ -299,4 +306,84 @@ export async function gatewayWebhook(req, res) {
     if (orderId) await Payment.updateOne({ 'gateway.orderId': orderId, status: 'pending' }, { $set: { notes: 'Last gateway attempt failed' } });
   }
   return res.json({ success: true });
+}
+
+// ---------------- UPI payment verification (librarian) ----------------
+
+const VERIFY_POPULATE = [
+  { path: 'student', select: 'name memberNo mobile email avatar enrollment' },
+  { path: 'membership', select: 'planSnapshot startDate endDate status type' },
+  { path: 'verification.reviewedBy', select: 'name' },
+];
+
+/** Student-submitted UPI payments with their UTR, amount and review state. */
+export async function listVerifications(req, res) {
+  const q = req.query;
+  const status = q.status || 'submitted';
+  const base = { library: req.libraryId, method: 'upi', 'verification.status': { $in: ['awaiting_utr', 'submitted', 'approved', 'rejected'] } };
+  const filter = { ...base };
+  if (status !== 'all') filter['verification.status'] = status;
+  if (q.search && String(q.search).trim()) {
+    const term = String(q.search).trim();
+    const students = await User.find({ library: req.libraryId, role: 'student', $or: [{ name: searchRegex(term) }, { mobile: searchRegex(term.replace(/\D/g, '') || term) }] }).distinct('_id');
+    filter.$or = [{ utr: searchRegex(term.replace(/[\s-]/g, '')) }, { 'verification.history.utr': searchRegex(term.replace(/[\s-]/g, '')) }, { receiptNo: searchRegex(term) }, { student: { $in: students } }];
+  }
+  const { page, limit, skip } = getPagination(q);
+  const sort = status === 'submitted' ? { 'verification.submittedAt': 1 } : { 'verification.submittedAt': -1, createdAt: -1 };
+  const [items, total, counts] = await Promise.all([
+    Payment.find(filter).sort(sort).skip(skip).limit(limit).populate(VERIFY_POPULATE).lean(),
+    Payment.countDocuments(filter),
+    Payment.aggregate([{ $match: base }, { $group: { _id: '$verification.status', count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
+  ]);
+  const summary = Object.fromEntries(counts.map((c) => [c._id, { count: c.count, amount: c.amount }]));
+  return sendPaginated(
+    res,
+    items.map((p) => ({
+      ...p,
+      hasScreenshot: Boolean(p.verification?.screenshot),
+      verification: { ...p.verification, screenshot: undefined },
+      student: p.student ? { ...p.student, membershipId: membershipCode(req.library, p.student) } : null,
+    })),
+    { page, limit, total },
+    { summary },
+  );
+}
+
+export async function getVerification(req, res) {
+  const payment = await findPayment(req, req.params.id);
+  await payment.populate([...VERIFY_POPULATE, { path: 'verification.history.by', select: 'name role' }]);
+  const out = payment.toJSON();
+  out.hasScreenshot = Boolean(out.verification?.screenshot);
+  if (out.verification) delete out.verification.screenshot;
+  if (out.student?._id) out.student.membershipId = membershipCode(req.library, out.student);
+  return sendSuccess(res, out);
+}
+
+/** Approves a submitted UPI payment after the librarian has checked it against the bank statement. */
+export async function approveVerification(req, res) {
+  const payment = await findPayment(req, req.params.id);
+  if (payment.status !== 'pending' || payment.verification?.status !== 'submitted') {
+    throw ApiError.badRequest(payment.status === 'paid' ? 'This payment is already approved' : 'Only payments waiting for verification can be approved');
+  }
+  const result = await confirmPaymentAndActivate(payment._id, { library: req.library, actor: req.user, method: 'upi', reference: payment.utr, requireVerification: 'submitted' });
+  if (!result.changed) throw ApiError.conflict('This payment was updated by someone else. Please refresh.');
+  await audit(req, 'payment.upi_approved', { entityType: 'Payment', entityId: payment._id, details: { utr: payment.utr, amount: payment.amount, note: req.body.note } });
+  return sendSuccess(res, result, `Payment approved - receipt ${result.payment.receiptNo}. The membership is now active.`);
+}
+
+export async function rejectVerification(req, res) {
+  const payment = await findPayment(req, req.params.id);
+  const updated = await rejectUpiPayment({ library: req.library, actor: req.user, payment, reason: req.body.reason });
+  await audit(req, 'payment.upi_rejected', { entityType: 'Payment', entityId: payment._id, details: { utr: payment.utr, reason: req.body.reason } });
+  return sendSuccess(res, updated, 'Payment rejected. The student was notified and can resubmit.');
+}
+
+/** Payment screenshot (private file) for the student who uploaded it or their library's librarian. */
+export async function paymentScreenshot(req, res) {
+  const payment = await findPayment(req, req.params.id);
+  const file = privateFilePath(payment.verification?.screenshot);
+  if (!file) throw ApiError.notFound('No screenshot was uploaded for this payment');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.sendFile(file);
 }

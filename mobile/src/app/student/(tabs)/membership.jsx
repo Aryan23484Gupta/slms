@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
 import api, { getErrorMessage } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import { useConfirm } from '../../../context/ConfirmContext';
@@ -7,16 +8,154 @@ import { useToast } from '../../../context/ToastContext';
 import { useFetch } from '../../../hooks/useFetch';
 import { useOnlinePayment } from '../../../hooks/useOnlinePayment';
 import { colors, radius } from '../../../theme';
-import { capitalize, durationLabel, formatClock, formatCurrency, formatDate } from '../../../lib/format';
-import { CreditCardIcon, IdCardIcon, WalletIcon } from '../../../components/icons';
+import { capitalize, durationLabel, formatClock, formatCurrency, formatDate, formatDateTime, paymentDisplayStatus } from '../../../lib/format';
+import { CheckIcon, CreditCardIcon, HistoryIcon, IdCardIcon, QrCodeIcon, WalletIcon } from '../../../components/icons';
 import { PlanRow } from '../../../components/LibraryInfo';
 import { RazorpayCheckout } from '../../../components/RazorpayCheckout';
-import { AppText, Banner, Button, Card, EmptyState, ErrorState, KeyValue, Loading, Screen, Segmented, Sheet, StatusBadge } from '../../../components/ui';
+import { UpiPayPanel, UtrForm } from '../../../components/UpiPayment';
+import { AppText, Banner, Button, Card, EmptyState, ErrorState, KeyValue, Loading, Screen, Sheet, StatusBadge } from '../../../components/ui';
 
-const METHODS = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'upi', label: 'UPI' },
-];
+const access = (snap) => (snap?.accessRules?.fullDay === false ? `${formatClock(snap.accessRules.startTime)} - ${formatClock(snap.accessRules.endTime)}` : 'Full day');
+
+function MethodOption({ selected, onPress, icon: Icon, title, description }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: selected }} style={[styles.method, selected && styles.methodOn]}>
+      <View style={[styles.radio, selected && styles.radioOn]}>{selected ? <View style={styles.radioDot} /> : null}</View>
+      <Icon color={colors.primary} size={18} />
+      <View style={styles.flex}>
+        <AppText variant="subheading">{title}</AppText>
+        <AppText variant="small">{description}</AppText>
+      </View>
+    </Pressable>
+  );
+}
+
+/** Plan summary -> payment method -> (UPI) pay + submit UTR. Same steps as the website. */
+function EnrollSheet({ plan, data, onClose, onChanged, online }) {
+  const toast = useToast();
+  const options = data.paymentOptions || {};
+  const first = options.cash ? 'cash' : options.upi ? 'upi' : options.online && plan?.price > 0 ? 'online' : '';
+  const [method, setMethod] = useState(first);
+  const [busy, setBusy] = useState(false);
+  const upiWithUtr = Boolean(plan) && method === 'upi' && plan.price > 0;
+  const upi = useFetch(upiWithUtr ? '/me/membership/upi' : null, upiWithUtr ? { planId: plan._id } : null);
+
+  const close = () => {
+    setMethod(first);
+    onClose();
+  };
+
+  const go = async () => {
+    if (method === 'online') {
+      const chosen = plan;
+      close();
+      online.start({ planId: chosen._id });
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data: res } = await api.post('/me/membership/request', { planId: plan._id, method });
+      toast.success(res.message);
+      onChanged();
+      close();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet
+      visible={Boolean(plan)}
+      onClose={close}
+      title={plan?.name || ''}
+      subtitle={plan ? `${data.library?.name || ''} · ${formatCurrency(plan.price)}` : ''}
+      footer={
+        upiWithUtr ? null : (
+          <Button onPress={go} loading={busy || online.busy} disabled={!method}>
+            {method === 'online' ? `Pay ${formatCurrency(plan?.price)}` : 'Send request'}
+          </Button>
+        )
+      }
+    >
+      {plan ? (
+        <>
+          <View style={styles.summary}>
+            <AppText variant="small">
+              {durationLabel(plan.durationDays)} · {access(plan)} · {plan.seatType === 'fixed' ? 'Fixed seat' : 'Any free seat'}
+            </AppText>
+            {plan.description ? <AppText variant="small">{plan.description}</AppText> : null}
+            {plan.benefits?.map((b) => (
+              <View key={b} style={styles.benefit}>
+                <CheckIcon color={colors.success} size={16} />
+                <AppText variant="small" color={colors.text}>
+                  {b}
+                </AppText>
+              </View>
+            ))}
+            {data.current ? <AppText variant="tiny">Starts right after your current plan ends ({formatDate(data.current.endDate)}).</AppText> : null}
+          </View>
+          <AppText variant="label">Payment method</AppText>
+          {options.cash ? <MethodOption selected={method === 'cash'} onPress={() => setMethod('cash')} icon={WalletIcon} title="Cash" description="Send the request and pay at the library desk. The librarian confirms it." /> : null}
+          {options.upi ? <MethodOption selected={method === 'upi'} onPress={() => setMethod('upi')} icon={QrCodeIcon} title="UPI" description="Pay the library's UPI ID, then enter the UTR and amount here. The librarian verifies it." /> : null}
+          {options.online && plan.price > 0 ? <MethodOption selected={method === 'online'} onPress={() => setMethod('online')} icon={CreditCardIcon} title="Pay online" description="Cards, UPI and net banking through Razorpay. The plan starts once the gateway verifies the payment." /> : null}
+          {!first ? <Banner tone="warning" message="This library has not set up a payment method yet. Please contact the library." /> : null}
+          {upiWithUtr ? (
+            <>
+              {upi.loading && !upi.data ? <Loading label="Loading the library's UPI details" /> : null}
+              {upi.error && !upi.data ? <ErrorState message={upi.error} onRetry={upi.refresh} /> : null}
+              {upi.data ? (
+                <>
+                  <UpiPayPanel upi={upi.data} />
+                  <AppText variant="label">After paying, enter the UTR and amount to send your request</AppText>
+                  <UtrForm
+                    amount={plan.price}
+                    requireScreenshot={upi.data.requireScreenshot}
+                    endpoint="/me/membership/request"
+                    extraFields={{ planId: plan._id, method: 'upi' }}
+                    submitLabel="Send request"
+                    onSubmitted={() => {
+                      onChanged();
+                      close();
+                    }}
+                  />
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      ) : null}
+    </Sheet>
+  );
+}
+
+/** Pay or resubmit the UTR for an existing pending UPI request. */
+function PayPendingSheet({ pending, onClose, onChanged }) {
+  const payment = pending?.payment;
+  const { data: upi, loading, error, refresh } = useFetch(payment ? `/me/payments/${payment._id}/upi` : null);
+  return (
+    <Sheet visible={Boolean(pending)} onClose={onClose} title="Pay by UPI" subtitle={pending ? `${pending.planSnapshot.name} · ${formatCurrency(pending.amount)}` : ''}>
+      {loading && !upi ? <Loading /> : null}
+      {error && !upi ? <ErrorState message={error} onRetry={refresh} /> : null}
+      {upi && payment ? (
+        <>
+          <UpiPayPanel upi={upi} />
+          <UtrForm
+            paymentId={payment._id}
+            amount={payment.amount}
+            requireScreenshot={upi.requireScreenshot}
+            rejectedReason={payment.verification?.status === 'rejected' ? payment.verification.rejectionReason || 'The library could not verify the payment.' : undefined}
+            onSubmitted={() => {
+              onChanged();
+              onClose();
+            }}
+          />
+        </>
+      ) : null}
+    </Sheet>
+  );
+}
 
 export default function StudentMembership() {
   const { offline } = useAuth();
@@ -24,8 +163,7 @@ export default function StudentMembership() {
   const confirm = useConfirm();
   const { data: d, loading, error, refresh, refreshing, refetch } = useFetch(offline ? null : '/me/membership', null, { refetchOnFocus: true });
   const [choosing, setChoosing] = useState(null);
-  const [method, setMethod] = useState('cash');
-  const [busy, setBusy] = useState(false);
+  const [paying, setPaying] = useState(null);
   const online = useOnlinePayment({ toast, onDone: refetch });
 
   if (offline) return <EmptyState icon={IdCardIcon} title="You're offline" message="Connect to the internet to see your membership." />;
@@ -34,21 +172,11 @@ export default function StudentMembership() {
 
   const current = d.current;
   const pending = d.pendingRequest;
-  const pendingOnline = pending?.payment?.method === 'online';
-
-  const requestAtDesk = async () => {
-    setBusy(true);
-    try {
-      const { data } = await api.post('/me/membership/request', { planId: choosing._id, method });
-      toast.success(data.message);
-      setChoosing(null);
-      refetch();
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const pay = pending?.payment;
+  const payStatus = paymentDisplayStatus(pay);
+  const isUpi = pay?.method === 'upi';
+  const removed = d.enrollment?.status === 'removed';
+  const lastCancelled = !current && d.summary?.status === 'cancelled' ? d.cancelled?.[0] : null;
 
   const cancelRequest = async () => {
     const ok = await confirm({ title: 'Cancel this request?', message: `${pending.planSnapshot.name} · ${formatCurrency(pending.amount)}`, confirmLabel: 'Cancel request', cancelLabel: 'Keep it', tone: 'danger' });
@@ -62,19 +190,26 @@ export default function StudentMembership() {
     }
   };
 
-  const access = (snap) => (snap?.accessRules?.fullDay === false ? `${formatClock(snap.accessRules.startTime)} - ${formatClock(snap.accessRules.endTime)}` : 'Full day');
-
   return (
     <Screen tabs onRefresh={refresh} refreshing={refreshing}>
-      <Card title="Current plan">
+      {removed ? (
+        <Banner
+          tone="danger"
+          title="You have been removed from this library"
+          message={`${d.enrollment.reason ? `Reason: ${d.enrollment.reason}. ` : ''}You cannot use the library or buy a plan. Your payments and receipts are still available.`}
+        />
+      ) : null}
+      {lastCancelled ? <Banner tone="warning" title={`${lastCancelled.planName} was cancelled`} message={`On ${formatDate(lastCancelled.cancelledAt)}${lastCancelled.reason ? `. Reason: ${lastCancelled.reason}` : ''}`} /> : null}
+
+      <Card title="Current plan" action={<Button size="sm" variant="ghost" icon={IdCardIcon} onPress={() => router.push('/student/id-card')}>ID card</Button>}>
         {current ? (
           <>
             <KeyValue
               items={[
                 { label: 'Plan', value: current.planSnapshot?.name },
                 { label: 'Status', value: <StatusBadge status={current.status} /> },
-                { label: 'Started', value: formatDate(current.startDate) },
-                { label: 'Valid till', value: formatDate(current.endDate) },
+                { label: 'Valid from', value: formatDate(current.startDate) },
+                { label: 'Valid till (expiry)', value: formatDate(current.endDate) },
                 { label: 'Seat', value: current.planSnapshot?.seatType === 'fixed' ? 'Fixed (reserved) seat' : 'Any free seat' },
                 { label: 'Entry', value: access(current.planSnapshot) },
               ]}
@@ -87,63 +222,81 @@ export default function StudentMembership() {
           <EmptyState
             icon={IdCardIcon}
             title={d.summary?.status === 'expired' ? 'Your membership has expired' : 'No active membership'}
-            message="Choose a plan below. It starts once your payment is confirmed."
+            message={removed ? undefined : 'Choose a plan below. It starts once your payment is confirmed.'}
             style={styles.compact}
           />
         )}
       </Card>
 
       {pending ? (
-        <Card title="Membership request">
+        <Card title="Membership request" action={<StatusBadge status={payStatus} />}>
           <AppText variant="subheading">
             {pending.planSnapshot.name} · {formatCurrency(pending.amount)}
           </AppText>
-          <AppText variant="small" style={styles.gapSmall}>
-            {pendingOnline ? 'Online payment not completed yet.' : `Pay by ${String(pending.payment?.method || 'cash').toUpperCase()} at the library desk. The librarian will confirm it and your plan starts.`}
-          </AppText>
+          {isUpi && payStatus === 'awaiting_payment' ? <AppText variant="small" style={styles.gapSmall}>Pay by UPI and submit the UTR number to complete your request.</AppText> : null}
+          {isUpi && payStatus === 'pending_verification' ? (
+            <Banner
+              tone="info"
+              style={styles.gapTop}
+              title="Waiting for the librarian"
+              message={`UTR ${pay.utr} submitted${pay.verification?.submittedAt ? ` on ${formatDateTime(pay.verification.submittedAt)}` : ''}. Your plan starts once the payment is verified.`}
+            />
+          ) : null}
+          {isUpi && payStatus === 'rejected' ? <Banner tone="danger" style={styles.gapTop} title="Payment rejected" message={`${pay.verification?.rejectionReason || 'The librarian could not verify the payment.'} You can submit the correct UTR again.`} /> : null}
+          {pay?.method === 'cash' ? <AppText variant="small" style={styles.gapSmall}>Pay by cash at the library desk. The librarian will confirm it and your plan starts.</AppText> : null}
+          {pay?.method === 'online' ? <AppText variant="small" style={styles.gapSmall}>Online payment not completed yet.</AppText> : null}
           <View style={styles.actions}>
-            {pendingOnline && d.onlinePaymentsEnabled ? (
-              <Button size="sm" icon={CreditCardIcon} loading={online.busy} onPress={() => online.start({ paymentId: pending.payment._id })}>
+            {isUpi && ['awaiting_payment', 'rejected'].includes(payStatus) ? (
+              <Button size="sm" icon={QrCodeIcon} onPress={() => setPaying(pending)}>
+                {payStatus === 'rejected' ? 'Resubmit UTR' : 'Pay & submit UTR'}
+              </Button>
+            ) : null}
+            {pay?.method === 'online' && d.onlinePaymentsEnabled ? (
+              <Button size="sm" icon={CreditCardIcon} loading={online.busy} onPress={() => online.start({ paymentId: pay._id })}>
                 Pay now
               </Button>
             ) : null}
-            <Button size="sm" variant="danger-outline" onPress={cancelRequest}>
-              Cancel request
-            </Button>
+            {payStatus !== 'pending_verification' ? (
+              <Button size="sm" variant="danger-outline" onPress={cancelRequest}>
+                Cancel request
+              </Button>
+            ) : null}
           </View>
         </Card>
       ) : null}
 
-      <Card title="Plans" subtitle={current ? 'A plan bought now starts right after your current plan ends.' : undefined}>
-        {d.plans.length ? (
-          d.plans.map((p, i) => (
-            <View key={p._id} style={i > 0 && styles.divided}>
-              <PlanRow
-                plan={p}
-                right={
-                  <Button size="sm" variant="soft" disabled={Boolean(pending)} onPress={() => setChoosing(p)}>
-                    Choose
-                  </Button>
-                }
-              />
-            </View>
-          ))
-        ) : (
-          <AppText variant="small">No plans are available right now. Please contact the library.</AppText>
-        )}
-        {pending ? (
-          <AppText variant="tiny" style={styles.gapSmall}>
-            Finish or cancel your pending request to choose another plan.
-          </AppText>
-        ) : null}
-        {d.policy ? (
-          <AppText variant="tiny" style={styles.gapTop}>
-            Policy: {d.policy}
-          </AppText>
-        ) : null}
-      </Card>
+      {!removed ? (
+        <Card title="Plans" subtitle={current ? 'A plan bought now starts right after your current plan ends.' : undefined}>
+          {d.plans.length ? (
+            d.plans.map((p, i) => (
+              <View key={p._id} style={i > 0 && styles.divided}>
+                <PlanRow
+                  plan={p}
+                  right={
+                    <Button size="sm" variant="soft" disabled={Boolean(pending)} onPress={() => setChoosing(p)}>
+                      Choose
+                    </Button>
+                  }
+                />
+              </View>
+            ))
+          ) : (
+            <AppText variant="small">No plans are available right now. Please contact the library.</AppText>
+          )}
+          {pending ? (
+            <AppText variant="tiny" style={styles.gapSmall}>
+              Finish or cancel your pending request to choose another plan.
+            </AppText>
+          ) : null}
+          {d.policy ? (
+            <AppText variant="tiny" style={styles.gapTop}>
+              Policy: {d.policy}
+            </AppText>
+          ) : null}
+        </Card>
+      ) : null}
 
-      <Card title="History" flush>
+      <Card title="Memberships" flush action={<Button size="sm" variant="ghost" icon={HistoryIcon} onPress={() => router.push('/student/history')}>History</Button>}>
         {d.history.length ? (
           d.history.map((m, i) => (
             <View key={m._id} style={[styles.history, i > 0 && styles.divided]}>
@@ -153,10 +306,11 @@ export default function StudentMembership() {
                   {capitalize(m.type)} · {m.status === 'pending' ? 'Starts on activation' : `${formatDate(m.startDate)} - ${formatDate(m.endDate)}`}
                 </AppText>
                 <AppText variant="small">{formatCurrency(m.amount)}</AppText>
+                {m.status === 'cancelled' && m.cancelReason ? <AppText variant="tiny">Cancelled: {m.cancelReason}</AppText> : null}
               </View>
               <View style={styles.historyBadges}>
                 <StatusBadge status={m.status} />
-                {m.payment ? <StatusBadge status={m.payment.status} /> : null}
+                {m.payment ? <StatusBadge status={paymentDisplayStatus(m.payment)} /> : null}
               </View>
             </View>
           ))
@@ -165,39 +319,8 @@ export default function StudentMembership() {
         )}
       </Card>
 
-      <Sheet visible={Boolean(choosing)} onClose={() => setChoosing(null)} title={choosing ? `${choosing.name} · ${formatCurrency(choosing.price)}` : ''} subtitle={choosing ? durationLabel(choosing.durationDays) : ''}>
-        <View style={styles.option}>
-          <View style={styles.optionTitle}>
-            <WalletIcon color={colors.primary} size={18} />
-            <AppText variant="subheading">Pay at the library desk</AppText>
-          </View>
-          <AppText variant="small">Send a request now and pay by cash or UPI at the desk. Your plan starts when the librarian confirms the payment.</AppText>
-          <Segmented options={METHODS} value={method} onChange={setMethod} />
-          <Button onPress={requestAtDesk} loading={busy}>
-            Send request
-          </Button>
-        </View>
-        {d.onlinePaymentsEnabled && choosing?.price > 0 ? (
-          <View style={styles.option}>
-            <View style={styles.optionTitle}>
-              <CreditCardIcon color={colors.primary} size={18} />
-              <AppText variant="subheading">Pay online now</AppText>
-            </View>
-            <AppText variant="small">UPI, cards and net banking through Razorpay. Your plan starts as soon as the payment is verified.</AppText>
-            <Button
-              variant="secondary"
-              loading={online.busy}
-              onPress={() => {
-                const plan = choosing;
-                setChoosing(null);
-                online.start({ planId: plan._id });
-              }}
-            >
-              Pay {formatCurrency(choosing.price)}
-            </Button>
-          </View>
-        ) : null}
-      </Sheet>
+      <EnrollSheet plan={choosing} data={d} onClose={() => setChoosing(null)} onChanged={refetch} online={online} />
+      <PayPendingSheet pending={paying} onClose={() => setPaying(null)} onChanged={refetch} />
       <RazorpayCheckout order={online.order} onResult={online.handleResult} />
     </Screen>
   );
@@ -212,6 +335,11 @@ const styles = StyleSheet.create({
   divided: { borderTopWidth: 1, borderTopColor: colors.divider },
   history: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   historyBadges: { alignItems: 'flex-end', gap: 6 },
-  option: { gap: 10, padding: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
-  optionTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  summary: { gap: 6, padding: 14, borderRadius: radius.lg, backgroundColor: colors.divider },
+  benefit: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  method: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
+  methodOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' },
+  radioOn: { borderColor: colors.primary },
+  radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
 });

@@ -2,7 +2,8 @@ import { Library, Payment, StudentMembership, User } from '../models/index.js';
 import { config } from '../config/env.js';
 import { DAY_MS, formatDate } from '../utils/dates.js';
 import { closeAllStaleSessions } from './attendance.js';
-import { notify } from './notifications.js';
+import { notify, notifyLibrarians } from './notifications.js';
+import { recordMembershipEvent } from './membershipEvents.js';
 import { releaseReservationIfUnused, reserveSeatForMembership } from './seats.js';
 import { syncStudentMembership } from './memberships.js';
 
@@ -44,6 +45,7 @@ export async function expireMemberships(now = new Date()) {
     await m.save();
     await releaseReservationIfUnused({ libraryId: m.library, studentId: m.student });
     await syncStudentMembership(m.student, now);
+    await recordMembershipEvent({ library: m.library, student: m.student, membership: m, type: 'expired', details: { plan: m.planSnapshot?.name, endDate: m.endDate } });
     const library = await getLibrary(m.library);
     if (!m.expiredNotifiedAt && !(await hasFollowUp(m.student, now))) {
       await notify({
@@ -69,12 +71,17 @@ export async function sendExpiryReminders(now = new Date()) {
     endDate: { $gte: now, $lte: new Date(now.getTime() + 30 * DAY_MS) },
   }).limit(BATCH);
   let sent = 0;
+  const digest = new Map(); // library id -> students reminded in this run
   for (const m of due) {
     const library = await getLibrary(m.library);
     const days = library?.settings?.expiryReminderDays ?? 3;
     if (!library || days <= 0 || m.endDate - now > days * DAY_MS) continue;
     const followUp = await StudentMembership.exists({ student: m.student, status: { $in: ['upcoming', 'pending'] } });
     if (!followUp) {
+      const student = await User.findById(m.student).select('name').lean();
+      const list = digest.get(String(library._id)) || { library, items: [] };
+      list.items.push(`${student?.name || 'A student'} (${formatDate(m.endDate, library.timezone)})`);
+      digest.set(String(library._id), list);
       await notify({
         library,
         recipients: [m.student],
@@ -89,6 +96,17 @@ export async function sendExpiryReminders(now = new Date()) {
     m.reminderSentAt = now;
     await m.save();
   }
+  // Librarians get one summary per run instead of a notification per student.
+  for (const { library, items } of digest.values()) {
+    await notifyLibrarians(library._id, {
+      type: 'membership_expiry',
+      title: `${items.length} membership${items.length === 1 ? '' : 's'} expiring soon`,
+      message: `Expiring within ${library.settings?.expiryReminderDays ?? 3} days: ${items.slice(0, 10).join(', ')}${items.length > 10 ? ` and ${items.length - 10} more` : ''}.`,
+      link: '/librarian/memberships?tab=expiring',
+      email: false,
+      push: false,
+    });
+  }
   return sent;
 }
 
@@ -98,6 +116,7 @@ export async function sendPaymentReminders(now = new Date()) {
   const due = await Payment.find({
     status: 'pending',
     method: { $ne: 'online' },
+    'verification.status': { $ne: 'submitted' }, // waiting for the librarian, not the student
     reminderCount: { $lt: 5 },
     $and: [
       { $or: [{ dueDate: { $lte: now } }, { dueDate: null, createdAt: { $lte: twoDaysAgo } }] },
@@ -111,7 +130,10 @@ export async function sendPaymentReminders(now = new Date()) {
       recipients: [p.student],
       type: 'payment_reminder',
       title: 'Payment reminder',
-      message: `A payment of Rs. ${p.amount} for ${p.description || 'your membership'} is pending. Please pay at the library desk.`,
+      message:
+        p.method === 'upi'
+          ? `A payment of Rs. ${p.amount} for ${p.description || 'your membership'} is pending. Pay by UPI and submit the UTR number in the app to complete it.`
+          : `A payment of Rs. ${p.amount} for ${p.description || 'your membership'} is pending. Please pay at the library desk.`,
       link: '/student/payments',
     });
     p.reminderSentAt = now;

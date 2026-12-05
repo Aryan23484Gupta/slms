@@ -9,6 +9,7 @@ const membershipPlanSchema = new Schema(
     durationDays: { type: Number, required: true, min: 1, max: 1095 },
     price: { type: Number, required: true, min: 0, max: 1_000_000 },
     description: { type: String, trim: true, maxlength: 1000, default: '' },
+    benefits: { type: [{ type: String, trim: true, maxlength: 120 }], default: [] },
     seatType: { type: String, enum: ['flexible', 'fixed'], default: 'flexible' },
     accessRules: {
       fullDay: { type: Boolean, default: true },

@@ -1,0 +1,3 @@
+# Payment screenshots are private: never commit them.
+*
+!.gitignore

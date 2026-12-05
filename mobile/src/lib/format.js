@@ -90,3 +90,91 @@ export function todaysHours(library) {
 }
 
 export const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+
+/**
+ * What a student or librarian should see for a payment. A UPI payment stays "pending" on the
+ * server until the librarian approves the UTR, but the screen distinguishes the stages.
+ * Same rules as client/src/utils/format.js#paymentDisplayStatus.
+ */
+export function paymentDisplayStatus(p) {
+  if (!p) return null;
+  const v = p.verification?.status;
+  if (p.status === 'pending' && p.method === 'upi') {
+    if (v === 'submitted') return 'pending_verification';
+    if (v === 'rejected') return 'rejected';
+    if (v === 'awaiting_utr') return 'awaiting_payment';
+  }
+  if (p.status === 'paid' && v === 'approved') return 'approved';
+  return p.status;
+}
+
+/** Normalises a UTR the same way the server does (spaces and dashes removed, upper case). */
+export const normalizeUtr = (value) => String(value ?? '').replace(/[\s-]/g, '').toUpperCase();
+
+/** Client-side UTR check (the server validates again and also rejects duplicates). */
+export function utrError(value) {
+  const utr = normalizeUtr(value);
+  if (!utr) return 'Enter the UTR / UPI transaction reference number';
+  if (!/^[A-Z0-9]{12,22}$/.test(utr)) return 'The UTR must be 12-22 letters and digits (UPI references are usually 12 digits)';
+  if ((utr.match(/\d/g) || []).length < 6) return 'The UTR must contain at least 6 digits';
+  if (/^(.)\1+$/.test(utr)) return 'Enter the real UTR from your UPI app';
+  return '';
+}
+
+export const EVENT_TITLES = {
+  applied: 'Applied for a plan',
+  activated: 'Membership activated',
+  assigned: 'Plan assigned',
+  renewed: 'Membership renewed',
+  plan_changed: 'Plan changed',
+  cancelled: 'Membership cancelled',
+  reactivated: 'Membership reactivated',
+  expired: 'Membership expired',
+  payment_submitted: 'Payment details submitted',
+  payment_approved: 'Payment approved',
+  payment_rejected: 'Payment rejected',
+  student_removed: 'Removed from the library',
+  student_restored: 'Restored to the library',
+};
+
+const CANCEL_TYPES = { librarian: 'by the library', student: 'by the student', plan_change: 'replaced by a plan change', removal: 'student removed', refund: 'after a refund', payment: 'payment failed', system: 'automatically' };
+
+/** One-line description of a membership history event (same as the web timeline). */
+export function eventSummary(e) {
+  const d = e?.details || {};
+  switch (e?.type) {
+    case 'applied':
+      return `${d.plan || 'Plan'} · ${formatCurrency(d.amount)} · ${String(d.method || '').toUpperCase()}`;
+    case 'activated':
+      return `${d.plan || 'Plan'} · ${formatDate(d.startDate)} - ${formatDate(d.endDate)}`;
+    case 'assigned':
+    case 'renewed':
+      return `${d.plan || 'Plan'} · ${formatCurrency(d.amount)} (${d.paymentStatus === 'paid' ? 'paid' : 'payment pending'}) · ${formatDate(d.startDate)} - ${formatDate(d.endDate)}`;
+    case 'plan_changed':
+      return `${d.from} (${formatCurrency(d.fromPrice)}) → ${d.to} (${formatCurrency(d.toPrice)}) · credit ${formatCurrency(d.credit)} · charged ${formatCurrency(d.charged)}`;
+    case 'cancelled':
+      return `${d.plan || 'Plan'}${d.cancelType ? ` · ${CANCEL_TYPES[d.cancelType] || d.cancelType}` : ''}`;
+    case 'reactivated':
+      return d.mode === 'resume' ? `Original period resumed, valid till ${formatDate(d.endDate)}` : `New ${d.plan || ''} period · ${formatCurrency(d.amount)}`;
+    case 'expired':
+      return `${d.plan || 'Plan'} ended ${formatDate(d.endDate)}`;
+    case 'payment_submitted':
+      return `UTR ${d.utr} · ${formatCurrency(d.amount)}${d.resubmission ? ' (resubmitted)' : ''}`;
+    case 'payment_approved':
+      return `${formatCurrency(d.amount)}${d.utr ? ` · UTR ${d.utr}` : ''}${d.receiptNo ? ` · receipt ${d.receiptNo}` : ''}`;
+    case 'payment_rejected':
+      return `${d.utr ? `UTR ${d.utr} · ` : ''}${formatCurrency(d.amount)}`;
+    case 'student_removed':
+      return d.cancelledMemberships ? `${d.cancelledMemberships} open membership(s) cancelled` : '';
+    default:
+      return '';
+  }
+}
+
+/** Pulls the card token out of a scanned verification QR (full URL, deep link or bare token). */
+export function tokenFromScan(value) {
+  const text = String(value || '').trim();
+  if (/^[A-Za-z0-9_-]{32}$/.test(text)) return text;
+  const match = text.match(/\/verify\/([A-Za-z0-9_-]{32})(?:[/?#]|$)/);
+  return match ? match[1] : null;
+}

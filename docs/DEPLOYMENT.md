@@ -18,6 +18,8 @@ MONGODB_URI=mongodb+srv://slms_app:<password>@cluster0.xxxxx.mongodb.net/slms?re
 JWT_SECRET=<64+ random characters>
 QR_SECRET=<a different 64+ random characters>
 CLIENT_URL=https://library.example.com        # used in email links
+VERIFY_BASE_URL=https://library.example.com   # printed in ID card QR codes (defaults to CLIENT_URL)
+PRIVATE_UPLOAD_DIR=/var/lib/slms/private-uploads   # UPI payment screenshots, persistent and private
 APP_TIMEZONE=Asia/Kolkata
 TRUST_PROXY=1                                  # behind Nginx / a load balancer
 ADMIN_EMAIL=you@example.com
@@ -33,6 +35,10 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 In production the server refuses to start if `JWT_SECRET` is shorter than 32 characters, `QR_SECRET` or `MONGODB_URI` is missing, either secret still has its example value, or the two secrets are the same. The seed script also refuses to create the admin while `ADMIN_PASSWORD` is still the example value.
 
 > Changing `QR_SECRET` later makes every printed student QR code invalid. Changing `JWT_SECRET` signs everyone out.
+
+> `VERIFY_BASE_URL` must be the public address of the **web app** (where `/verify/<token>` is served), because it is printed inside every ID card QR code. Choose it before printing cards; if it changes, regenerate or reprint the cards. ID card tokens are random and stored in the database, so they do not depend on any secret.
+
+New in this release: `VERIFY_BASE_URL`, `PRIVATE_UPLOAD_DIR` and `RATE_LIMIT_VERIFY_MAX` (card checks per minute per IP, default 30). No new secrets are required. Existing databases need no migration: new fields have defaults, and MongoDB builds the new indexes (unique UTR, card token) when the API starts.
 
 Optional integrations (each stays off until it is configured):
 
@@ -169,11 +175,19 @@ Every online payment is checked on the server: the Checkout signature is verifie
 
 Test the full flow with Razorpay's test cards and UPI IDs before you switch to live keys. Webhooks need a publicly reachable URL, so use a tunnel (for example `cloudflared` or `ngrok`) when testing locally.
 
+## 5a. UPI payments verified by the librarian
+
+No server keys are needed. Each library owner enters the library's own UPI ID under **Settings → Payments & UPI** (web or app). Students see a UPI link and QR for the exact amount and then submit the UTR; a librarian checks the bank statement and approves or rejects under **Payment verification**. A UTR alone never activates a membership.
+
+- Keep `PRIVATE_UPLOAD_DIR` on a persistent disk and include it in backups. On Render, attach a persistent disk and point both `UPLOAD_DIR` and `PRIVATE_UPLOAD_DIR` at it; the default filesystem is wiped on each deploy.
+- `PRIVATE_UPLOAD_DIR` must **not** be inside `UPLOAD_DIR` or any statically served folder. The API serves screenshots only to that library's librarians and the paying student.
+- Plan changes, approvals, reactivation and removal use MongoDB transactions: use Atlas or a replica set (a standalone `mongod` will refuse them).
+
 ## 6. Running more than one instance
 
 - **Scheduler:** membership expiry, reminders and auto check-out run inside the API process every `SCHEDULER_INTERVAL_MINUTES`. Set `ENABLE_SCHEDULER=true` on one instance and `false` on the others. The jobs are safe to repeat, but running them everywhere wastes work and can send duplicate reminders.
 - **Rate limits** are kept in memory for each instance. Behind a load balancer, either use sticky sessions or accept slightly looser limits.
-- **Uploads** must be on shared storage (an NFS or volume mount shared by all instances).
+- **Uploads** (`UPLOAD_DIR` and `PRIVATE_UPLOAD_DIR`) must be on shared storage (an NFS or volume mount shared by all instances).
 
 ## 7. Mobile app (Android & iOS)
 
@@ -196,6 +210,9 @@ Native apps send no `Origin` header, so `CORS_ORIGINS` needs no change for them.
 - [ ] SMTP configured and a password-reset email received (otherwise reset links cannot be delivered)
 - [ ] Razorpay webhook configured and tested in Test mode before live keys
 - [ ] Exactly one instance with `ENABLE_SCHEDULER=true`
+- [ ] `VERIFY_BASE_URL` is the public web address; a printed ID card QR opens the librarian verify page (after sign-in) on a phone
+- [ ] `PRIVATE_UPLOAD_DIR` is persistent, backed up, outside any public folder, and `server/private-uploads/` is git-ignored
+- [ ] Each library owner has saved their UPI ID, and one real UPI payment has been submitted and approved end to end
 - [ ] `server/.env` is not in git (`.gitignore` already excludes it) and is readable only by the app user
 - [ ] Uptime monitor on `/api/health`
 - [ ] Mobile: release build points to the HTTPS API, own package name / bundle ID, tested on a real phone (camera scan, offline QR, receipt sharing); push tested on a store or development build if enabled

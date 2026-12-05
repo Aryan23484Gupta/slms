@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import api, { getErrorMessage } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { usePagedList } from '../../hooks/useFetch';
@@ -99,7 +99,14 @@ export default function LibrarianPayments() {
     if (params.name) navigation.setOptions({ title: `Payments · ${params.name}` });
   }, [params.name, navigation]);
 
+  const needsUtrCheck = (p) => p.status === 'pending' && p.method === 'upi' && p.verification?.status === 'submitted';
+  const verify = (p) => router.push({ pathname: '/librarian/verification', params: { payment: p._id } });
+
   const open = async (p) => {
+    if (needsUtrCheck(p)) {
+      verify(p);
+      return;
+    }
     if (p.status === 'pending') {
       setConfirming(p);
       return;
@@ -132,9 +139,15 @@ export default function LibrarianPayments() {
             <PaymentRow payment={p} showStudent onPress={() => open(p)} />
             {p.status === 'pending' ? (
               <View style={styles.rowAction}>
-                <Button size="sm" onPress={() => setConfirming(p)}>
-                  Confirm payment
-                </Button>
+                {needsUtrCheck(p) ? (
+                  <Button size="sm" variant="success" onPress={() => verify(p)}>
+                    Verify UTR
+                  </Button>
+                ) : (
+                  <Button size="sm" onPress={() => setConfirming(p)}>
+                    Confirm payment
+                  </Button>
+                )}
               </View>
             ) : null}
           </View>

@@ -22,3 +22,6 @@ export const authLimiter = limiter({ windowMs: 60 * 60 * 1000, limit: config.rat
 
 /** General API protection. */
 export const apiLimiter = limiter({ windowMs: 60 * 1000, limit: config.rateLimit.apiMax });
+
+/** Public ID-card verification: generous for a scanner at a desk, but slows down token guessing. */
+export const verifyLimiter = limiter({ windowMs: 60 * 1000, limit: config.rateLimit.verifyMax });

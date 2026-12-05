@@ -4,6 +4,8 @@ const TITLES = {
   INVALID_QR: 'Not a library QR code',
   WRONG_LIBRARY: 'Registered at another library',
   QR_REVOKED: 'Old QR code',
+  CARD_INVALID: 'ID card not valid',
+  STUDENT_REMOVED: 'Removed from library',
   STUDENT_NOT_FOUND: 'Student not found',
   MEMBERSHIP_INACTIVE: 'No active membership',
   OUTSIDE_PLAN_HOURS: 'Outside plan hours',

@@ -31,6 +31,22 @@ const studentMembershipSchema = new Schema(
     activatedAt: Date,
     cancelledAt: Date,
     cancelReason: { type: String, trim: true, maxlength: 300 },
+    cancelledBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    // Why the record was closed: a librarian cancellation, a plan change, removal from the library, etc.
+    cancelType: { type: String, enum: ['librarian', 'student', 'plan_change', 'removal', 'refund', 'payment', 'system'] },
+    reactivatedAt: Date,
+    reactivatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    // Set on the new record when a librarian changes a student's plan mid-term.
+    change: {
+      fromMembership: { type: Schema.Types.ObjectId, ref: 'StudentMembership' },
+      fromPlanName: String,
+      fromPrice: Number,
+      fromDurationDays: Number,
+      remainingDays: Number,
+      credit: Number,
+      payable: Number,
+      policy: String,
+    },
     reminderSentAt: Date,
     expiredNotifiedAt: Date,
   },

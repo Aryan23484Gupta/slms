@@ -35,9 +35,20 @@ const STATUS_TONES = {
   refunded: 'slate',
   none: 'slate',
   maintenance: 'violet',
+  pending_verification: 'amber',
+  awaiting_payment: 'amber',
+  removed: 'red',
 };
 
-const STATUS_LABELS = { none: 'No plan', in: 'Inside', out: 'Left', partially_refunded: 'Part refunded' };
+const STATUS_LABELS = {
+  none: 'No plan',
+  in: 'Inside',
+  out: 'Left',
+  partially_refunded: 'Part refunded',
+  pending_verification: 'Pending verification',
+  awaiting_payment: 'Awaiting payment',
+  removed: 'Removed',
+};
 
 export function Badge({ tone = 'slate', children, dot = false, className = '' }) {
   return (

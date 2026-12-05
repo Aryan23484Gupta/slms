@@ -5,12 +5,12 @@ import { useAuth } from '../../../context/AuthContext';
 import { useFetch } from '../../../hooks/useFetch';
 import { colors } from '../../../theme';
 import { WEB_URL } from '../../../config';
-import { formatCurrency, formatDate, formatDayKey, formatMinutes, formatTime } from '../../../lib/format';
-import { ArmchairIcon, CreditCardIcon, DoorOpenIcon, IdCardIcon, PhoneIcon, ScanLineIcon, UsersIcon, WalletIcon } from '../../../components/icons';
+import { formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus } from '../../../lib/format';
+import { ArmchairIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UsersIcon, WalletIcon } from '../../../components/icons';
 import { BarChart } from '../../../components/BarChart';
 import { LibraryStatusBanner } from '../../../components/LibraryStatusBanner';
 import { OfflineBanner } from '../../../components/OfflineBanner';
-import { AppText, Avatar, Banner, Button, Card, EmptyState, ErrorState, IconButton, Screen, Stat, StatGrid } from '../../../components/ui';
+import { AppText, Avatar, Banner, Button, Card, EmptyState, ErrorState, IconButton, Screen, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 export default function LibrarianHome() {
   const { library, offline } = useAuth();
@@ -41,11 +41,23 @@ export default function LibrarianHome() {
         </Button>
       </View>
 
+      {s?.pendingVerifications ? (
+        <Banner
+          tone="warning"
+          title={`${s.pendingVerifications} UPI payment${s.pendingVerifications > 1 ? 's' : ''} to verify · ${formatCurrency(s.pendingVerificationAmount)}`}
+          message="Memberships start only after you approve the UTR."
+          action={
+            <Button size="sm" variant="secondary" onPress={() => router.push('/librarian/verification')}>
+              Verify
+            </Button>
+          }
+        />
+      ) : null}
       {needsSetup ? (
         <Banner
           tone="info"
           title="Finish setting up your library"
-          message={!d.setup.planCount ? 'Add membership plans and seats on the web dashboard so students can join.' : 'Add a description and facilities so students can find you.'}
+          message={!d.setup.planCount ? 'Add membership plans (More → Plans) and seats (web dashboard) so students can join.' : 'Add a description and facilities so students can find you.'}
           action={WEB_URL ? <Button size="sm" variant="secondary" onPress={() => Linking.openURL(`${WEB_URL}/librarian/dashboard`)}>Open web dashboard</Button> : null}
         />
       ) : null}
@@ -59,6 +71,15 @@ export default function LibrarianHome() {
         <Stat label="Students" icon={UsersIcon} tone="gray" value={s ? String(s.totalStudents) : '-'} hint={s ? `${s.activeAccounts} active accounts` : undefined} />
       </StatGrid>
 
+      <AppText variant="label">Memberships & payments</AppText>
+      <StatGrid>
+        <Stat label="Active students" icon={UsersIcon} tone="green" value={s ? String(s.activeStudents) : '-'} hint={s ? `${s.expiredStudents} expired · ${s.removedStudents} removed` : undefined} onPress={() => router.push('/librarian/students')} />
+        <Stat label="Pending applications" icon={HourglassIcon} tone="amber" value={s ? String(s.pendingApplications) : '-'} hint={s ? `${s.cancelledMemberships} cancelled memberships` : undefined} onPress={() => router.push('/librarian/requests')} />
+        <Stat label="To verify (UPI)" icon={ShieldCheckIcon} tone="amber" value={s ? String(s.pendingVerifications) : '-'} hint={s ? `${s.awaitingUtr} awaiting UTR` : undefined} onPress={() => router.push('/librarian/verification')} />
+        <Stat label="Approved / rejected" icon={CircleCheckIcon} tone="green" value={s ? `${s.approvedPayments} / ${s.rejectedPayments}` : '-'} hint="UPI payments" onPress={() => router.push('/librarian/verification')} />
+        <Stat label="Total revenue" icon={WalletIcon} tone="green" value={s ? formatCurrency(s.totalRevenue) : '-'} hint="All time, after refunds" />
+        <Stat label="Cancelled" icon={CircleXIcon} tone="gray" value={s ? String(s.cancelledMemberships) : '-'} hint="Memberships" />
+      </StatGrid>
       <Card title="Daily visitors" subtitle="Last 14 days">
         <BarChart
           data={daily}
@@ -91,6 +112,48 @@ export default function LibrarianHome() {
         )}
       </Card>
 
+      <Card title="Recent payments" flush action={<Button size="sm" variant="ghost" onPress={() => router.push('/librarian/payments')}>All</Button>}>
+        {d?.recentPayments?.length ? (
+          d.recentPayments.map((p, i) => (
+            <View key={p._id} style={[styles.row, i > 0 && styles.divided]}>
+              <Avatar uri={p.student?.avatar} name={p.student?.name} size={36} />
+              <View style={styles.flex}>
+                <AppText variant="subheading" numberOfLines={1}>
+                  {p.student?.name || 'Student'}
+                </AppText>
+                <AppText variant="small" numberOfLines={1}>
+                  {String(p.method || '').toUpperCase()}
+                  {p.utr ? ` · UTR ${p.utr}` : ''} · {formatDateTime(p.paidAt || p.updatedAt)}
+                </AppText>
+              </View>
+              <View style={styles.payRight}>
+                <AppText variant="subheading">{formatCurrency(p.amount)}</AppText>
+                <StatusBadge status={paymentDisplayStatus(p)} />
+              </View>
+            </View>
+          ))
+        ) : (
+          <EmptyState title="No payments yet" style={styles.compact} />
+        )}
+      </Card>
+      <Card title="Recent registrations" flush>
+        {d?.recentStudents?.length ? (
+          d.recentStudents.map((st, i) => (
+            <View key={st._id} style={[styles.row, i > 0 && styles.divided]}>
+              <Avatar uri={st.avatar} name={st.name} size={36} />
+              <View style={styles.flex}>
+                <AppText variant="subheading" numberOfLines={1} onPress={() => router.push(`/librarian/student/${st._id}`)}>
+                  {st.name}
+                </AppText>
+                <AppText variant="small">Joined {formatDate(st.createdAt)}</AppText>
+              </View>
+              <StatusBadge status={st.membership?.status || 'none'} />
+            </View>
+          ))
+        ) : (
+          <EmptyState title="No students yet" style={styles.compact} />
+        )}
+      </Card>
       <Card title="Recent activity" flush>
         {d?.recentActivity?.length ? (
           d.recentActivity.map((a, i) => (
@@ -119,6 +182,7 @@ export default function LibrarianHome() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   quick: { flexDirection: 'row', gap: 10 },
+  payRight: { alignItems: 'flex-end', gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
   divided: { borderTopWidth: 1, borderTopColor: colors.divider },
   compact: { paddingVertical: 16 },

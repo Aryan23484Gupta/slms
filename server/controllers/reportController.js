@@ -102,6 +102,29 @@ export async function dashboard(req, res) {
       .lean(),
   ]);
 
+  const [statusCounts, cancelledMemberships, pendingApplications, verificationCounts, totalRevenue, recentPayments, removedStudents] = await Promise.all([
+    User.aggregate([
+      { $match: { library: libId, role: 'student', 'enrollment.status': { $ne: 'removed' } } },
+      { $group: { _id: '$membership.status', count: { $sum: 1 } } },
+    ]),
+    StudentMembership.countDocuments({ library: libId, status: 'cancelled', cancelType: { $ne: 'plan_change' } }),
+    StudentMembership.countDocuments({ library: libId, status: 'pending' }),
+    Payment.aggregate([
+      { $match: { library: libId, method: 'upi', 'verification.status': { $in: ['submitted', 'approved', 'rejected', 'awaiting_utr'] } } },
+      { $group: { _id: '$verification.status', count: { $sum: 1 }, amount: { $sum: '$amount' } } },
+    ]),
+    revenueBetween(libId, new Date(0), now),
+    Payment.find({ library: libId, $or: [{ status: { $in: REVENUE_STATUSES } }, { 'verification.status': 'submitted' }] })
+      .sort({ updatedAt: -1 })
+      .limit(8)
+      .populate('student', 'name memberNo avatar')
+      .select('student amount method status receiptNo paidAt createdAt updatedAt utr verification.status description')
+      .lean(),
+    User.countDocuments({ library: libId, role: 'student', 'enrollment.status': 'removed' }),
+  ]);
+  const byStatus = Object.fromEntries(statusCounts.map((r) => [r._id || 'none', r.count]));
+  const byVerification = Object.fromEntries(verificationCounts.map((r) => [r._id, { count: r.count, amount: round2(r.amount) }]));
+
   const dailyBy = new Map(daily.map((d) => [d._id, d]));
   const months = Array.from({ length: 6 }, (_, i) => addMonthsKey(sixMonthsStart, i).slice(0, 7));
   const monthlyBy = new Map(monthly.map((m) => [m._id, m]));
@@ -128,6 +151,18 @@ export async function dashboard(req, res) {
       todayRevenue: todayRevenue.net,
       monthlyRevenue: monthRevenue.net,
       pendingPayments: { count: pending[0]?.count || 0, amount: round2(pending[0]?.amount) },
+      // Membership and payment-verification overview (all from live records).
+      activeStudents: byStatus.active || 0,
+      expiredStudents: byStatus.expired || 0,
+      cancelledMemberships,
+      pendingApplications,
+      pendingVerifications: byVerification.submitted?.count || 0,
+      pendingVerificationAmount: byVerification.submitted?.amount || 0,
+      awaitingUtr: byVerification.awaiting_utr?.count || 0,
+      approvedPayments: byVerification.approved?.count || 0,
+      rejectedPayments: byVerification.rejected?.count || 0,
+      totalRevenue: totalRevenue.net,
+      removedStudents,
     },
     charts: {
       dailyAttendance: keysInRange(from14, today).map((date) => ({
@@ -161,6 +196,7 @@ export async function dashboard(req, res) {
       autoClosed: a.autoClosed,
     })),
     upcomingExpirations: expiring,
+    recentPayments,
   });
 }
 

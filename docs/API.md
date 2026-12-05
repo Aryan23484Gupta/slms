@@ -51,13 +51,13 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 | Method | Path | Role | Notes |
 |---|---|---|---|
 | GET | `/libraries` | Public | Approved + active only. Query: `stateId, cityId, search (name / code / Library ID), pincode (prefix), minSeats, facilities (comma list, all required), planDuration (days), maxPrice, sort (name \| seats \| price \| newest; prefix - for descending — default: most free seats first), page, limit (default 12, max 48)`. Card fields include `seatSummary`, `planSummary`, `schedule`, `isOpenNow`. |
-| GET | `/libraries/:idOrCode` | Public | Details + purchasable `plans` + `isOpenNow`. Owners/admin can preview unapproved libraries. |
+| GET | `/libraries/:idOrCode` | Public | Details + purchasable `plans` (with `benefits`) + `payments { cash, upi, online }` + `isOpenNow`. Owners/admin can preview unapproved libraries. |
 | GET | `/libraries/:idOrCode/seats` | Public | `{ summary, seats: [{ number, floor, room, status }] }` — never personal data |
 | GET | `/libraries/mine` | L | Full library including settings and status |
-| PUT | `/libraries/:id` | L (own) | Any of `name, description, address, stateId, cityId, pincode, contactNumber, email, facilities[], rules[], is24x7, schedule[7 × {day, isOpen, open, close}], notifyStudents, settings{ defaultSeatType, autoAllocateSeat, requireSeatForEntry, requireActiveMembership, restrictToOpeningHours, allowStudentSignup, gracePeriodDays, maxSessionHours, expiryReminderDays, membershipPolicy, entryRules, notifyEmail, notifySms }`. A rejected library is resubmitted (back to `pending`) on save. |
-| PUT | `/libraries/mine/logo` | L | multipart `logo` |
-| POST | `/libraries/mine/images` | L | multipart `images` (up to 6 per request, 8 total) |
-| DELETE | `/libraries/mine/images` | L | `{ url }` |
+| PUT | `/libraries/:id` | L (**owner only**) | Any of `name, description, address, stateId, cityId, pincode, contactNumber, email, facilities[], rules[], is24x7, schedule[7 × {day, isOpen, open, close}], notifyStudents, settings{ defaultSeatType, autoAllocateSeat, requireSeatForEntry, requireActiveMembership, restrictToOpeningHours, allowStudentSignup, gracePeriodDays, maxSessionHours, expiryReminderDays, membershipPolicy, entryRules, notifyEmail, notifySms, planChangePolicy (prorated\|full_price) }, paymentSettings{ acceptCash, acceptUpi, acceptOnline, upiId (validated `name@bank`), upiPayeeName, requireUpiScreenshot, upiInstructions }`. The public library endpoints expose only which methods are enabled (`payments { cash, upi, online }`), never the UPI ID. A rejected library is resubmitted (back to `pending`) on save. |
+| PUT | `/libraries/mine/logo` | L (owner) | multipart `logo` |
+| POST | `/libraries/mine/images` | L (owner) | multipart `images` (up to 6 per request, 8 total) |
+| DELETE | `/libraries/mine/images` | L (owner) | `{ url }` |
 | POST | `/libraries` | Admin | Same multipart fields as librarian signup; creates an **approved** library + librarian (onboarding) |
 
 ## Admin — `/admin` (Admin)
@@ -73,7 +73,7 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/students` | Query: `search` (name/email/mobile/student ID/member no.), `status` (active\|inactive), `membership` (none\|pending\|upcoming\|active\|expired\|cancelled\|expiring), `sort` (name, memberNo, joined, expiry; prefix `-` for descending). Each row includes `presence` if inside. *export* |
+| GET | `/students` | Query: `search` (name/email/mobile/student ID/member no.), `status` (active\|inactive), `membership` (none\|pending\|upcoming\|active\|expired\|cancelled\|expiring\|inactive), `enrollment` (active (default)\|removed\|all), `sort` (name, memberNo, joined, expiry; prefix `-` for descending). Each row includes `presence` if inside. *export* |
 | GET | `/students/search?q=` | Quick lookup (15 results) with `isPresent` |
 | POST | `/students` | `{ name, email, mobile, studentId?, college?, notes?, password? }` — without `password` a temporary password is returned once. Optional plan in the same call: `planId, startDate, amount, paymentMethod (cash\|upi), paymentStatus (paid\|pending), paymentReference, seatId` |
 | GET | `/students/:id` | Profile, memberships, presence, seats, pending dues, lifetime and 30-day stats |
@@ -84,6 +84,12 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 | POST | `/students/:id/qr/regenerate` | Revokes previously printed QR codes |
 | POST | `/students/:id/reset-password` | Returns a temporary password once |
 | PUT | `/students/:id/avatar` | multipart `avatar` |
+| POST | `/students/:id/remove` | `{ reason }` (3-300 chars, required). Sets `enrollment.status = removed`, cancels open memberships (`cancelType: removal`), declines pending requests, checks the student out and signs them out. **No record is deleted**; payments, attendance and history stay. Notifies the student; audited. Check-in afterwards → 403 `STUDENT_REMOVED`. |
+| POST | `/students/:id/restore` | `{ reason? }` — re-enrols a removed student (memberships are not restarted; use reactivate/assign) |
+| GET | `/students/:id/history` | Membership events (applied, activated, plan_changed, cancelled, reactivated, payment_*, student_removed/restored) with actor, reason and details |
+| GET | `/students/:id/id-card` | Card data: name, photo, membership ID, library, plan, validity, status, QR (PNG data URL) |
+| GET | `/students/:id/id-card/download?format=png\|pdf` | Server-rendered ID card file |
+| POST | `/students/:id/id-card/regenerate` | New random card token; previously printed cards stop verifying |
 
 ## Attendance — `/attendance` (Librarian)
 
@@ -91,7 +97,7 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 |---|---|---|
 | POST | `/attendance/check-in` | `{ studentId, seatId? }`. Errors: `ACCOUNT_INACTIVE`, `MEMBERSHIP_INACTIVE`, `OUTSIDE_PLAN_HOURS`, `LIBRARY_CLOSED`, `ALREADY_CHECKED_IN` (409), `SEAT_UNAVAILABLE` (409), `NO_SEATS`. Response includes the seat and a membership warning near expiry. |
 | POST | `/attendance/check-out` | `{ studentId }` → duration. `NOT_CHECKED_IN` if there is no open visit. |
-| POST | `/attendance/scan-qr` | `{ qrData, action?: auto\|check-in\|check-out, seatId? }`. Verifies the HMAC signature, library, QR version and status. Errors: `INVALID_QR`, `WRONG_LIBRARY` (403), `QR_REVOKED`, `DUPLICATE_SCAN` (same code re-scanned within `SCAN_COOLDOWN_SECONDS`). |
+| POST | `/attendance/scan-qr` | `{ qrData, action?: auto\|check-in\|check-out, seatId? }`. Verifies the HMAC signature, library, QR version and status. Errors: `INVALID_QR`, `WRONG_LIBRARY` (403), `QR_REVOKED`, `DUPLICATE_SCAN` (same code re-scanned within `SCAN_COOLDOWN_SECONDS`). **Also accepts the student ID card QR** (`…/verify/<token>` or the bare token): it checks in/out only while the membership is active today (no grace period); an expired, cancelled, not-yet-active or deactivated member's card is refused with 403 `CARD_INVALID` (`details.cardStatus`), removed students with `STUDENT_REMOVED`, replaced/unknown cards with 400 `CARD_INVALID`. A member already inside can still be checked out with an expired card. Response adds `source: "id-card"`. |
 | GET | `/attendance/present` | Open visits with student and seat |
 | GET | `/attendance` | Query: `date` or `from`/`to`, `student`, `status (in\|out)`, `search`. *export* |
 | GET | `/attendance/student/:id` | `from`, `to`, pagination; adds `summary { daysPresent, openDays, attendancePercent, totalMinutes, avgMinutesPerDay, days[] }` |
@@ -112,13 +118,16 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/memberships/plans` | All plans with `activeMembers` |
-| POST | `/memberships/plans` | `{ name, durationDays (1-1095), price, description?, seatType (flexible\|fixed), accessRules?{ fullDay, startTime, endTime, notes }, validFrom?, validUntil?, status? }` |
-| PUT | `/memberships/plans/:id` | Same fields (partial). Existing memberships keep their plan snapshot. |
+| POST | `/memberships/plans` | **Library owner only.** `{ name, durationDays (1-1095), price, description?, benefits? (≤ 15 strings, ≤ 120 chars each), seatType (flexible\|fixed), accessRules?{ fullDay, startTime, endTime, notes }, validFrom?, validUntil?, status? }` |
+| PUT | `/memberships/plans/:id` | **Library owner only.** Same fields (partial). Existing memberships keep their plan snapshot. |
 | GET | `/memberships` | Query: `status` (active\|expiring\|expired\|upcoming\|pending\|cancelled), `student`, `plan`, `search`. *export* |
 | POST | `/memberships/assign` | `{ studentId, planId, startDate?, amount?, paymentMethod?, paymentStatus?, paymentReference?, seatId?, notes? }` (409 `HAS_ACTIVE` if already active) |
 | POST | `/memberships/renew` | `{ studentId, planId?, amount?, payment... }` — starts the day after the current plan ends |
-| POST | `/memberships/change-plan` | `{ studentId, planId, amount?, payment..., seatId? }` — upgrade/downgrade from today |
-| POST | `/memberships/:id/cancel` | `{ reason? }` — also declines pending requests; releases fixed seats |
+| GET | `/memberships/change-plan/preview?studentId=&planId=` | Quote without changing anything: `{ current { planName, price, netPaid, totalDays, remainingDays }, next { planId, planName, price, durationDays }, credit, payable, difference, policy (prorated\|full_price) }`. Prorated: credit = net paid × remaining days ÷ total days, payable = max(0, new price − credit). |
+| POST | `/memberships/change-plan` | `{ studentId, planId, reason?, amount?, payment..., seatId? }` — upgrade/downgrade from today. The old record is closed with `cancelType: plan_change` (kept), the new one stores `change { fromPlanName, credit, payable, policy … }`; recorded in history; student notified. Runs in a transaction. |
+| POST | `/memberships/:id/cancel` | `{ reason }` (**required**, 3-300 chars) — also declines pending requests; releases fixed seats; notifies the student; recorded in history and audit log |
+| GET | `/memberships/:id/reactivation` | Options for an expired or librarian-cancelled membership: `resume` (remaining days from today, no charge) and/or `renew` (full plan period, plan price) |
+| POST | `/memberships/:id/reactivate` | `{ mode: resume\|renew, reason?, amount?, paymentMethod?, paymentStatus?, paymentReference? }` — 409 if the student already has an active plan or is removed |
 
 ## Payments — `/payments`
 
@@ -132,6 +141,11 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 | PATCH | `/payments/:id/cancel` | L | Pending only; declines the linked request |
 | POST | `/payments/:id/remind` | L | Sends a payment reminder |
 | GET | `/payments/receipt/:id` | L / S (own) | **PDF** receipt (paid / refunded payments) |
+| GET | `/payments/verifications` | L | UPI payments needing review. Query: `status` (submitted (default)\|awaiting_utr\|approved\|rejected\|all), `search` (UTR, receipt, student name/membership ID), pagination. Adds `counts` per status. |
+| GET | `/payments/:id/verification` | L | Full review: student (with membership ID), plan, expected vs submitted amount, UTR, screenshot flag, history of submissions/reviews |
+| POST | `/payments/:id/approve` | L | `{ note? }` — only for `verification.status = submitted`. Marks the payment paid, issues the receipt, activates the linked membership (transaction), notifies the student, audited. **The only way a UPI/UTR payment becomes paid.** |
+| POST | `/payments/:id/reject` | L | `{ reason }` (required, 3-300 chars). Payment stays pending, the UTR is released to history so the student can resubmit; student notified with the reason; audited |
+| GET | `/payments/:id/screenshot` | L / S (own) | Streams the private screenshot (never served statically) |
 | POST | `/payments/gateway/order` | S | `{ planId }` or `{ paymentId }` (retry) → Razorpay order for Checkout |
 | POST | `/payments/gateway/verify` | S | `{ razorpay_order_id, razorpay_payment_id, razorpay_signature }` — verifies the signature and fetches the payment from Razorpay (amount, order, captured) before activating |
 | POST | `/payments/gateway/webhook` | Razorpay | Raw body, `X-Razorpay-Signature` checked with `RAZORPAY_WEBHOOK_SECRET`; idempotent |
@@ -143,7 +157,13 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 | GET | `/me/dashboard` | Membership (with days left), today, study time, seat, payments, notifications, announcements |
 | GET | `/me/qr` | Entry QR code: `{ qr (PNG data URL), payload, name, memberNo, libraryName }`. `payload` is the signed text inside the code (no secrets); the mobile app draws it itself so it works offline. |
 | GET | `/me/membership` | Current, upcoming, pending request, history, purchasable plans, `onlinePaymentsEnabled` |
-| POST | `/me/membership/request` | `{ planId, method: cash\|upi }` — pending until the librarian confirms payment |
+| GET | `/me/membership/upi?planId=` | Shown in the request form before sending: the library's UPI ID, payee name, exact plan price, `upi://pay` link and QR (PNG data URL), instructions, whether a screenshot is required. 400 `UPI_NOT_CONFIGURED` if the library doesn't accept UPI. |
+| POST | `/me/membership/request` | `{ planId, method: cash\|upi }`; for **UPI** (multipart or JSON) also `utr`, `amount` and optional `screenshot`. The UPI request is refused as a whole (nothing is created) when the UTR is missing or invalid (422), the amount differs from the plan price (422, *The amount must match the membership price*), a required screenshot is missing (422) or the UTR was already used (409 `DUPLICATE_UTR`). A valid UPI request is created with `verification.status = submitted`; it **stays pending** until the librarian approves it. Cash: pay at the desk, the librarian confirms. One pending request at a time (409 `REQUEST_PENDING`). 403 `STUDENT_REMOVED` for removed students. |
+| GET | `/me/payments/:id/upi` | UPI details for a pending UPI payment: library UPI ID, payee name, exact amount, note, `upi://pay` link, QR (PNG data URL), instructions, whether a screenshot is required |
+| POST | `/me/payments/:id/utr` | multipart `{ utr, amount, screenshot? }`. UTR is normalised (spaces/dashes removed, upper-case) and must be 12-22 letters/digits with ≥ 6 digits; the amount must equal the payment amount; duplicate UTRs → 409 `DUPLICATE_UTR`. Sets `submitted` and notifies librarians. **Never marks the payment paid.** Resubmission allowed after a rejection. |
+| GET | `/me/history` | Own membership events |
+| GET | `/me/id-card` | Own ID card data (as `/students/:id/id-card`) |
+| GET | `/me/id-card/download?format=png\|pdf` | Own ID card file |
 | DELETE | `/me/membership/request/:id` | Cancel an unpaid request |
 | GET | `/me/attendance?from=&to=` | Visits + summary |
 | GET | `/me/study-hours?period=day\|week\|month` | Series + totals, best day, streak |
@@ -154,7 +174,7 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/reports/dashboard` | Stats, 14-day attendance, 6-month visits and revenue, seat occupancy, recent activity, upcoming expirations |
+| GET | `/reports/dashboard` | Stats (now also `activeStudents, expiredStudents, cancelledMemberships, pendingApplications, pendingVerifications, pendingVerificationAmount, awaitingUtr, approvedPayments, rejectedPayments, totalRevenue, removedStudents`), `recentPayments`, 14-day attendance, 6-month visits and revenue, seat occupancy, recent activity, upcoming expirations |
 | GET | `/reports/attendance` | `view=summary` (with `period=day\|week\|month`), `view=students` (attendance %, hours; `sort`, `search`), `view=daily` (first entry, last exit, `lastExitNextDay`). *export* |
 | GET | `/reports/revenue` | `from, to, period (day\|month), method` → series, totals (gross/refunds/net), by method, top items, pending dues, payments list. *export* |
 | GET | `/reports/occupancy` | `from, to` (≤ 92 days) → current status, by area, daily peak & utilisation, hourly profile. *export* |
@@ -175,6 +195,7 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 | GET | `/audit-logs` | L (own library) / Admin | Security-relevant actions |
 | GET | `/config` | Public | Facilities list, time zone, which integrations are enabled (`email`, `sms`, `razorpay`, `push`), Razorpay key id (never secrets) |
 | GET | `/health` | Public | Liveness + database state |
+| GET | `/verify/:token` | **Librarian only** (rate-limited, `RATE_LIMIT_VERIFY_MAX`/min/IP) | ID card QR check for **students of the librarian's own library**. No token → 401; students (including the card's owner) → 403; a card from another library answers like an unknown card → 404 `CARD_NOT_FOUND`. Returns valid/not valid, status (active, expired, cancelled, inactive), student name, membership ID, library, plan and validity. Audited. |
 
 ## Mobile app notes
 

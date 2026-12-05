@@ -100,3 +100,33 @@ export function todaysHours(library) {
   if (!today.isOpen) return 'Closed today';
   return `${to12h(today.open)} - ${to12h(today.close)}`;
 }
+
+/**
+ * Status to show for a payment, including manual UPI verification:
+ * awaiting_payment (UPI not paid yet), pending_verification (UTR submitted), rejected, approved...
+ * Mirrors mobile/src/lib/format.js#paymentDisplayStatus.
+ */
+export function paymentDisplayStatus(p) {
+  if (!p) return null;
+  const v = p.verification?.status;
+  if (p.status === 'pending' && p.method === 'upi') {
+    if (v === 'submitted') return 'pending_verification';
+    if (v === 'rejected') return 'rejected';
+    if (v === 'awaiting_utr') return 'awaiting_payment';
+  }
+  if (p.status === 'paid' && v === 'approved') return 'approved';
+  return p.status;
+}
+
+/** Normalises a UTR the same way the server does (spaces and dashes removed, upper case). */
+export const normalizeUtr = (value) => String(value ?? '').replace(/[\s-]/g, '').toUpperCase();
+
+/** Client-side UTR check (the server validates again and also rejects duplicates). */
+export function utrError(value) {
+  const utr = normalizeUtr(value);
+  if (!utr) return 'Enter the UTR / UPI transaction reference number';
+  if (!/^[A-Z0-9]{12,22}$/.test(utr)) return 'The UTR must be 12-22 letters and digits (UPI references are usually 12 digits)';
+  if ((utr.match(/\d/g) || []).length < 6) return 'The UTR must contain at least 6 digits';
+  if (/^(.)\1+$/.test(utr)) return 'Enter the real UTR from your UPI app';
+  return '';
+}

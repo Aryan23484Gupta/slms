@@ -11,12 +11,14 @@ const STUDENT_ROUTES = [
   ['/student/library', '/student/library'],
   ['/student/notifications', '/student/notifications'],
   ['/student/profile', '/student/profile'],
+  ['/student/id-card', '/student/id-card'],
 ];
 
 const LIBRARIAN_ROUTES = [
   ['/librarian/dashboard', '/librarian'],
   ['/librarian/payments', '/librarian/payments'],
-  ['/librarian/memberships', '/librarian/payments'],
+  ['/librarian/payments/verification', '/librarian/verification'],
+  ['/librarian/memberships', '/librarian/requests'],
   ['/librarian/attendance', '/librarian/inside'],
   ['/librarian/students', '/librarian/students'],
   ['/librarian/notifications', '/librarian/notifications'],

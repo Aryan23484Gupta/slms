@@ -7,12 +7,16 @@ import { ApiError } from '../utils/ApiError.js';
 
 const MIME_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const FOLDERS = ['libraries', 'avatars'];
+const PRIVATE_FOLDERS = ['payments'];
 
 for (const folder of FOLDERS) fs.mkdirSync(path.join(config.uploadDir, folder), { recursive: true });
+for (const folder of PRIVATE_FOLDERS) fs.mkdirSync(path.join(config.privateUploadDir, folder), { recursive: true });
+
+const baseDirFor = (folder) => (PRIVATE_FOLDERS.includes(folder) ? config.privateUploadDir : config.uploadDir);
 
 const storageFor = (folder) =>
   multer.diskStorage({
-    destination: (req, file, cb) => cb(null, path.join(config.uploadDir, folder)),
+    destination: (req, file, cb) => cb(null, path.join(baseDirFor(folder), folder)),
     filename: (req, file, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(8).toString('hex')}${MIME_EXT[file.mimetype]}`),
   });
 
@@ -55,6 +59,25 @@ export function uploadImages(folder, field, maxCount = 1) {
 }
 
 export const fileUrl = (folder, file) => `/uploads/${folder}/${file.filename}`;
+
+/** Key of a privately stored file (e.g. "payments/123-abc.jpg"); resolve it with privateFilePath(). */
+export const privateFileKey = (folder, file) => `${folder}/${file.filename}`;
+
+/** Absolute path of a private file, or null when the key is malformed or escapes the private folder. */
+export function privateFilePath(key) {
+  if (!key || typeof key !== 'string' || !/^[a-z]+\/[\w.-]+$/.test(key)) return null;
+  const target = path.resolve(config.privateUploadDir, key);
+  if (!target.startsWith(config.privateUploadDir + path.sep) || !fs.existsSync(target)) return null;
+  return target;
+}
+
+/** Absolute path of a public upload URL ("/uploads/avatars/x.jpg") on this server, or null. */
+export function publicUploadPath(url) {
+  if (!url || typeof url !== 'string' || !url.startsWith('/uploads/')) return null;
+  const target = path.resolve(config.uploadDir, url.replace(/^\/uploads\//, ''));
+  if (!target.startsWith(config.uploadDir + path.sep) || !fs.existsSync(target)) return null;
+  return target;
+}
 
 export function deleteUpload(url) {
   if (!url || !url.startsWith('/uploads/')) return;

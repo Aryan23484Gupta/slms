@@ -5,14 +5,24 @@ import { DAY_MS, dateKey, formatDate } from '../utils/dates.js';
 import { audit } from '../services/audit.js';
 import { notify } from '../services/notifications.js';
 import { refreshPlanSummary } from '../services/libraries.js';
-import { assignMembership, cancelMembership, changeMembershipPlan, effectiveStatus, renewMembership } from '../services/memberships.js';
+import {
+  assignMembership,
+  cancelMembership,
+  changeMembershipPlan,
+  effectiveStatus,
+  planChangeQuote,
+  reactivateMembership,
+  reactivationOptions,
+  renewMembership,
+} from '../services/memberships.js';
 import { sendTableExport } from '../services/documents.js';
 import { findLibraryStudent } from './studentController.js';
 
-const PLAN_FIELDS = ['name', 'durationDays', 'price', 'description', 'seatType', 'validFrom', 'validUntil', 'status'];
+const PLAN_FIELDS = ['name', 'durationDays', 'price', 'description', 'benefits', 'seatType', 'validFrom', 'validUntil', 'status'];
 
 function applyPlan(plan, b) {
   for (const key of PLAN_FIELDS) if (b[key] !== undefined) plan[key] = b[key] === '' ? undefined : b[key];
+  if (Array.isArray(b.benefits)) plan.benefits = [...new Set(b.benefits.map((x) => String(x).trim()).filter(Boolean))];
   if (b.accessRules) {
     const fullDay = b.accessRules.fullDay !== false;
     plan.accessRules = {
@@ -97,24 +107,77 @@ export async function renew(req, res) {
   return membershipResponse(res, result, `Renewed: ${plan.name} from ${formatDate(result.membership.startDate, tz)} to ${formatDate(result.membership.endDate, tz)}`);
 }
 
+/** Old vs new plan, validity and the price difference under the library's plan-change policy. */
+export async function changePlanPreview(req, res) {
+  const student = await findLibraryStudent(req.libraryId, req.query.studentId);
+  const plan = await loadPlan(req.libraryId, req.query.planId);
+  return sendSuccess(res, await planChangeQuote({ library: req.library, student, plan }));
+}
+
 export async function changePlan(req, res) {
   const student = await findLibraryStudent(req.libraryId, req.body.studentId);
   const plan = await loadPlan(req.libraryId, req.body.planId);
-  const result = await changeMembershipPlan({ library: req.library, student, plan, amount: req.body.amount, payment: paymentFrom(req.body), actor: req.user, seatId: req.body.seatId, notes: req.body.notes });
-  await audit(req, `membership.${result.membership.type}`, { entityType: 'StudentMembership', entityId: result.membership._id, details: { student: student._id, plan: plan.name } });
-  return membershipResponse(res, result, `${student.name} moved to the ${plan.name} plan (${result.membership.type})`);
+  const result = await changeMembershipPlan({
+    library: req.library,
+    student,
+    plan,
+    amount: req.body.amount,
+    payment: paymentFrom(req.body),
+    actor: req.user,
+    seatId: req.body.seatId,
+    notes: req.body.notes,
+    reason: req.body.reason,
+  });
+  await audit(req, `membership.${result.membership.type}`, {
+    entityType: 'StudentMembership',
+    entityId: result.membership._id,
+    details: { student: student._id, from: result.quote.current.planName, plan: plan.name, credit: result.quote.credit, charged: result.payment.amount },
+  });
+  return sendSuccess(
+    res,
+    { membership: result.membership, payment: result.payment, seat: result.seat, warning: result.warning, quote: result.quote },
+    `${student.name} moved to the ${plan.name} plan (${result.membership.type})`,
+    201,
+  );
+}
+
+export async function getReactivation(req, res) {
+  const membership = await StudentMembership.findOne({ _id: req.params.id, library: req.libraryId }).lean();
+  if (!membership) throw ApiError.notFound('Membership not found');
+  return sendSuccess(res, await reactivationOptions(membership));
+}
+
+export async function reactivate(req, res) {
+  const membership = await StudentMembership.findOne({ _id: req.params.id, library: req.libraryId });
+  if (!membership) throw ApiError.notFound('Membership not found');
+  const result = await reactivateMembership(membership, {
+    library: req.library,
+    actor: req.user,
+    mode: req.body.mode,
+    reason: req.body.reason,
+    amount: req.body.amount,
+    payment: paymentFrom(req.body),
+  });
+  await audit(req, 'membership.reactivate', { entityType: 'StudentMembership', entityId: result.membership._id, details: { from: membership._id, mode: result.mode, reason: req.body.reason } });
+  const tz = req.library.timezone;
+  return sendSuccess(
+    res,
+    { membership: result.membership, payment: result.payment || null, mode: result.mode },
+    result.mode === 'resume' ? `Membership reactivated till ${formatDate(result.membership.endDate, tz)}` : `New ${result.membership.planSnapshot.name} period created (${formatDate(result.membership.startDate, tz)} - ${formatDate(result.membership.endDate, tz)})`,
+    result.mode === 'resume' ? 200 : 201,
+  );
 }
 
 export async function cancel(req, res) {
   const membership = await StudentMembership.findOne({ _id: req.params.id, library: req.libraryId });
   if (!membership) throw ApiError.notFound('Membership not found');
   const wasPending = membership.status === 'pending';
-  const updated = await cancelMembership(membership, { library: req.library, reason: req.body.reason });
+  const updated = await cancelMembership(membership, { library: req.library, reason: req.body.reason, actor: req.user, type: 'librarian' });
   await audit(req, wasPending ? 'membership.request_rejected' : 'membership.cancel', { entityType: 'StudentMembership', entityId: membership._id, details: { reason: req.body.reason } });
   await notify({
     library: req.library,
     recipients: [membership.student],
-    type: 'system',
+    type: wasPending ? 'membership_application' : 'membership_cancelled',
     title: wasPending ? 'Membership request declined' : 'Membership cancelled',
     message: `Your ${membership.planSnapshot?.name} ${wasPending ? 'request was declined' : 'membership was cancelled'}${req.body.reason ? `: ${req.body.reason}` : ''}.`,
     link: '/student/membership',
@@ -188,7 +251,14 @@ export async function listMemberships(req, res) {
 
   const { page, limit, skip } = getPagination(q);
   const [items, total] = await Promise.all([
-    StudentMembership.find(filter).sort(sort).skip(skip).limit(limit).populate('student', 'name memberNo mobile avatar').populate('payment', 'status method amount receiptNo').lean(),
+    StudentMembership.find(filter)
+      .sort(sort)
+      .skip(skip)
+      .limit(limit)
+      .populate('student', 'name memberNo mobile avatar enrollment')
+      .populate('payment', 'status method amount receiptNo utr verification.status verification.submittedAt')
+      .populate('cancelledBy', 'name')
+      .lean(),
     StudentMembership.countDocuments(filter),
   ]);
   return sendPaginated(res, items.map((m) => ({ ...m, status: effectiveStatus(m, now) })), { page, limit, total });

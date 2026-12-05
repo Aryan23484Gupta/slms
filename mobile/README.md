@@ -9,11 +9,13 @@ One app for **students** and **librarians**, built with **React Native + Expo (S
 | **Entry QR code** drawn on the phone: works **offline**, full brightness while shown | Who's inside now, with live durations and one-tap check-out |
 | Dashboard: membership, days left, study time, dues, today's status, announcements | Dashboard: inside now, free seats, members, dues, today's and this month's collections, 14-day visitors chart, memberships ending this week, recent activity |
 | Attendance history (7/30/90 days) and study-hours chart (daily/weekly/monthly) | Students: search, filters (active, expiring, pending, expired, no plan), profile with call/WhatsApp/email, attendance stats, membership history |
-| Membership: current plan, renewals, request a plan (pay at desk by cash/UPI), Razorpay online payment when enabled, cancel request | Assign or renew a plan with cash/UPI payment; show or reissue a student's QR code; reset a student's password |
+| Membership: plans with benefits; request a plan with **Cash** or **UPI**. For UPI the form shows the library's UPI ID and QR (or opens a UPI app with the exact amount), and the student enters the UTR and amount (+ optional screenshot from camera or gallery) before sending; a wrong amount can't be sent. Status: *pending verification / rejected (with reason) / approved*, resubmit after rejection; Razorpay when enabled | Assign, renew, **change plan** (price-difference preview + confirm), **cancel with a reason**, **reactivate**, **remove / restore** a student; show or reissue a student's QR code; reset a student's password |
+| **ID card** (photo, membership ID, plan, validity, QR) shared as PNG or PDF; membership **history** | **Payment verification**: approve or reject UTRs with a reason, view screenshots; membership **requests**; **plans & benefits** and **payment & UPI settings** (owner only); student ID cards |
+| ID card checked by the librarian at the desk (students cannot verify cards) | **Verify an ID card** of your own library's students; students list with membership / removed filters; dashboard with pending verifications and recent payments |
 | Payments with PDF receipts (share/save), seat, library info, notifications | Confirm pending cash/UPI payments, send reminders, share receipts, share the library's join code |
 | Profile with photo, notification preferences, change password | Same profile, notifications and password screens |
 
-Setting up plans and seats, reports and exports, announcements, library settings and platform admin stay on the **web dashboard**. The app links to it.
+Seats, reports and exports, announcements, general library settings (address, hours, facilities) and platform admin stay on the **web dashboard**. The app links to it.
 
 ## Run it on your phone (development)
 
@@ -111,10 +113,10 @@ mobile/
 │   │   ├── index.jsx                    welcome: student or librarian
 │   │   ├── (auth)/                      find library, library details, sign in/up, forgot password
 │   │   ├── student/(tabs)/              Home, My QR, Attendance, Membership, More
-│   │   ├── student/                     payments, seat, library, notifications, profile, password
+│   │   ├── student/                     payments, id-card, history, seat, library, notifications, profile, password
 │   │   ├── librarian/(tabs)/            Home, Scan, Inside, Students, More
-│   │   └── librarian/                   student/[id], payments, notifications, profile, password
-│   ├── components/      UI kit, charts, QR drawing, scanner result, sheets, Razorpay checkout
+│   │   └── librarian/                   student/[id], id-card/[id], verify (ID card check), verification, requests, plans, settings, payments, notifications, profile, password
+│   ├── components/      UI kit, charts, QR drawing, scanner result, sheets (UPI/UTR, change plan, reactivate, reason), ID card, timeline, Razorpay checkout
 │   ├── context/         auth (secure token storage, offline profile), toasts, confirm dialogs
 │   ├── hooks/           data fetching, paging, unread count, online payment
 │   ├── lib/             formatting, validation, storage, push, receipts, notification links, QR

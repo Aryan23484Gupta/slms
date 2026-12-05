@@ -82,6 +82,18 @@ export function requireOperationalLibrary(req, res, next) {
   next();
 }
 
+/**
+ * Library settings (name, logo, UPI ID, payment methods...) may only be changed by the library's owner.
+ * Libraries created before ownership was recorded fall back to any librarian of that library.
+ */
+export function requireLibraryOwner(req, res, next) {
+  const owner = req.library?.owner;
+  if (owner && String(owner) !== String(req.user._id)) {
+    throw ApiError.forbidden('Only the library owner can change these settings', { code: 'OWNER_ONLY' });
+  }
+  next();
+}
+
 export const librarianOnly = [authenticate, authorize('librarian'), loadLibrary, requireOperationalLibrary];
 export const studentOnly = [authenticate, authorize('student'), loadLibrary];
 export const adminOnly = [authenticate, authorize('admin')];

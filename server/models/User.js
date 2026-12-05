@@ -23,6 +23,18 @@ const userSchema = new Schema(
     memberNo: { type: Number },
     notes: { type: String, trim: true, maxlength: 1000 },
     qrVersion: { type: Number, default: 1 },
+    // Random token printed in the ID card QR code. It reveals nothing by itself; the public verify
+    // endpoint looks it up and reports the *current* membership status from the database.
+    cardToken: { type: String, select: false },
+    // Association with the library. 'removed' keeps the account and every record but blocks membership use.
+    enrollment: {
+      status: { type: String, enum: ['active', 'removed'], default: 'active' },
+      removedAt: Date,
+      removedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+      removalReason: { type: String, trim: true, maxlength: 300 },
+      restoredAt: Date,
+      restoredBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    },
     // Denormalised summary of the student's current membership (kept in sync by membershipService).
     membership: {
       membership: { type: Schema.Types.ObjectId, ref: 'StudentMembership' },
@@ -67,6 +79,8 @@ userSchema.index({ library: 1, role: 1, name: 1 });
 userSchema.index({ library: 1, studentId: 1 });
 userSchema.index({ library: 1, role: 1, 'membership.status': 1, 'membership.endDate': 1 });
 userSchema.index({ 'pushTokens.token': 1 }, { sparse: true });
+userSchema.index({ cardToken: 1 }, { unique: true, partialFilterExpression: { cardToken: { $type: 'string' } } });
+userSchema.index({ library: 1, role: 1, 'enrollment.status': 1 });
 
 userSchema.pre('save', async function hashPassword() {
   if (!this.isModified('password')) return;
@@ -86,9 +100,11 @@ userSchema.set('toJSON', {
     delete ret.resetPasswordExpires;
     delete ret.qrVersion;
     delete ret.pushTokens;
+    delete ret.cardToken;
     if (ret.role !== 'student') {
       delete ret.membership;
       delete ret.memberNo;
+      delete ret.enrollment;
     }
     return ret;
   },

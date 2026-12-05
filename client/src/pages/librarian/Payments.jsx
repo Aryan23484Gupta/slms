@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { BellRing, CreditCard, Download, Plus, Search, Undo2, X } from 'lucide-react';
+import { BellRing, CreditCard, Download, Plus, Search, ShieldCheck, Undo2, X } from 'lucide-react';
 import api, { downloadFile, getErrorMessage } from '../../services/api.js';
 import { useDebounce, useFetch } from '../../hooks/useFetch.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { ConfirmPaymentDialog, RecordPaymentDialog, RefundDialog } from '../../components/BillingDialogs.jsx';
 import { Button, Card, ConfirmDialog, DataTable, DateRangeFilter, EmptyState, ExportButtons, Input, PageHeader, Pagination, Select, StatCard, StatusBadge, Tabs, rangeFor } from '../../components/ui/index.js';
-import { capitalize, formatCurrency, formatDateTime } from '../../utils/format.js';
+import { capitalize, formatCurrency, formatDateTime, paymentDisplayStatus } from '../../utils/format.js';
 
 const STATUS_TABS = [
   { key: '', label: 'All' },
@@ -77,7 +77,16 @@ export default function Payments() {
       ),
     },
     { key: 'description', header: 'For', render: (p) => p.description || capitalize(p.purpose) },
-    { key: 'method', header: 'Method', render: (p) => p.method.toUpperCase() },
+    {
+      key: 'method',
+      header: 'Method',
+      render: (p) => (
+        <div>
+          {p.method.toUpperCase()}
+          {(p.utr || p.reference) && <p className="font-mono text-xs text-slate-500">{p.utr || p.reference}</p>}
+        </div>
+      ),
+    },
     {
       key: 'amount',
       header: 'Amount',
@@ -88,7 +97,7 @@ export default function Payments() {
         </span>
       ),
     },
-    { key: 'status', header: 'Status', render: (p) => <StatusBadge status={p.status} /> },
+    { key: 'status', header: 'Status', render: (p) => <StatusBadge status={paymentDisplayStatus(p)} /> },
     {
       key: 'actions',
       header: '',
@@ -96,9 +105,15 @@ export default function Payments() {
         <div className="flex justify-end gap-1">
           {p.status === 'pending' && (
             <>
-              <Button size="xs" variant="success" onClick={() => setDialog({ type: 'confirm', payment: p })}>
-                Confirm
-              </Button>
+              {p.method === 'upi' && p.verification?.status === 'submitted' ? (
+                <Button as={Link} size="xs" variant="success" to={`/librarian/payments/verification?payment=${p._id}`}>
+                  Verify UTR
+                </Button>
+              ) : (
+                <Button size="xs" variant="success" onClick={() => setDialog({ type: 'confirm', payment: p })}>
+                  Confirm
+                </Button>
+              )}
               <Button size="xs" variant="ghost" icon={BellRing} onClick={() => run(() => api.post(`/payments/${p._id}/remind`))} aria-label="Send reminder" title="Send reminder" />
               <Button size="xs" variant="ghost" icon={X} onClick={() => setDialog({ type: 'cancel', payment: p })} aria-label="Cancel payment" title="Cancel" />
             </>
@@ -124,9 +139,14 @@ export default function Payments() {
         title="Payments"
         description="Collections, pending dues, refunds and receipts."
         actions={
-          <Button icon={Plus} onClick={() => setDialog({ type: 'record' })}>
-            Record payment
-          </Button>
+          <>
+            <Button as={Link} to="/librarian/payments/verification" variant="secondary" icon={ShieldCheck}>
+              Payment verification
+            </Button>
+            <Button icon={Plus} onClick={() => setDialog({ type: 'record' })}>
+              Record payment
+            </Button>
+          </>
         }
       />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">

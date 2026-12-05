@@ -11,7 +11,8 @@ describe('notification links open the right screen', () => {
   });
 
   test('librarian links', () => {
-    assert.equal(appRouteFor('/librarian/memberships?tab=requests', 'librarian'), '/librarian/payments');
+    assert.equal(appRouteFor('/librarian/memberships?tab=requests', 'librarian'), '/librarian/requests');
+    assert.equal(appRouteFor('/librarian/payments/verification', 'librarian'), '/librarian/verification');
     assert.equal(appRouteFor('/librarian/students/0123456789abcdef01234567', 'librarian'), '/librarian/student/0123456789abcdef01234567');
     assert.equal(appRouteFor('/librarian/reports', 'librarian'), null);
     assert.equal(appRouteFor(null, 'librarian'), null);

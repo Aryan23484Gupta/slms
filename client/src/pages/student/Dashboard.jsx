@@ -16,9 +16,22 @@ export default function StudentDashboard() {
 
   return (
     <>
-      <PageHeader title={`Welcome, ${user?.name?.split(' ')[0] || 'Student'}`} description={library ? `${library.name} · Member no. ${user?.memberNo}` : undefined} />
+      <PageHeader
+        title={`Welcome, ${user?.name?.split(' ')[0] || 'Student'}`}
+        description={library ? `${library.name} · Member no. ${user?.memberNo}` : undefined}
+        actions={
+          <Button as={Link} to="/student/id-card" variant="secondary" icon={IdCard}>
+            View ID card
+          </Button>
+        }
+      />
+      {d?.student?.enrollment === 'removed' && (
+        <Alert tone="error" className="mb-5" title="You have been removed from this library">
+          {d.student.removalReason ? `Reason: ${d.student.removalReason}. ` : ''}Library access is disabled. Your payment history and receipts remain available.
+        </Alert>
+      )}
 
-      {d && !live && (
+      {d && !live && d.student?.enrollment !== 'removed' && (
         <Alert
           tone={m.status === 'pending' ? 'info' : 'warning'}
           className="mb-5"
@@ -29,12 +42,12 @@ export default function StudentDashboard() {
             </Button>
           }
         >
-          {m.status === 'pending' ? 'Pay at the library desk to activate it.' : 'You need an active plan to check in at the library.'}
+          {m.status === 'pending' ? 'Complete the payment (cash at the desk, or UPI with the UTR number) to activate it.' : 'You need an active plan to check in at the library.'}
         </Alert>
       )}
       {d?.payments.pendingCount > 0 && m.status !== 'pending' && (
         <Alert tone="warning" className="mb-5" title={`Payment due: ${formatCurrency(d.payments.pendingAmount)}`}>
-          Please pay at the library desk.
+          Pay at the library desk, or by UPI from My membership.
         </Alert>
       )}
 
