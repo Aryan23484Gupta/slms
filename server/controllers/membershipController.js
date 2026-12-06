@@ -20,6 +20,7 @@ import {
   resumeMembership,
 } from '../services/memberships.js';
 import { parseShiftChoice } from '../services/shifts.js';
+import { ensureDurationPlans, shiftMode } from '../services/durations.js';
 import { studentSearchOr } from './attendanceController.js';
 import { sendTableExport } from '../services/documents.js';
 import { findLibraryStudent } from './studentController.js';
@@ -42,6 +43,8 @@ function applyPlan(plan, b) {
 }
 
 export async function listPlans(req, res) {
+  // Libraries selling shifts get their month options created on first use.
+  if (await shiftMode(req.libraryId)) await ensureDurationPlans(req.libraryId, req.user);
   const plans = await MembershipPlan.find({ library: req.libraryId }).sort({ status: 1, durationDays: 1, price: 1 }).lean();
   const counts = await StudentMembership.aggregate([
     { $match: { library: req.libraryId, status: 'active', endDate: { $gte: new Date() } } },
@@ -63,6 +66,7 @@ export async function createPlan(req, res) {
 export async function updatePlan(req, res) {
   const plan = await MembershipPlan.findOne({ _id: req.params.id, library: req.libraryId });
   if (!plan) throw ApiError.notFound('Plan not found');
+  if (plan.kind === 'duration') throw ApiError.badRequest('Membership durations are managed in Shift Management', { code: 'DURATION_PLAN' });
   applyPlan(plan, req.body);
   await plan.save(); // existing memberships keep their planSnapshot, so history is never altered
   await refreshPlanSummary(req.libraryId);

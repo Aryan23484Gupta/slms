@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { useFetch } from '../hooks/useFetch';
 import { durationLabel, formatCurrency, formatDate } from '../lib/format';
 import { colors, radius } from '../theme';
+import { planOptions } from './AssignPlanSheet';
 import { AppText, Banner, Button, KeyValue, Loading, Segmented, SelectField, Sheet, TextField } from './ui';
 
 const METHODS = [
@@ -45,13 +46,10 @@ export function PlanChangeQuote({ quote }) {
 export function ChangePlanSheet({ visible, onClose, student, onDone }) {
   const toast = useToast();
   const { data: plans } = useFetch(visible ? '/memberships/plans' : null);
-  const options = useMemo(
-    () =>
-      (plans || [])
-        .filter((p) => p.status === 'active' && String(p._id) !== String(student?.membership?.plan))
-        .map((p) => ({ value: p._id, label: `${p.name} · ${formatCurrency(p.price)}`, hint: durationLabel(p.durationDays) })),
-    [plans, student?.membership?.plan],
-  );
+  const shiftList = useFetch(visible ? '/shifts' : null);
+  const shiftsEnabled = (shiftList.data?.shifts || []).some((x) => x.status === 'active');
+  // With shifts, changing the plan means changing the number of months (the shift stays).
+  const options = useMemo(() => planOptions(plans, shiftsEnabled).filter((o) => String(o.value) !== String(student?.membership?.plan)), [plans, shiftsEnabled, student?.membership?.plan]);
   const [planId, setPlanId] = useState('');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash');
@@ -130,7 +128,7 @@ export function ChangePlanSheet({ visible, onClose, student, onDone }) {
       ) : (
         <>
           <Banner tone="info" message="The current plan ends today and the new plan starts now. The amount follows your plan-change policy; you can edit it." />
-          <SelectField label="New plan" value={planId} options={options} onChange={(v) => setPlanId(v)} placeholder="Choose a plan" loading={!plans} error={errors.planId} />
+          <SelectField label={shiftsEnabled ? 'New number of months' : 'New plan'} value={planId} options={options} onChange={(v) => setPlanId(v)} placeholder="Choose a plan" loading={!plans} error={errors.planId} />
           {planId && preview.loading ? <Loading label="Calculating the difference" /> : null}
           {planId && preview.error ? <Banner tone="danger" message={preview.error} /> : null}
           <PlanChangeQuote quote={quote} />

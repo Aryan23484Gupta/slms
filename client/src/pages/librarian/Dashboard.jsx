@@ -31,7 +31,7 @@ function SetupChecklist({ stats, setup }) {
   const steps = [
     { done: Boolean(setup?.profileComplete), label: 'Complete your library profile', to: '/librarian/settings' },
     { done: stats.totalSeats > 0, label: 'Add seats', to: '/librarian/seats' },
-    { done: Boolean(setup?.planCount), label: 'Create membership plans', to: '/librarian/memberships' },
+    { done: Boolean(setup?.planCount), label: 'Create shifts and prices', to: '/librarian/shifts' },
     { done: stats.totalStudents > 0, label: 'Register your first student', to: '/librarian/students?new=1' },
   ];
   if (steps.every((s) => s.done)) return null;

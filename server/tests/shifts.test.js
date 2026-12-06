@@ -493,4 +493,51 @@ describe('Shift-wise management (MongoDB)', { skip: !available }, () => {
     const card = await get('/me/id-card', { token: legacy.token });
     assert.equal(card.body.data.shiftName, 'Full day');
   });
+
+  test('membership durations: shift price per month x months, less the discount', async () => {
+    const list = await get('/shifts', { token: S.lib.token });
+    assert.deepEqual(list.body.data.durations.filter((d) => d.status === 'active').map((d) => d.months), [1, 3, 6, 12], 'default month options');
+
+    const student = await newStudent('Months', '9876600010');
+    assert.equal((await put('/shifts/durations', { token: student.token, body: { durations: [{ months: 1 }] } })).status, 403);
+    assert.equal((await put('/shifts/durations', { token: S.lib.token, body: { durations: [{ months: 0 }] } })).status, 422);
+    assert.equal((await put('/shifts/durations', { token: S.lib.token, body: { durations: [] } })).status, 422);
+    const saved = await put('/shifts/durations', { token: S.lib.token, body: { durations: [{ months: 1 }, { months: 3, discountPercent: 10 }] } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const active = saved.body.data.filter((d) => d.status === 'active');
+    assert.deepEqual(active.map((d) => [d.months, d.discountPercent]), [[1, 0], [3, 10]]);
+    assert.equal(saved.body.data.find((d) => d.months === 6).status, 'inactive', 'dropped options are deactivated, not deleted');
+    const three = active.find((d) => d.months === 3)._id;
+
+    // Students only see the month options while the library sells shifts.
+    const mine = await get('/me/membership', { token: student.token });
+    assert.deepEqual(mine.body.data.plans.map((p) => p.name), ['1 month', '3 months']);
+    const pub = await get(`/libraries/${S.lib.id}`);
+    assert.equal(pub.body.data.offerMode, 'shifts');
+    assert.ok(pub.body.data.plans.every((p) => p.isShift));
+
+    const night = await post('/shifts', { token: S.lib.token, body: { name: 'Night', startTime: istTime(480), endTime: istTime(540), capacity: 5, price: 1000 } });
+    assert.equal(night.status, 201, JSON.stringify(night.body));
+    const nightId = night.body.data._id;
+    const quote = await get(`/shifts/quote?planId=${three}&shiftIds=${nightId}`, { token: S.lib.token });
+    assert.equal(quote.body.data.total, 2700, '1000 x 3 months less 10%');
+    const options = await get(`/me/shifts?planId=${three}`, { token: student.token });
+    const nightOption = options.body.data.shifts.find((s) => s._id === nightId);
+    assert.equal(nightOption.planPrice, 2700);
+    assert.equal(nightOption.fullPrice, 3000);
+
+    const noShift = await post('/memberships/assign', { token: S.lib.token, body: { studentId: student.id, planId: three, paymentMethod: 'cash' } });
+    assert.equal(noShift.status, 400);
+    assert.equal(noShift.body.code, 'SHIFT_REQUIRED');
+    const assigned = await post('/memberships/assign', { token: S.lib.token, body: { studentId: student.id, planId: three, paymentMethod: 'cash', shifts: [{ shiftId: nightId }] } });
+    assert.equal(assigned.status, 201, JSON.stringify(assigned.body));
+    const membership = assigned.body.data.membership;
+    assert.equal(membership.amount, 2700);
+    assert.equal(membership.planSnapshot.durationDays, 90);
+    assert.equal(membership.planSnapshot.name, '3 months');
+
+    // Month options are edited in Shift Management only.
+    const edit = await put(`/memberships/plans/${three}`, { token: S.lib.token, body: { price: 5 } });
+    assert.equal(edit.body.code, 'DURATION_PLAN');
+  });
 });

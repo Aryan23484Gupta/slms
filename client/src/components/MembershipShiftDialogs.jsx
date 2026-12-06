@@ -103,7 +103,7 @@ export function ChangeShiftsDialog({ membership, onClose, onDone }) {
             seatUrl={(id) => `/shifts/${id}/seats`}
             seatParams={{ membershipId: membership?._id }}
           />
-          <p className="text-xs text-slate-500">Prices shown are per 30 days. The new booking applies from today until the membership ends; the old seat is released.</p>
+          <p className="text-xs text-slate-500">Prices shown are per month. The new booking applies from today until the membership ends; the old seat is released.</p>
           <Textarea label="Reason (optional)" value={form.reason} onChange={(e) => set('reason', e.target.value)} rows={2} maxLength={300} />
           <ExtraCharge form={form} set={set} errors={errors} label="Price difference (optional)" />
         </div>

@@ -44,7 +44,7 @@ export function appRouteFor(link, role) {
     if (path === '/librarian/memberships') {
       const tab = link.match(/[?&]tab=([\w-]+)/)?.[1];
       if (tab === 'requests') return '/librarian/requests';
-      if (tab === 'plans') return '/librarian/plans';
+      if (tab === 'plans') return '/librarian/shifts';
       return tab === 'expiring' ? '/librarian/memberships?status=expiring' : '/librarian/memberships';
     }
   }

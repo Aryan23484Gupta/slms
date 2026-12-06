@@ -54,7 +54,10 @@ function AddStudentDialog({ open, onClose, onCreated }) {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const plans = useFetch(open ? '/memberships/plans' : null);
-  const activePlans = (plans.data || []).filter((p) => p.status === 'active');
+  const shiftList = useFetch(open ? '/shifts' : null);
+  // With shifts, a membership needs a shift and seat: assign it from the student's page after creating.
+  const shiftsEnabled = (shiftList.data?.shifts || []).some((s) => s.status === 'active');
+  const activePlans = (plans.data || []).filter((p) => p.status === 'active' && p.kind !== 'duration');
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
   useEffect(() => {
@@ -76,7 +79,7 @@ function AddStudentDialog({ open, onClose, onCreated }) {
       email: (v) => (isEmail(v) ? '' : 'Enter a valid email address'),
       mobile: (v) => (isMobile(v) ? '' : 'Enter a valid 10-digit mobile number'),
       password: (v) => (v ? passwordProblem(v) : ''),
-      planId: (v, all) => (all.assignPlan && !v ? 'Choose a plan' : ''),
+      planId: (v, all) => (all.assignPlan && !shiftsEnabled && !v ? 'Choose a plan' : ''),
     };
     const found = runChecks(checks, form);
     setErrors(found);
@@ -91,7 +94,7 @@ function AddStudentDialog({ open, onClose, onCreated }) {
         college: form.college || undefined,
         notes: form.notes || undefined,
         password: form.password || undefined,
-        ...(form.assignPlan
+        ...(form.assignPlan && !shiftsEnabled
           ? { planId: form.planId, startDate: form.startDate, amount: Number(form.amount), paymentMethod: form.paymentMethod, paymentStatus: form.paymentStatus, paymentReference: form.paymentReference || undefined }
           : {}),
       };
@@ -134,6 +137,9 @@ function AddStudentDialog({ open, onClose, onCreated }) {
           <PasswordInput label="Password (optional)" value={form.password} onChange={(e) => set('password', e.target.value)} error={errors.password} hint="Leave empty to generate a temporary password" autoComplete="new-password" />
         </div>
         <Textarea label="Notes (optional)" value={form.notes} onChange={(e) => set('notes', e.target.value)} rows={2} maxLength={1000} />
+        {shiftsEnabled ? (
+          <p className="text-xs text-slate-500">After creating the student, open their profile and use Assign membership to pick a shift, seat and number of months.</p>
+        ) : (
         <div className="rounded-lg border border-slate-200 p-4">
           <Checkbox label="Assign a membership now" description="Records the fee and activates the plan." checked={form.assignPlan} onChange={(e) => set('assignPlan', e.target.checked)} />
           {form.assignPlan && (
@@ -163,6 +169,7 @@ function AddStudentDialog({ open, onClose, onCreated }) {
             </div>
           )}
         </div>
+        )}
       </form>
     </Modal>
   );

@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
-import { useAuth } from '../../../context/AuthContext';
 import { useFetch, usePagedList } from '../../../hooks/useFetch';
 import { colors, radius } from '../../../theme';
 import { formatDayKey, formatHours, formatMinutes, plural, todayKey } from '../../../lib/format';
@@ -98,9 +97,7 @@ function StudyHours() {
 }
 
 export default function StudentAttendance() {
-  const { offline } = useAuth();
   const [view, setView] = useState('visits');
-  if (offline) return <EmptyState icon={CalendarCheckIcon} title="You're offline" message="Connect to the internet to see your attendance." />;
   return (
     <Page>
       <View style={styles.switcher}>

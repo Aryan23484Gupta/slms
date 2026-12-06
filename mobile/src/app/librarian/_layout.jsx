@@ -9,7 +9,6 @@ export default function LibrarianStack() {
       <Stack.Screen name="payments" options={{ title: 'Payments' }} />
       <Stack.Screen name="verification" options={{ title: 'Payment verification' }} />
       <Stack.Screen name="requests" options={{ title: 'Membership requests' }} />
-      <Stack.Screen name="plans" options={{ title: 'Membership plans' }} />
       <Stack.Screen name="settings" options={{ title: 'Library settings' }} />
       <Stack.Screen name="seats" options={{ title: 'Seats' }} />
       <Stack.Screen name="shifts" options={{ title: 'Shift management' }} />

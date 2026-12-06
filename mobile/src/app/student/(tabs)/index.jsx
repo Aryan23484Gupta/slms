@@ -6,14 +6,13 @@ import { useFetch } from '../../../hooks/useFetch';
 import { colors } from '../../../theme';
 import { formatClock, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime, plural } from '../../../lib/format';
 import { ArmchairIcon, CalendarCheckIcon, ClockIcon, CreditCardIcon, IdCardIcon, MegaphoneIcon, QrCodeIcon, TriangleAlertIcon } from '../../../components/icons';
-import { OfflineBanner } from '../../../components/OfflineBanner';
 import { shiftTime } from '../../../components/ShiftPicker';
 import { AppText, Badge, Banner, Button, Card, EmptyState, ErrorState, Screen, Skeleton, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 export default function StudentHome() {
   const { user, library, offline } = useAuth();
   const navigation = useNavigation();
-  const { data: d, error, refresh, refreshing } = useFetch(offline ? null : '/me/dashboard', null, { refetchOnFocus: true });
+  const { data: d, error, refresh, refreshing } = useFetch('/me/dashboard', null, { refetchOnFocus: true });
 
   useEffect(() => {
     if (library?.name) navigation.setOptions({ headerTitle: library.name });
@@ -24,14 +23,13 @@ export default function StudentHome() {
   const shifts = d?.membership?.shifts || m.shifts || [];
 
   return (
-    <Screen tabs onRefresh={offline ? undefined : refresh} refreshing={refreshing}>
-      <OfflineBanner />
+    <Screen tabs onRefresh={refresh} refreshing={refreshing}>
       <View>
         <AppText variant="title">Hi, {user?.name?.split(' ')[0] || 'there'}</AppText>
         <AppText variant="small">Member no. {user?.memberNo ?? '-'}</AppText>
       </View>
 
-      {error && !d && !offline ? <ErrorState message={error} onRetry={refresh} /> : null}
+      {error && !d ? <ErrorState message={error} onRetry={refresh} /> : null}
 
       {d?.student?.enrollment === 'removed' ? (
         <Banner

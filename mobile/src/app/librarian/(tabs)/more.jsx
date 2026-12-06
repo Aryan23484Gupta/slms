@@ -5,7 +5,7 @@ import { useConfirm } from '../../../context/ConfirmContext';
 import { useUnreadCount } from '../../../hooks/useUnreadCount';
 import { APP_NAME, WEB_URL } from '../../../config';
 import { colors } from '../../../theme';
-import { ActivityIcon, ArmchairIcon, BadgeCheckIcon, BellIcon, CalendarClockIcon, ChartColumnIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, KeyRoundIcon, LayersIcon, ListChecksIcon, LogOutIcon, MegaphoneIcon, ScrollTextIcon, SettingsIcon, Share2Icon, ShieldCheckIcon, UserRoundIcon } from '../../../components/icons';
+import { ActivityIcon, ArmchairIcon, BadgeCheckIcon, BellIcon, CalendarClockIcon, ChartColumnIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, KeyRoundIcon, ListChecksIcon, LogOutIcon, MegaphoneIcon, ScrollTextIcon, SettingsIcon, Share2Icon, ShieldCheckIcon, UserRoundIcon } from '../../../components/icons';
 import { LibraryLogo } from '../../../components/LibraryCard';
 import { AppText, Badge, Button, Card, Divider, ListItem, Screen, StatusBadge } from '../../../components/ui';
 
@@ -55,7 +55,7 @@ export default function LibrarianMore() {
         <Divider />
         <ListItem icon={ArmchairIcon} iconTone="amber" title="Seats" subtitle="Layout, assign, release, maintenance" onPress={() => router.push('/librarian/seats')} />
         <Divider />
-        <ListItem icon={CalendarClockIcon} iconTone="violet" title="Shift management" subtitle="Shifts, shift attendance, change requests" onPress={() => router.push('/librarian/shifts')} />
+        <ListItem icon={CalendarClockIcon} iconTone="violet" title="Shift management" subtitle="Shifts, monthly prices, months, attendance" onPress={() => router.push('/librarian/shifts')} />
         <Divider />
         <ListItem icon={BadgeCheckIcon} iconTone="green" title="Verify an ID card" onPress={() => router.push('/librarian/verify')} />
         <Divider />
@@ -67,8 +67,6 @@ export default function LibrarianMore() {
       </Card>
       <AppText variant="label">Library setup</AppText>
       <Card flush>
-        <ListItem icon={LayersIcon} iconTone="blue" title="Membership plans" subtitle="Prices, durations, benefits" onPress={() => router.push('/librarian/plans')} />
-        <Divider />
         <ListItem icon={SettingsIcon} iconTone="gray" title="Library profile & payments" subtitle="Profile, logo, UPI ID, payment methods" onPress={() => router.push('/librarian/settings')} />
         <Divider />
         <ListItem icon={CalendarClockIcon} iconTone="blue" title="Hours & holidays" onPress={() => router.push('/librarian/hours')} />

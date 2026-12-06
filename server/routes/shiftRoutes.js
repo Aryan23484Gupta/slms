@@ -16,6 +16,7 @@ router.get('/requests', validate(v.listShiftRequestRules), shifts.listShiftReque
 router.post('/requests/:id/approve', validate([idParam(), ...v.reviewShiftRequestRules]), shifts.approveShiftRequest);
 router.post('/requests/:id/reject', validate([idParam(), ...v.rejectShiftRequestRules]), shifts.rejectShiftRequest);
 router.post('/', requireLibraryOwner, validate(v.createShiftRules), shifts.createShift);
+router.put('/durations', requireLibraryOwner, validate(v.durationsRules), shifts.updateDurations);
 router.put('/:id', requireLibraryOwner, validate([idParam(), ...v.updateShiftRules]), shifts.updateShift);
 router.patch('/:id/status', requireLibraryOwner, validate([idParam(), ...v.shiftStatusRules]), shifts.setShiftStatus);
 router.delete('/:id', requireLibraryOwner, validate([idParam()]), shifts.deleteShift);

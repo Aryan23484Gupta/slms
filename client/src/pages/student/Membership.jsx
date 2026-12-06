@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Banknote, CheckCircle2, CreditCard, IdCard, Smartphone, Wallet } from 'lucide-react';
 import api, { getErrorMessage } from '../../services/api.js';
 import { payOnline } from '../../services/razorpay.js';
 import { useFetch } from '../../hooks/useFetch.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { Alert, Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, KeyValue, Modal, PageHeader, PageLoader, StatusBadge } from '../../components/ui/index.js';
+import { Alert, Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, KeyValue, Modal, PageHeader, PageLoader, Select, StatusBadge } from '../../components/ui/index.js';
 import { UpiPayPanel, UtrForm } from '../../components/UpiPayment.jsx';
 import ShiftPicker, { shiftTime } from '../../components/ShiftPicker.jsx';
 import { ShiftChangeCard } from './ShiftChange.jsx';
@@ -28,19 +28,68 @@ function MethodOption({ value, selected, onSelect, icon: Icon, title, descriptio
   );
 }
 
+/** Shift mode: the library sells shifts (monthly price) for a number of months instead of plans. */
+function ShiftOffersCard({ data, disabled, pending, onEnroll }) {
+  const list = useFetch('/me/shifts');
+  const shifts = list.data?.shifts || [];
+  return (
+    <Card title="Shifts & prices" className="mt-5" description={data.current ? 'Enrolling now books the new membership to start right after your current one ends.' : 'Pick a shift and how many months you want.'}>
+      {list.loading && !list.data ? (
+        <PageLoader label="Loading shifts..." />
+      ) : shifts.length ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {shifts.map((s) => (
+            <div key={s._id} className="rounded-xl border border-slate-200 p-4">
+              <p className="font-semibold text-slate-900">{s.name}</p>
+              <p className="text-xs text-slate-500">{shiftTime(s)}</p>
+              <p className="mt-2 text-2xl font-semibold text-slate-900">
+                {formatCurrency(s.price)}
+                <span className="text-sm font-normal text-slate-500"> / month</span>
+              </p>
+              <p className={`text-xs ${s.seatsAvailable > 0 ? 'text-success' : 'text-danger'}`}>{s.seatsAvailable > 0 ? `${s.seatsAvailable} seats free` : 'Full'}</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState icon={Wallet} title="No shifts open" description="Please contact the library for membership options." />
+      )}
+      {data.plans.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="text-sm text-slate-600">Choose from:</span>
+          {data.plans.map((p) => (
+            <Badge key={p._id} tone={p.discountPercent ? 'green' : 'slate'}>
+              {p.name}
+              {p.discountPercent ? ` · ${p.discountPercent}% off` : ''}
+            </Badge>
+          ))}
+        </div>
+      )}
+      <Button className="mt-4" disabled={disabled || !shifts.length || !data.plans.length} onClick={onEnroll}>
+        Choose shift & months
+      </Button>
+      {pending && <p className="mt-3 text-xs text-slate-500">Finish or cancel your pending request to enroll again.</p>}
+      {data.policy && <p className="mt-4 text-xs whitespace-pre-line text-slate-500">Policy: {data.policy}</p>}
+    </Card>
+  );
+}
+
 /**
  * Enrolment: plan summary -> payment method (Cash or UPI). For UPI the form shows the library's UPI ID
  * and QR for the exact price; the student pays, then sends the request with the UTR and amount. A wrong
  * amount or a bad UTR stops the request. The plan starts only after the librarian approves it.
  */
-function EnrollDialog({ plan, data, onClose, onChanged }) {
+function EnrollDialog({ plan: chosen, data, onClose, onChanged }) {
   const toast = useToast();
+  const shiftsMode = Boolean(data.shiftsEnabled);
+  // With shifts the student picks the shift and how many months (each month option is a plan).
+  const [planId, setPlanId] = useState(null);
+  useEffect(() => setPlanId(chosen?._id || null), [chosen]);
+  const plan = chosen ? (shiftsMode && data.plans.find((p) => p._id === planId)) || chosen : null;
   const options = data.paymentOptions || {};
   const firstMethod = options.cash ? 'cash' : options.upi ? 'upi' : options.online ? 'online' : '';
   const [method, setMethod] = useState(firstMethod);
   const [busy, setBusy] = useState(false);
   const [choice, setChoice] = useState([]);
-  const shiftsMode = Boolean(data.shiftsEnabled);
   const shiftOptions = useFetch(plan && shiftsMode ? '/me/shifts' : null, plan ? { planId: plan._id } : undefined, { keepPrevious: false });
   const shiftList = shiftOptions.data?.shifts || [];
   const needShift = shiftsMode && choice.length === 0;
@@ -81,7 +130,7 @@ function EnrollDialog({ plan, data, onClose, onChanged }) {
     <Modal
       open={Boolean(plan)}
       onClose={close}
-      title="Join membership plan"
+      title={shiftsMode ? 'Join a shift' : 'Join membership plan'}
       description={data.library?.name}
       size="lg"
       footer={
@@ -103,14 +152,26 @@ function EnrollDialog({ plan, data, onClose, onChanged }) {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs text-slate-500">{data.library?.name}</p>
-                <p className="text-lg font-semibold text-slate-900">{plan.name}</p>
-                <p className="text-sm text-slate-500">
-                  {durationLabel(plan.durationDays)} · {accessText(plan)} · {plan.seatType === 'fixed' ? 'Fixed seat' : 'Any free seat'}
-                </p>
+                {shiftsMode ? (
+                  <Select
+                    label="How many months?"
+                    value={plan._id}
+                    onChange={(e) => setPlanId(e.target.value)}
+                    options={data.plans.map((p) => ({ value: p._id, label: `${p.name}${p.discountPercent ? ` · ${p.discountPercent}% off` : ''}` }))}
+                    className="mt-1 w-56"
+                  />
+                ) : (
+                  <>
+                    <p className="text-lg font-semibold text-slate-900">{plan.name}</p>
+                    <p className="text-sm text-slate-500">
+                      {durationLabel(plan.durationDays)} · {accessText(plan)} · {plan.seatType === 'fixed' ? 'Fixed seat' : 'Any free seat'}
+                    </p>
+                  </>
+                )}
               </div>
               <p className="text-2xl font-semibold text-slate-900">{shiftsMode && needShift ? '—' : formatCurrency(price)}</p>
             </div>
-            {shiftsMode && <p className="mt-1 text-xs text-slate-500">The price depends on the shift(s) you choose.</p>}
+            {shiftsMode && <p className="mt-1 text-xs text-slate-500">Price = shift price per month x {plan.months || 1} month{plan.months === 1 ? '' : 's'}{plan.discountPercent ? `, less ${plan.discountPercent}%` : ''}. Choose your shift below.</p>}
             {(plan.benefits?.length > 0 || plan.description) && (
               <div className="mt-3 border-t border-slate-100 pt-3">
                 {plan.description && <p className="text-sm text-slate-600">{plan.description}</p>}
@@ -125,7 +186,7 @@ function EnrollDialog({ plan, data, onClose, onChanged }) {
                 )}
               </div>
             )}
-            {data.current && <p className="mt-3 text-xs text-slate-500">This plan will start right after your current plan ends ({formatDate(data.current.endDate)}).</p>}
+            {data.current && <p className="mt-3 text-xs text-slate-500">This {shiftsMode ? 'membership' : 'plan'} will start right after your current plan ends ({formatDate(data.current.endDate)}).</p>}
           </div>
           {shiftsMode && (
             <div className="space-y-3">
@@ -150,12 +211,15 @@ function EnrollDialog({ plan, data, onClose, onChanged }) {
                         <span>
                           {s.name} · {shiftTime(s)}
                         </span>
-                        <span>{formatCurrency(s.planPrice)}</span>
+                        <span>
+                          {s.fullPrice > s.planPrice && <span className="mr-1 text-xs text-slate-400 line-through">{formatCurrency(s.fullPrice)}</span>}
+                          {formatCurrency(s.planPrice)}
+                        </span>
                       </p>
                     ) : null;
                   })}
                   <p className="mt-1 flex justify-between border-t border-slate-200 pt-1 font-semibold text-slate-900">
-                    <span>Total for {durationLabel(plan.durationDays)}</span>
+                    <span>Total for {plan.months ? plan.name : durationLabel(plan.durationDays)}</span>
                     <span>{formatCurrency(price)}</span>
                   </p>
                 </div>
@@ -372,23 +436,26 @@ export default function StudentMembership() {
           ) : lastCancelled ? (
             <Alert tone="warning" title={`Your ${lastCancelled.planName} membership was cancelled`}>
               {lastCancelled.cancelledAt ? `Cancelled on ${formatDate(lastCancelled.cancelledAt)}. ` : ''}
-              {lastCancelled.reason ? `Reason: ${lastCancelled.reason}. ` : ''}Choose a plan below to join again.
+              {lastCancelled.reason ? `Reason: ${lastCancelled.reason}. ` : ''}{d.shiftsEnabled ? 'Choose a shift below to join again.' : 'Choose a plan below to join again.'}
             </Alert>
           ) : (
-            <EmptyState icon={IdCard} title={d.summary?.status === 'expired' ? 'Your membership has expired' : 'No active membership'} description="Choose a plan below. Your membership starts once the payment is confirmed." />
+            <EmptyState icon={IdCard} title={d.summary?.status === 'expired' ? 'Your membership has expired' : 'No active membership'} description={`Choose a ${d.shiftsEnabled ? 'shift and months' : 'plan'} below. Your membership starts once the payment is confirmed.`} />
           )}
         </Card>
         <Card title="Membership request">
           {pending ? (
             <PendingRequest pending={pending} data={d} busy={busy} onPay={() => setPaying(pending)} onCancel={() => setCancelling(true)} onPayOnline={() => online({ paymentId: pending.payment._id })} />
           ) : (
-            <p className="text-sm text-slate-500">No pending requests. Pick a plan below to renew or start a membership.</p>
+            <p className="text-sm text-slate-500">No pending requests. Pick a {d.shiftsEnabled ? 'shift' : 'plan'} below to renew or start a membership.</p>
           )}
         </Card>
       </div>
 
       {(current || d.upcoming.length > 0) && d.shiftsEnabled && <ShiftChangeCard data={d} onChanged={refetch} />}
 
+      {d.shiftsEnabled ? (
+        <ShiftOffersCard data={d} disabled={Boolean(pending) || removed} onEnroll={() => setChoosing(d.plans[0])} pending={pending} />
+      ) : (
       <Card title="Available plans" className="mt-5" description={current ? 'Buying a plan now books it to start right after your current plan ends.' : undefined}>
         {d.plans.length ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -426,6 +493,7 @@ export default function StudentMembership() {
         {pending && <p className="mt-3 text-xs text-slate-500">Finish or cancel your pending request to choose another plan.</p>}
         {d.policy && <p className="mt-4 text-xs whitespace-pre-line text-slate-500">Policy: {d.policy}</p>}
       </Card>
+      )}
 
       <Card title="History" className="mt-5" flush>
         <DataTable

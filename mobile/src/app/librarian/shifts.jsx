@@ -15,7 +15,7 @@ import { ExportButtons } from '../../components/ExportButtons';
 import { ReasonSheet } from '../../components/ReasonSheet';
 import { ShiftSeatField, shiftTime } from '../../components/ShiftPicker';
 import { MembershipShiftActions } from '../../components/MembershipShiftSheets';
-import { AppText, Avatar, Badge, Banner, Button, Card, Chips, EmptyState, ErrorState, Loading, Screen, Segmented, Sheet, Stat, StatGrid, StatusBadge, TextField, Toggle } from '../../components/ui';
+import { AppText, Avatar, Badge, Banner, Button, Card, Chips, EmptyState, ErrorState, Loading, Screen, Segmented, SelectField, Sheet, Stat, StatGrid, StatusBadge, TextField, Toggle } from '../../components/ui';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TABS = [
@@ -94,7 +94,7 @@ function ShiftSheet({ shift, visible, onClose, onSaved }) {
       {TIME.test(form.startTime) && TIME.test(form.endTime) && form.endTime < form.startTime ? <AppText variant="tiny">Overnight shift: ends the next morning.</AppText> : null}
       <View style={styles.row}>
         <TextField label="Capacity (students)" required value={form.capacity} onChangeText={(v) => set('capacity')(v.replace(/\D/g, ''))} keyboardType="number-pad" error={errors.capacity} style={styles.flex} />
-        <TextField label="Price / 30 days (₹)" required value={form.price} onChangeText={(v) => set('price')(v.replace(/[^\d.]/g, ''))} keyboardType="decimal-pad" error={errors.price} style={styles.flex} />
+        <TextField label="Price per month (₹)" required value={form.price} onChangeText={(v) => set('price')(v.replace(/[^\d.]/g, ''))} keyboardType="decimal-pad" error={errors.price} style={styles.flex} />
       </View>
       <TextField label="Description" value={form.description} onChangeText={set('description')} multiline maxLength={300} />
       <TextField label="Display order" value={form.sortOrder} onChangeText={(v) => set('sortOrder')(v.replace(/\D/g, ''))} keyboardType="number-pad" />
@@ -178,6 +178,76 @@ function SeatsSheet({ shift, onClose }) {
   );
 }
 
+const MONTH_OPTIONS = Array.from({ length: 36 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} month${i ? 's' : ''}` }));
+const activeDurations = (list) => (list || []).filter((d) => d.status === 'active').map((d) => ({ months: String(d.months), discountPercent: String(d.discountPercent || 0) }));
+
+/** The month options students choose from; price = shift price per month x months, less the discount. */
+function Durations({ durations, shifts, onSaved }) {
+  const toast = useToast();
+  const { readOnly } = useLibrarySettings();
+  const [rows, setRows] = useState(() => activeDurations(durations));
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setRows(activeDurations(durations)), [durations]);
+  const setRow = (i, k, v) => setRows((list) => list.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const used = new Set(rows.map((r) => r.months));
+  const duplicate = used.size !== rows.length;
+  const dirty = JSON.stringify(rows) !== JSON.stringify(activeDurations(durations));
+  const sample = (shifts || []).find((x) => x.status === 'active');
+  const save = async () => {
+    setSaving(true);
+    try {
+      const { data } = await api.put('/shifts/durations', { durations: rows.map((r) => ({ months: Number(r.months), discountPercent: Math.min(90, Number(r.discountPercent) || 0) })) });
+      toast.success(data.message);
+      onSaved();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Card title="Membership durations" subtitle="How many months a student can choose">
+      {readOnly ? <Banner tone="info" message="Only the library owner can change these." /> : null}
+      {rows.map((r, i) => (
+        <View key={i} style={styles.durationRow}>
+          <SelectField label={i === 0 ? 'Months' : undefined} value={r.months} options={MONTH_OPTIONS} onChange={(v) => setRow(i, 'months', v)} disabled={readOnly} style={styles.flex} />
+          <TextField label={i === 0 ? 'Discount %' : undefined} value={r.discountPercent} onChangeText={(v) => setRow(i, 'discountPercent', v.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad" editable={!readOnly} style={styles.discount} />
+          {!readOnly ? (
+            <Button size="sm" variant="ghost" onPress={() => setRows((list) => list.filter((_, j) => j !== i))} disabled={rows.length === 1}>
+              Remove
+            </Button>
+          ) : null}
+        </View>
+      ))}
+      {duplicate ? <AppText variant="small" color={colors.danger}>Each number of months can be listed once.</AppText> : null}
+      {sample && rows.length ? (
+        <AppText variant="tiny">
+          {`Example for ${sample.name} (${formatCurrency(sample.price)}/month): `}
+          {rows.map((r) => `${r.months} mo = ${formatCurrency(Math.round(sample.price * Number(r.months) * (1 - (Number(r.discountPercent) || 0) / 100)))}`).join(', ')}
+        </AppText>
+      ) : null}
+      {!readOnly ? (
+        <View style={styles.row}>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={rows.length >= 12}
+            onPress={() => {
+              const next = MONTH_OPTIONS.find((o) => !used.has(o.value));
+              if (next) setRows((list) => [...list, { months: next.value, discountPercent: '0' }]);
+            }}
+          >
+            Add duration
+          </Button>
+          <Button size="sm" variant="soft" loading={saving} disabled={!dirty || duplicate || !rows.length} onPress={save}>
+            Save durations
+          </Button>
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
 function ShiftRules({ settings, onSaved }) {
   const { readOnly, save, saving } = useLibrarySettings();
   const [values, setValues] = useState(settings);
@@ -254,7 +324,7 @@ function ShiftsTab({ list }) {
         shifts.map((s) => (
           <Card key={s._id} title={s.name} subtitle={shiftTime(s)} action={<StatusBadge status={s.status} />}>
             <View style={styles.badges}>
-              <Badge tone="blue">{`${formatCurrency(s.price)} / 30 days`}</Badge>
+              <Badge tone="blue">{`${formatCurrency(s.price)} / month`}</Badge>
               <Badge tone={s.capacityLeft > 0 ? 'green' : 'red'}>{`${s.enrolled}/${s.capacity} enrolled`}</Badge>
               {s.seatsTotal ? <Badge>{`${s.seatsAvailable}/${s.seatsTotal} seats free`}</Badge> : null}
             </View>
@@ -281,6 +351,7 @@ function ShiftsTab({ list }) {
           </Card>
         ))
       )}
+      {body?.durations ? <Durations durations={body.durations} shifts={body.shifts} onSaved={list.refetch} /> : null}
       {body?.settings ? <ShiftRules settings={body.settings} onSaved={list.refetch} /> : null}
       <ShiftSheet visible={editing !== undefined} shift={editing} onClose={() => setEditing(undefined)} onSaved={list.refetch} />
       <StudentsSheet shift={students} onClose={() => setStudents(null)} />
@@ -567,6 +638,8 @@ export default function ShiftManagement() {
 }
 
 const styles = StyleSheet.create({
+  durationRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  discount: { width: 96 },
   flex: { flex: 1, gap: 2 },
   row: { flexDirection: 'row', gap: 10 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

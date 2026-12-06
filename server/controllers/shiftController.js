@@ -11,6 +11,7 @@ import {
   SHIFT_SORT,
   carryOverSelections,
   maxConcurrent,
+  planDiscount,
   priceForShifts,
   shiftAvailability,
   shiftInUse,
@@ -23,7 +24,8 @@ import {
   withBookingLock,
 } from '../services/shifts.js';
 import { membershipCode } from '../services/idCard.js';
-import { purchasablePlanFilter } from '../services/libraries.js';
+import { purchasablePlanFilter, refreshPlanSummary } from '../services/libraries.js';
+import { durationView, ensureDurationPlans, saveDurations } from '../services/durations.js';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -88,7 +90,17 @@ export async function listShifts(req, res) {
       shiftEntryGraceMinutes: req.library.settings?.shiftEntryGraceMinutes ?? 15,
     },
     pendingRequests: await ShiftChangeRequest.countDocuments({ library: req.libraryId, status: 'pending' }),
+    durations: (await ensureDurationPlans(req.libraryId, req.user)).map(durationView),
   });
+}
+
+/** Membership durations offered with shifts (owner): [{ months, discountPercent }]. */
+export async function updateDurations(req, res) {
+  const plans = await saveDurations(req.libraryId, req.body.durations, req.user);
+  await refreshPlanSummary(req.libraryId);
+  const offered = plans.filter((p) => p.status === 'active');
+  await audit(req, 'shift.durations', { entityType: 'Library', entityId: req.libraryId, details: { durations: offered.map((p) => `${p.months}m${p.discountPercent ? ` -${p.discountPercent}%` : ''}`).join(', ') } });
+  return sendSuccess(res, plans.map(durationView), 'Membership durations saved');
 }
 
 export async function createShift(req, res) {
@@ -113,6 +125,8 @@ export async function createShift(req, res) {
     throw duplicateName(err) || err;
   }
   await audit(req, 'shift.create', { entityType: 'Shift', entityId: shift._id, details: { name: shift.name, time: shiftTimeText(shift), price: shift.price, capacity: shift.capacity } });
+  await ensureDurationPlans(req.libraryId, req.user);
+  await refreshPlanSummary(req.libraryId);
   return sendSuccess(res, shiftView(shift), `${shift.name} shift created`, 201);
 }
 
@@ -194,6 +208,7 @@ export async function updateShift(req, res) {
     }
   }
   await audit(req, 'shift.update', { entityType: 'Shift', entityId: shift._id, details: req.body });
+  await refreshPlanSummary(req.libraryId);
   return sendSuccess(res, shiftView(shift), 'Shift saved');
 }
 
@@ -202,6 +217,7 @@ export async function setShiftStatus(req, res) {
   shift.status = req.body.status;
   await shift.save();
   await audit(req, `shift.${shift.status === 'active' ? 'activate' : 'deactivate'}`, { entityType: 'Shift', entityId: shift._id });
+  await refreshPlanSummary(req.libraryId);
   return sendSuccess(
     res,
     shiftView(shift),
@@ -220,6 +236,7 @@ export async function deleteShift(req, res) {
   await Shift.deleteOne({ _id: shift._id });
   await SeatReservation.updateMany({ shift: shift._id, status: 'active' }, { $set: { status: 'released', releasedAt: new Date(), releaseReason: 'Shift deleted' } });
   await audit(req, 'shift.delete', { entityType: 'Shift', entityId: shift._id, details: { name: shift.name } });
+  await refreshPlanSummary(req.libraryId);
   return sendSuccess(res, null, `${shift.name} shift deleted`);
 }
 
@@ -288,8 +305,8 @@ export async function quoteShifts(req, res) {
     .split(',')
     .filter((x) => /^[a-f\d]{24}$/i.test(x));
   const shifts = await Shift.find({ _id: { $in: ids }, library: req.libraryId }).lean();
-  const { total, parts } = priceForShifts(shifts, plan?.durationDays || 30);
-  return sendSuccess(res, { total, parts, durationDays: plan?.durationDays || 30 });
+  const { total, parts, discountPercent } = priceForShifts(shifts, plan?.durationDays || 30, planDiscount(plan));
+  return sendSuccess(res, { total, parts, discountPercent, durationDays: plan?.durationDays || 30 });
 }
 
 // ---------------------------------------------------------------- analytics
@@ -488,7 +505,8 @@ export async function myShiftOptions(req, res) {
     durationDays,
     startDate,
     endDate,
-    shifts: availability.map(({ seats, ...s }) => ({ ...s, planPrice: priceForShifts([s], durationDays).total })),
+    discountPercent: planDiscount(plan),
+    shifts: availability.map(({ seats, ...s }) => ({ ...s, planPrice: priceForShifts([s], durationDays, planDiscount(plan)).total, fullPrice: priceForShifts([s], durationDays).total })),
   });
 }
 

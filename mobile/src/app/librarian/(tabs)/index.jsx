@@ -8,13 +8,12 @@ import { formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes
 import { ArmchairIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UsersIcon, WalletIcon } from '../../../components/icons';
 import { BarChart } from '../../../components/BarChart';
 import { LibraryStatusBanner } from '../../../components/LibraryStatusBanner';
-import { OfflineBanner } from '../../../components/OfflineBanner';
 import { AppText, Avatar, Banner, Button, Card, EmptyState, ErrorState, IconButton, Screen, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 export default function LibrarianHome() {
-  const { library, offline } = useAuth();
+  const { library } = useAuth();
   const navigation = useNavigation();
-  const { data: d, error, refresh, refreshing } = useFetch(offline ? null : '/reports/dashboard', null, { refetchOnFocus: true });
+  const { data: d, error, refresh, refreshing } = useFetch('/reports/dashboard', null, { refetchOnFocus: true });
 
   useEffect(() => {
     if (library?.name) navigation.setOptions({ headerTitle: library.name });
@@ -26,10 +25,9 @@ export default function LibrarianHome() {
   const needsSetup = d && (!d.setup?.planCount || !d.setup?.profileComplete);
 
   return (
-    <Screen tabs onRefresh={offline ? undefined : refresh} refreshing={refreshing}>
-      <OfflineBanner />
+    <Screen tabs onRefresh={refresh} refreshing={refreshing}>
       <LibraryStatusBanner />
-      {error && !d && !offline ? <ErrorState message={error} onRetry={refresh} /> : null}
+      {error && !d ? <ErrorState message={error} onRetry={refresh} /> : null}
 
       <View style={styles.quick}>
         <Button icon={ScanLineIcon} size="lg" onPress={() => router.push('/librarian/scan')} style={styles.flex}>
@@ -56,8 +54,8 @@ export default function LibrarianHome() {
         <Banner
           tone="info"
           title="Finish setting up your library"
-          message={!d.setup.planCount ? 'Add membership plans and seats so students can join.' : 'Add a description and facilities so students can find you.'}
-          action={<Button size="sm" variant="secondary" onPress={() => router.push(!d.setup.planCount ? '/librarian/plans' : '/librarian/facilities')}>{!d.setup.planCount ? 'Add plans' : 'Add facilities'}</Button>}
+          message={!d.setup.planCount ? 'Add shifts with prices and seats so students can join.' : 'Add a description and facilities so students can find you.'}
+          action={<Button size="sm" variant="secondary" onPress={() => router.push(!d.setup.planCount ? '/librarian/shifts' : '/librarian/facilities')}>{!d.setup.planCount ? 'Add shifts' : 'Add facilities'}</Button>}
         />
       ) : null}
 

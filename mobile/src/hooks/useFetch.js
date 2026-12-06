@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import api, { getErrorMessage } from '../api/client';
+import { cacheKey, isUnreachable, readCache, writeCache } from '../lib/offlineCache';
+import { markOffline, markOnline } from '../lib/connectivity';
 
 /**
  * GET helper. Re-fetches when `url` or `params` change, supports pull-to-refresh, and can
  * quietly reload whenever the screen comes back into view.
  * Returns the raw API body as `body` ({ data, pagination, summary, ... }).
+ *
+ * Offline: the last response is saved on the phone (lib/offlineCache). It is shown at once while
+ * the server answers, and kept on screen when the server can't be reached; `stale` is then the
+ * time it was saved. Pass `cache: false` for data that must never be shown out of date.
  */
-export function useFetch(url, params, { enabled = true, refetchOnFocus = false } = {}) {
-  const [state, setState] = useState({ body: null, loading: Boolean(url && enabled), refreshing: false, error: null });
+export function useFetch(url, params, { enabled = true, refetchOnFocus = false, cache = true } = {}) {
+  const [state, setState] = useState({ body: null, loading: Boolean(url && enabled), refreshing: false, error: null, stale: null });
   const paramsKey = JSON.stringify(params || {});
   const requestId = useRef(0);
   const loadedOnce = useRef(false);
@@ -19,21 +25,32 @@ export function useFetch(url, params, { enabled = true, refetchOnFocus = false }
       requestId.current += 1;
       const id = requestId.current;
       setState((s) => ({ ...s, loading: mode === 'load' && !s.body, refreshing: mode === 'refresh', error: mode === 'silent' ? s.error : null }));
+      const key = cache ? cacheKey(url, JSON.parse(paramsKey)) : null;
+      if (mode === 'load' && key) {
+        const saved = await readCache(key);
+        if (saved && id === requestId.current) setState((s) => (s.body ? s : { ...s, body: saved.body, loading: false, stale: saved.savedAt }));
+      }
       try {
         const { data } = await api.get(url, { params: JSON.parse(paramsKey) });
         loadedOnce.current = true;
-        if (id === requestId.current) setState({ body: data, loading: false, refreshing: false, error: null });
+        markOnline();
+        if (key) writeCache(key, data);
+        if (id === requestId.current) setState({ body: data, loading: false, refreshing: false, error: null, stale: null });
       } catch (err) {
-        if (id === requestId.current) setState((s) => ({ ...s, loading: false, refreshing: false, error: getErrorMessage(err) }));
+        const unreachable = isUnreachable(err);
+        if (unreachable) markOffline();
+        if (id !== requestId.current) return;
+        // Server unreachable but saved data on screen: keep showing it, marked as saved data.
+        setState((s) => (unreachable && s.body ? { ...s, loading: false, refreshing: false, error: null, stale: s.stale || new Date().toISOString() } : { ...s, loading: false, refreshing: false, error: getErrorMessage(err) }));
       }
     },
-    [url, paramsKey, enabled],
+    [url, paramsKey, enabled, cache],
   );
 
   useEffect(() => {
     // Don't show the previous URL's data while a new location is loading, and
     // invalidate in-flight responses when the URL changes or the request clears.
-    setState({ body: null, loading: Boolean(url && enabled), refreshing: false, error: null });
+    setState({ body: null, loading: Boolean(url && enabled), refreshing: false, error: null, stale: null });
     loadedOnce.current = false;
     load();
     return () => {
@@ -54,6 +71,7 @@ export function useFetch(url, params, { enabled = true, refetchOnFocus = false }
     loading: state.loading,
     refreshing: state.refreshing,
     error: state.error,
+    stale: state.stale,
     refetch: () => load({ mode: 'silent' }),
     refresh: () => load({ mode: 'refresh' }),
     setBody: (updater) => setState((s) => ({ ...s, body: typeof updater === 'function' ? updater(s.body) : updater })),
@@ -61,8 +79,8 @@ export function useFetch(url, params, { enabled = true, refetchOnFocus = false }
 }
 
 /** Paginated list with "load more" for FlatList screens. */
-export function usePagedList(url, params, { limit = 20, enabled = true } = {}) {
-  const [state, setState] = useState({ items: [], page: 0, totalPages: 1, total: 0, extra: null, loading: false, refreshing: false, error: null });
+export function usePagedList(url, params, { limit = 20, enabled = true, cache = true } = {}) {
+  const [state, setState] = useState({ items: [], page: 0, totalPages: 1, total: 0, extra: null, loading: false, refreshing: false, error: null, stale: null });
   const paramsKey = JSON.stringify(params || {});
   const requestId = useRef(0);
 
@@ -71,9 +89,21 @@ export function usePagedList(url, params, { limit = 20, enabled = true } = {}) {
       if (!url || !enabled) return;
       requestId.current += 1;
       const id = requestId.current;
-      setState((s) => ({ ...s, loading: mode !== 'refresh', refreshing: mode === 'refresh', error: null, ...(mode === 'reset' ? { items: [], page: 0 } : {}) }));
+      setState((s) => ({ ...s, loading: mode !== 'refresh', refreshing: mode === 'refresh', error: null, ...(mode === 'reset' ? { items: [], page: 0, stale: null } : {}) }));
+      // The first page is saved for offline use.
+      const key = cache && page === 1 ? cacheKey(url, { ...JSON.parse(paramsKey), limit }) : null;
+      const apply = (data, stale) => {
+        const { data: items, pagination, success: _s, ...extra } = data;
+        setState((s) => ({ items: page === 1 ? items : [...s.items, ...items], page, totalPages: stale ? 1 : pagination?.totalPages || 1, total: pagination?.total ?? items.length, extra, loading: false, refreshing: false, error: null, stale }));
+      };
+      if (key && mode === 'reset') {
+        const saved = await readCache(key);
+        if (saved && id === requestId.current) apply(saved.body, saved.savedAt);
+      }
       try {
         const { data } = await api.get(url, { params: { ...JSON.parse(paramsKey), page, limit } });
+        markOnline();
+        if (key) writeCache(key, data);
         if (id !== requestId.current) return;
         const { data: items, pagination, success: _s, ...extra } = data;
         setState((s) => ({
@@ -85,12 +115,16 @@ export function usePagedList(url, params, { limit = 20, enabled = true } = {}) {
           loading: false,
           refreshing: false,
           error: null,
+          stale: null,
         }));
       } catch (err) {
-        if (id === requestId.current) setState((s) => ({ ...s, loading: false, refreshing: false, error: getErrorMessage(err) }));
+        const unreachable = isUnreachable(err);
+        if (unreachable) markOffline();
+        if (id !== requestId.current) return;
+        setState((s) => (unreachable && page === 1 && s.items.length ? { ...s, loading: false, refreshing: false, error: null, stale: s.stale || new Date().toISOString() } : { ...s, loading: false, refreshing: false, error: getErrorMessage(err) }));
       }
     },
-    [url, paramsKey, limit, enabled],
+    [url, paramsKey, limit, enabled, cache],
   );
 
   useEffect(() => {

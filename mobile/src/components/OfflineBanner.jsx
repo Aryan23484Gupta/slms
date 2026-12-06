@@ -1,17 +1,24 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Banner, Button } from './ui';
+import { useConnectivity } from '../lib/connectivity';
+import { formatDateTime } from '../lib/format';
+import { Banner } from './ui/Feedback';
+import { Button } from './ui/Button';
 
-/** Shown when the app opened without a connection and is using the saved session. */
+/**
+ * Shown at the top of every page while the server can't be reached (no internet, or the free
+ * server is asleep): the data on screen is the copy saved on the phone.
+ */
 export function OfflineBanner() {
-  const { offline, refresh } = useAuth();
+  const { offline: sessionOffline, refresh } = useAuth();
+  const { offline, since } = useConnectivity();
   const [busy, setBusy] = useState(false);
-  if (!offline) return null;
+  if (!offline && !sessionOffline) return null;
   return (
     <Banner
       tone="warning"
       title="You're offline"
-      message="Showing saved details. Your entry QR code still works."
+      message={`Showing saved data${since ? ` from ${formatDateTime(since)}` : ''}. Changes need a connection; a student's entry QR code still works.`}
       action={
         <Button
           size="sm"

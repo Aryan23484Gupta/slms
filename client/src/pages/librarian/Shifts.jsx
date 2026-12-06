@@ -124,7 +124,7 @@ function ShiftFormModal({ open, shift, onClose, onSaved }) {
           <Input label="Start time" type="time" value={form.startTime} onChange={(e) => set('startTime', e.target.value)} error={errors.startTime} required />
           <Input label="End time" type="time" value={form.endTime} onChange={(e) => set('endTime', e.target.value)} error={errors.endTime} hint={overnight ? 'Overnight shift: ends the next morning' : undefined} required />
           <Input label="Capacity (students)" type="number" min="1" value={form.capacity} onChange={(e) => set('capacity', e.target.value)} error={errors.capacity} required />
-          <Input label="Price per 30 days (₹)" type="number" min="0" value={form.price} onChange={(e) => set('price', e.target.value)} error={errors.price} hint="Plans of other lengths are priced pro-rata" required />
+          <Input label="Price per month (₹)" type="number" min="0" value={form.price} onChange={(e) => set('price', e.target.value)} error={errors.price} hint="Multiplied by the months the student chooses" required />
           <Input label="Display order" type="number" min="0" value={form.sortOrder} onChange={(e) => set('sortOrder', e.target.value)} error={errors.sortOrder} />
         </div>
         <Textarea label="Description (optional)" value={form.description} onChange={(e) => set('description', e.target.value)} rows={2} maxLength={300} error={errors.description} />
@@ -289,6 +289,74 @@ function ShiftSettingsCard({ settings, onSaved }) {
   );
 }
 
+const MONTH_OPTIONS = Array.from({ length: 36 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} month${i ? 's' : ''}` }));
+const activeDurations = (list) => (list || []).filter((d) => d.status === 'active').map((d) => ({ months: String(d.months), discountPercent: String(d.discountPercent || 0) }));
+
+/**
+ * Month options students and librarians choose from when enrolling ("how many months"). The price is
+ * the shift's monthly price x months, less the option's discount.
+ */
+function DurationsCard({ durations, shifts, onSaved }) {
+  const toast = useToast();
+  const [rows, setRows] = useState(() => activeDurations(durations));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => setRows(activeDurations(durations)), [durations]);
+  const setRow = (i, k, v) => setRows((list) => list.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const used = new Set(rows.map((r) => r.months));
+  const addRow = () => {
+    const next = MONTH_OPTIONS.find((o) => !used.has(o.value));
+    if (next) setRows((list) => [...list, { months: next.value, discountPercent: '0' }]);
+  };
+  const sample = (shifts || []).find((sh) => sh.status === 'active');
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const { data } = await api.put('/shifts/durations', { durations: rows.map((r) => ({ months: Number(r.months), discountPercent: Number(r.discountPercent) || 0 })) });
+      toast.success(data.message);
+      onSaved();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const dirty = JSON.stringify(rows) !== JSON.stringify(activeDurations(durations));
+  const duplicate = used.size !== rows.length;
+  return (
+    <Card title="Membership durations" description="How many months a student can choose when enrolling, with an optional discount for longer stays. Only the library owner can change these." className="mt-4">
+      <div className="space-y-3">
+        {rows.map((r, i) => (
+          <div key={i} className="flex max-w-md items-end gap-2">
+            <Select label={i === 0 ? 'Months' : undefined} aria-label="Months" value={r.months} onChange={(e) => setRow(i, 'months', e.target.value)} options={MONTH_OPTIONS} className="flex-1" />
+            <Input label={i === 0 ? 'Discount %' : undefined} aria-label="Discount percent" type="number" min="0" max="90" value={r.discountPercent} onChange={(e) => setRow(i, 'discountPercent', e.target.value)} className="w-24" />
+            <Button size="sm" variant="ghost" icon={Trash2} className="text-danger" onClick={() => setRows((list) => list.filter((_, j) => j !== i))} disabled={rows.length === 1} aria-label={`Remove ${r.months} months`} />
+          </div>
+        ))}
+        {duplicate && <p className="text-xs text-danger">Each number of months can be listed once.</p>}
+        {error && <Alert tone="error">{error}</Alert>}
+        {sample && rows.length > 0 && (
+          <p className="text-xs text-slate-500">
+            Example for {sample.name} ({formatCurrency(sample.price)}/month):{' '}
+            {rows
+              .map((r) => `${r.months} mo = ${formatCurrency(Math.round(sample.price * Number(r.months) * (1 - (Number(r.discountPercent) || 0) / 100)))}`)
+              .join(', ')}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" icon={Plus} onClick={addRow} disabled={rows.length >= 12}>
+            Add duration
+          </Button>
+          <Button size="sm" onClick={save} loading={saving} disabled={!dirty || duplicate || !rows.length}>
+            Save durations
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function ShiftsTab({ body, loading, error, refetch }) {
   const toast = useToast();
   const [editing, setEditing] = useState(null); // shift | 'new' | null
@@ -360,7 +428,7 @@ function ShiftsTab({ body, loading, error, refetch }) {
                   {s.description && <p className="mt-2 text-xs text-slate-500">{s.description}</p>}
                   <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                     <div className="rounded-lg bg-slate-50 p-2">
-                      <p className="text-xs text-slate-500">Price / 30d</p>
+                      <p className="text-xs text-slate-500">Price / month</p>
                       <p className="font-semibold text-slate-900">{formatCurrency(s.price)}</p>
                     </div>
                     <div className="rounded-lg bg-slate-50 p-2">
@@ -402,11 +470,13 @@ function ShiftsTab({ body, loading, error, refetch }) {
             })}
           </div>
         )}
+        {body?.durations && <DurationsCard durations={body.durations} shifts={shifts} onSaved={refetch} />}
       </div>
       <div className="space-y-4">
         {body?.settings && <ShiftSettingsCard settings={body.settings} onSaved={refetch} />}
         <Card title="How shifts work">
           <ul className="list-disc space-y-1.5 pl-4 text-xs text-slate-600">
+            <li>Students pick a shift and how many months; the price is the monthly price x months, less any discount.</li>
             <li>A seat can be booked by different students in shifts that do not overlap.</li>
             <li>Capacity limits how many students can hold the shift at the same time.</li>
             <li>Inactive shifts stay with current students but cannot be chosen for new enrollments.</li>
@@ -827,7 +897,7 @@ export default function Shifts() {
   const shifts = list.data?.shifts || [];
   return (
     <>
-      <PageHeader title="Shift Management" description="Create shifts, allocate seats per shift, track shift attendance and handle shift change requests." />
+      <PageHeader title="Shift Management" description="Create shifts with a monthly price, choose the month options students can buy, allocate seats, track attendance and handle shift change requests." />
       <Tabs
         value={tab}
         onChange={(t) => setParams({ tab: t }, { replace: true })}

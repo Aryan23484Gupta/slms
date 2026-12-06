@@ -15,7 +15,7 @@ import { RazorpayCheckout } from '../../../components/RazorpayCheckout';
 import { UpiPayPanel, UtrForm } from '../../../components/UpiPayment';
 import { ShiftPicker, shiftTime } from '../../../components/ShiftPicker';
 import { ShiftChangeCard } from '../../../components/ShiftChange';
-import { AppText, Banner, Button, Card, EmptyState, ErrorState, KeyValue, Loading, Screen, Sheet, StatusBadge } from '../../../components/ui';
+import { AppText, Badge, Banner, Button, Card, EmptyState, ErrorState, KeyValue, Loading, Screen, SelectField, Sheet, StatusBadge } from '../../../components/ui';
 
 const access = (snap) => (snap?.accessRules?.fullDay === false ? `${formatClock(snap.accessRules.startTime)} - ${formatClock(snap.accessRules.endTime)}` : 'Full day');
 
@@ -33,14 +33,67 @@ function MethodOption({ selected, onPress, icon: Icon, title, description }) {
 }
 
 /** Plan summary -> payment method -> (UPI) pay + submit UTR. Same steps as the website. */
-function EnrollSheet({ plan, data, onClose, onChanged, online }) {
+/** Shift mode: shifts with their monthly price, the month options and one button to enroll. */
+function ShiftOffers({ data, pending, onChoose }) {
+  const list = useFetch('/me/shifts');
+  const shifts = list.data?.shifts || [];
+  return (
+    <Card title="Shifts & prices" subtitle={data.current ? 'Enrolling now starts right after your current membership ends.' : 'Pick a shift and how many months you want.'}>
+      {list.loading && !list.data ? <Loading label="Loading shifts" /> : null}
+      {shifts.map((s, i) => (
+        <View key={s._id} style={[styles.offer, i > 0 && styles.divided]}>
+          <View style={styles.flex}>
+            <AppText variant="subheading">{s.name}</AppText>
+            <AppText variant="small">
+              {shiftTime(s)} · {s.seatsAvailable > 0 ? `${s.seatsAvailable} seats free` : 'Full'}
+            </AppText>
+          </View>
+          <AppText variant="heading">
+            {formatCurrency(s.price)}
+            <AppText variant="small">/mo</AppText>
+          </AppText>
+        </View>
+      ))}
+      {list.data && !shifts.length ? <AppText variant="small">No shifts are open right now. Please contact the library.</AppText> : null}
+      {data.plans.length ? (
+        <View style={styles.chips}>
+          {data.plans.map((p) => (
+            <Badge key={p._id} tone={p.discountPercent ? 'green' : 'gray'}>
+              {`${p.name}${p.discountPercent ? ` · ${p.discountPercent}% off` : ''}`}
+            </Badge>
+          ))}
+        </View>
+      ) : null}
+      <Button style={styles.gapTop} disabled={Boolean(pending) || !shifts.length || !data.plans.length} onPress={onChoose}>
+        Choose shift & months
+      </Button>
+      {pending ? (
+        <AppText variant="tiny" style={styles.gapSmall}>
+          Finish or cancel your pending request to enroll again.
+        </AppText>
+      ) : null}
+      {data.policy ? (
+        <AppText variant="tiny" style={styles.gapTop}>
+          Policy: {data.policy}
+        </AppText>
+      ) : null}
+    </Card>
+  );
+}
+
+function EnrollSheet({ plan: picked, data, onClose, onChanged, online }) {
   const toast = useToast();
   const options = data.paymentOptions || {};
-  // Libraries with shifts: the student picks a shift (and seat); the price comes from the shift.
+  // Libraries with shifts: the student picks a shift (and seat) and how many months; the price
+  // is the shift's monthly price x months (less any discount). Each month option is a plan.
   const shiftsMode = Boolean(data.shiftsEnabled);
+  const [planId, setPlanId] = useState(null);
+  useEffect(() => setPlanId(picked?._id || null), [picked]);
+  const plan = picked ? (shiftsMode && data.plans.find((p) => p._id === planId)) || picked : null;
+  const monthOptions = shiftsMode ? data.plans.map((p) => ({ value: p._id, label: `${p.name}${p.discountPercent ? ` · ${p.discountPercent}% off` : ''}` })) : [];
   const shiftOptions = useFetch(plan && shiftsMode ? '/me/shifts' : null, plan ? { planId: plan._id } : null);
   const [choice, setChoice] = useState([]);
-  useEffect(() => setChoice([]), [plan?._id]);
+  useEffect(() => setChoice([]), [picked?._id]);
   const chosen = (shiftOptions.data?.shifts || []).filter((s) => choice.some((c) => c.shiftId === s._id));
   const price = shiftsMode ? chosen.reduce((sum, s) => sum + (s.planPrice || 0), 0) : plan?.price || 0;
   const ready = !shiftsMode || choice.length > 0;
@@ -81,7 +134,7 @@ function EnrollSheet({ plan, data, onClose, onChanged, online }) {
     <Sheet
       visible={Boolean(plan)}
       onClose={close}
-      title={plan?.name || ''}
+      title={shiftsMode ? 'Join a shift' : plan?.name || ''}
       subtitle={plan ? `${data.library?.name || ''} · ${shiftsMode && !ready ? 'choose a shift' : formatCurrency(price)}` : ''}
       footer={
         upiWithUtr ? null : (
@@ -93,10 +146,21 @@ function EnrollSheet({ plan, data, onClose, onChanged, online }) {
     >
       {plan ? (
         <>
+          {shiftsMode ? (
+            <SelectField
+              label="How many months?"
+              value={plan._id}
+              options={monthOptions}
+              onChange={(v) => setPlanId(v)}
+              hint={`Shift price per month x ${plan.months || 1}${plan.discountPercent ? `, less ${plan.discountPercent}%` : ''}`}
+            />
+          ) : null}
           <View style={styles.summary}>
-            <AppText variant="small">
-              {durationLabel(plan.durationDays)} · {access(plan)} · {plan.seatType === 'fixed' ? 'Fixed seat' : 'Any free seat'}
-            </AppText>
+            {shiftsMode ? null : (
+              <AppText variant="small">
+                {durationLabel(plan.durationDays)} · {access(plan)} · {plan.seatType === 'fixed' ? 'Fixed seat' : 'Any free seat'}
+              </AppText>
+            )}
             {plan.description ? <AppText variant="small">{plan.description}</AppText> : null}
             {plan.benefits?.map((b) => (
               <View key={b} style={styles.benefit}>
@@ -126,7 +190,7 @@ function EnrollSheet({ plan, data, onClose, onChanged, online }) {
                 {ready ? (
                   <View style={styles.total}>
                     <AppText variant="subheading" style={styles.flex}>
-                      Total for {durationLabel(plan.durationDays)}
+                      Total for {plan.months ? plan.name : durationLabel(plan.durationDays)}
                     </AppText>
                     <AppText variant="heading">{formatCurrency(price)}</AppText>
                   </View>
@@ -199,14 +263,13 @@ export default function StudentMembership() {
   const { offline } = useAuth();
   const toast = useToast();
   const confirm = useConfirm();
-  const { data: d, loading, error, refresh, refreshing, refetch } = useFetch(offline ? null : '/me/membership', null, { refetchOnFocus: true });
+  const { data: d, loading, error, refresh, refreshing, refetch } = useFetch('/me/membership', null, { refetchOnFocus: true });
   const [choosing, setChoosing] = useState(null);
   const [paying, setPaying] = useState(null);
   const online = useOnlinePayment({ toast, onDone: refetch });
 
-  if (offline) return <EmptyState icon={IdCardIcon} title="You're offline" message="Connect to the internet to see your membership." />;
   if (loading && !d) return <Loading />;
-  if (error && !d) return <ErrorState message={error} onRetry={refresh} />;
+  if (error && !d) return offline ? <EmptyState icon={IdCardIcon} title="You're offline" message="Your membership will show here once the app has loaded it online." /> : <ErrorState message={error} onRetry={refresh} />;
 
   const current = d.current;
   const pending = d.pendingRequest;
@@ -270,7 +333,7 @@ export default function StudentMembership() {
           <EmptyState
             icon={IdCardIcon}
             title={d.summary?.status === 'expired' ? 'Your membership has expired' : 'No active membership'}
-            message={removed ? undefined : 'Choose a plan below. It starts once your payment is confirmed.'}
+            message={removed ? undefined : `Choose a ${d.shiftsEnabled ? 'shift and months' : 'plan'} below. It starts once your payment is confirmed.`}
             style={styles.compact}
           />
         )}
@@ -315,7 +378,8 @@ export default function StudentMembership() {
         </Card>
       ) : null}
 
-      {!removed ? (
+      {!removed && d.shiftsEnabled ? <ShiftOffers data={d} pending={pending} onChoose={() => setChoosing(d.plans[0])} /> : null}
+      {!removed && !d.shiftsEnabled ? (
         <Card title="Plans" subtitle={current ? 'A plan bought now starts right after your current plan ends.' : undefined}>
           {d.plans.length ? (
             d.plans.map((p, i) => (
@@ -378,6 +442,8 @@ export default function StudentMembership() {
 }
 
 const styles = StyleSheet.create({
+  offer: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   flex: { flex: 1, gap: 2 },
   compact: { paddingVertical: 12 },
   gapTop: { marginTop: 12 },

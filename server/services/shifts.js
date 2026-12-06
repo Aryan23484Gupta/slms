@@ -66,12 +66,19 @@ export const shiftLabel = (s) => `${s.name} (${shiftTimeText(s)})`;
 
 // ------------------------------------------------------------------ pricing
 
-/** Price of one shift for a plan of `durationDays` days (shift prices are per 30 days). */
-export const shiftAmount = (price, durationDays) => Math.round(((Number(price) || 0) * (Number(durationDays) || 30)) / 30);
+/**
+ * Price of one shift for a plan of `durationDays` days. Shift prices are per month (30 days); a
+ * duration option of Shift Management may give a discount (percent) for longer memberships.
+ */
+export const shiftAmount = (price, durationDays, discountPercent = 0) =>
+  Math.round(((Number(price) || 0) * (Number(durationDays) || 30) * (1 - Math.min(90, Math.max(0, Number(discountPercent) || 0)) / 100)) / 30);
 
-export function priceForShifts(shifts, durationDays) {
-  const parts = shifts.map((s) => ({ shift: s._id, name: s.name, price: s.price, amount: shiftAmount(s.price, durationDays) }));
-  return { total: parts.reduce((sum, p) => sum + p.amount, 0), parts };
+/** Discount of a plan: only the "N months" duration options of Shift Management carry one. */
+export const planDiscount = (plan) => (plan?.kind === 'duration' ? Number(plan.discountPercent) || 0 : 0);
+
+export function priceForShifts(shifts, durationDays, discountPercent = 0) {
+  const parts = shifts.map((s) => ({ shift: s._id, name: s.name, price: s.price, amount: shiftAmount(s.price, durationDays, discountPercent) }));
+  return { total: parts.reduce((sum, p) => sum + p.amount, 0), parts, discountPercent: Number(discountPercent) || 0 };
 }
 
 // ------------------------------------------------------------------ locking

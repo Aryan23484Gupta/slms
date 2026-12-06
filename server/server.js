@@ -2,6 +2,7 @@ import { assertConfig, config } from './config/env.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { createApp } from './app.js';
 import { startScheduler, stopScheduler } from './services/scheduler.js';
+import { startKeepAlive, stopKeepAlive } from './services/keepAlive.js';
 import { City, Country, State } from './models/index.js';
 import { seedLocations } from './seeders/seed.js';
 
@@ -26,10 +27,12 @@ async function main() {
     console.log(`SLMS API listening on http://localhost:${config.port} (${config.nodeEnv})`);
   });
   startScheduler();
+  startKeepAlive();
 
   const shutdown = async (signal) => {
     console.log(`${signal} received, shutting down...`);
     stopScheduler();
+    stopKeepAlive();
     server.close(async () => {
       await disconnectDB();
       process.exit(0);

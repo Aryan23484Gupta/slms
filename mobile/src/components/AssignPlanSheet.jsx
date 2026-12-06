@@ -20,17 +20,27 @@ const STATUSES = [
  * Assign a first plan, or renew (the new plan starts the day after the current one ends).
  * Plan changes (upgrade/downgrade) use ChangePlanSheet. Fixed-seat plans can reserve a chosen seat.
  */
+/** Plan choices: month options ("3 months · 10% off") with shifts, classic plans without. */
+export function planOptions(plans, shiftsEnabled) {
+  return (plans || [])
+    .filter((p) => p.status === 'active' && (shiftsEnabled ? p.kind === 'duration' : p.kind !== 'duration'))
+    .sort((a, b) => (a.months || 0) - (b.months || 0))
+    .map((p) =>
+      p.kind === 'duration'
+        ? { value: p._id, label: `${p.name}${p.discountPercent ? ` · ${p.discountPercent}% off` : ''}`, hint: 'Priced from the shift', plan: p }
+        : { value: p._id, label: `${p.name} · ${formatCurrency(p.price)}`, hint: `${durationLabel(p.durationDays)}${p.seatType === 'fixed' ? ' · fixed seat' : ''}`, plan: p },
+    );
+}
+
 export function AssignPlanSheet({ visible, onClose, student, onDone }) {
   const toast = useToast();
   const renewing = ['active', 'upcoming'].includes(student?.membership?.status);
   const { data: plans } = useFetch(visible ? '/memberships/plans' : null);
-  const options = useMemo(
-    () =>
-      (plans || [])
-        .filter((p) => p.status === 'active')
-        .map((p) => ({ value: p._id, label: `${p.name} · ${formatCurrency(p.price)}`, hint: `${durationLabel(p.durationDays)}${p.seatType === 'fixed' ? ' · fixed seat' : ''}`, plan: p })),
-    [plans],
-  );
+  const shiftList = useFetch(visible ? '/shifts' : null);
+  const activeShifts = (shiftList.data?.shifts || []).filter((x) => x.status === 'active');
+  // With shifts the library sells "shift x months": the month options are the plans.
+  const shiftsEnabled = activeShifts.length > 0;
+  const options = useMemo(() => planOptions(plans, shiftsEnabled), [plans, shiftsEnabled]);
   const [planId, setPlanId] = useState('');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash');
@@ -40,8 +50,6 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const plan = options.find((o) => String(o.value) === String(planId))?.plan;
-  const shiftList = useFetch(visible ? '/shifts' : null);
-  const activeShifts = (shiftList.data?.shifts || []).filter((x) => x.status === 'active');
   const [shiftChoice, setShiftChoice] = useState([]);
   // Renewals keep the current shift unless the librarian picks another one.
   const [pickShifts, setPickShifts] = useState(!renewing);
@@ -49,7 +57,7 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
   const shiftQuote = useFetch(visible && planId && shiftIds ? '/shifts/quote' : null, { planId, shiftIds });
   useEffect(() => {
     if (shiftIds && shiftQuote.data) setAmount(String(shiftQuote.data.total));
-    else if (!shiftIds && plan) setAmount(String(plan.price));
+    else if (!shiftIds && plan) setAmount(plan.kind === 'duration' ? '' : String(plan.price));
   }, [shiftIds, shiftQuote.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const needsSeat = plan?.seatType === 'fixed' && !renewing && !shiftIds;
   const seats = useFetch(visible && needsSeat ? '/seats' : null, { status: 'available' });
@@ -62,7 +70,7 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
     if (!visible) return;
     const preferred = options.find((o) => String(o.value) === String(student?.membership?.plan)) || options[0];
     setPlanId(preferred?.value || '');
-    setAmount(preferred ? String(preferred.plan.price) : '');
+    setAmount(preferred && preferred.plan.kind !== 'duration' ? String(preferred.plan.price) : '');
     setMethod('cash');
     setStatus('paid');
     setReference('');
@@ -74,12 +82,16 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
 
   const choosePlan = (value, option) => {
     setPlanId(value);
-    setAmount(String(option.plan.price));
+    if (option.plan.kind !== 'duration') setAmount(String(option.plan.price));
   };
 
   const submit = async () => {
     if (!planId) {
       setErrors({ planId: 'Choose a plan' });
+      return;
+    }
+    if (shiftsEnabled && pickShifts && !shiftChoice.length) {
+      toast.error('Choose a shift');
       return;
     }
     setBusy(true);
@@ -104,21 +116,23 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
       title={renewing ? 'Renew membership' : 'Assign a plan'}
       subtitle={student?.name}
       footer={
-        <Button onPress={submit} loading={busy} disabled={!options.length}>
+        <Button onPress={submit} loading={busy} disabled={!options.length || (shiftsEnabled && pickShifts && !shiftChoice.length)}>
           {renewing ? 'Book renewal' : 'Assign plan'}
         </Button>
       }
     >
       {renewing ? <Banner tone="info" message="The new plan starts the day after the current plan ends." /> : null}
-      {plans && !options.length ? <Banner tone="warning" message="There are no active plans. Create one under More → Membership plans first." /> : null}
-      <SelectField label="Plan" value={planId} options={options} onChange={choosePlan} error={errors.planId} placeholder="Choose a plan" loading={!plans} />
+      {plans && shiftList.data && !options.length ? <Banner tone="warning" message={shiftsEnabled ? 'Turn on at least one membership duration under More → Shift management.' : 'Create a shift with its monthly price under More → Shift management first.'} /> : null}
+      <SelectField label={shiftsEnabled ? 'How many months?' : 'Plan'} value={planId} options={options} onChange={choosePlan} error={errors.planId} placeholder={shiftsEnabled ? 'Choose months' : 'Choose a plan'} loading={!plans} />
       {activeShifts.length ? (
         <View style={styles.group}>
           {renewing ? <Toggle label="Choose a different shift" description="Otherwise the renewal keeps the current shift and seat." value={pickShifts} onValueChange={(v) => { setPickShifts(v); setShiftChoice([]); }} /> : null}
           {pickShifts ? (
             <>
               <ShiftPicker shifts={activeShifts} allowMultiple={shiftList.data?.settings?.allowMultipleShifts} value={shiftChoice} onChange={setShiftChoice} priceKey="price" seatUrl={(id) => `/shifts/${id}/seats`} seatParams={planId ? { planId } : undefined} />
-              <AppText variant="tiny">Shift prices are per 30 days and scale with the plan length.{renewing ? '' : ' Leave the shift empty for a whole-day membership.'}</AppText>
+              <AppText variant="tiny">
+                Shift prices are per month and multiply by the months chosen{plan?.discountPercent ? `, less ${plan.discountPercent}%` : ''}.{shiftIds && shiftQuote.data ? ` Total: ${formatCurrency(shiftQuote.data.total)}.` : ''}
+              </AppText>
             </>
           ) : null}
         </View>

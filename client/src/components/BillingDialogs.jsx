@@ -85,11 +85,16 @@ function PlanChangeQuote({ quote }) {
   );
 }
 
+/** "3 months · 10% off" for a month option, "Gold - 30 days - ₹900" for a classic plan. */
+export const planOptionLabel = (p) =>
+  p.kind === 'duration'
+    ? `${p.name}${p.discountPercent ? ` · ${p.discountPercent}% off` : ''}`
+    : `${p.name} - ${durationLabel(p.durationDays)} - ${formatCurrency(p.price)}${p.seatType === 'fixed' ? ' (fixed seat)' : ''}`;
+
 export function MembershipDialog({ open, onClose, mode = 'assign', student, onDone }) {
   const toast = useToast();
   const copy = MODE_COPY[mode] || MODE_COPY.assign; // mode may be another dialog's type while closed
   const plans = useFetch(open ? '/memberships/plans' : null);
-  const activePlans = (plans.data || []).filter((p) => p.status === 'active');
   const blank = () => ({ planId: mode === 'renew' ? student?.membership?.plan || '' : '', startDate: todayKey(), amount: '', paymentMethod: 'cash', paymentStatus: 'paid', paymentReference: '', notes: '', seatId: '', reason: '' });
   const [form, setForm] = useState(blank);
   const [errors, setErrors] = useState({});
@@ -100,9 +105,16 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
   const shiftList = useFetch(open ? '/shifts' : null);
   const activeShifts = (shiftList.data?.shifts || []).filter((s) => s.status === 'active');
   const shiftsEnabled = activeShifts.length > 0;
+  // A library with shifts sells "shift x months": the month options are its plans.
+  const activePlans = (plans.data || [])
+    .filter((p) => p.status === 'active' && (shiftsEnabled ? p.kind === 'duration' : p.kind !== 'duration'))
+    .sort((a, b) => (a.months || 0) - (b.months || 0));
   const [shiftChoice, setShiftChoice] = useState([]);
   // Renew / change keep the current shift unless the librarian picks new ones.
-  const [pickShifts, setPickShifts] = useState(mode === 'assign');
+  const [pickShiftsRaw, setPickShifts] = useState(mode === 'assign');
+  // A whole-day membership has no shift to keep: renewing it into a shift needs one picked.
+  const noShiftToKeep = shiftsEnabled && Array.isArray(student?.membership?.shifts) && student.membership.shifts.length === 0;
+  const pickShifts = pickShiftsRaw || noShiftToKeep;
   const shiftIds = pickShifts ? shiftChoice.map((c) => c.shiftId).join(',') : '';
 
   useEffect(() => {
@@ -209,7 +221,7 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
           <Button variant="secondary" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="membership-form" loading={saving} disabled={!form.planId || (isChange && !quote)}>
+          <Button type="submit" form="membership-form" loading={saving} disabled={!form.planId || (isChange && !quote) || (shiftsEnabled && pickShifts && !shiftChoice.length)}>
             {copy.action}
           </Button>
         </>
@@ -217,20 +229,22 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
     >
       <form id="membership-form" onSubmit={submit} className="space-y-4">
         <Alert tone="info">{copy.note}</Alert>
-        {!plans.loading && activePlans.length === 0 && <Alert tone="warning">Create an active membership plan first (Memberships → Plans).</Alert>}
+        {!plans.loading && !shiftList.loading && activePlans.length === 0 && (
+          <Alert tone="warning">{shiftsEnabled ? 'Turn on at least one membership duration in Shift Management.' : 'Create a shift in Shift Management first (set its monthly price there).'}</Alert>
+        )}
         <Select
-          label="Membership plan"
+          label={shiftsEnabled ? 'Duration (months)' : 'Membership plan'}
           value={form.planId}
           onChange={(e) => set('planId', e.target.value)}
-          placeholder="Select a plan"
-          options={activePlans.map((p) => ({ value: p._id, label: `${p.name} - ${durationLabel(p.durationDays)} - ${formatCurrency(p.price)}${p.seatType === 'fixed' ? ' (fixed seat)' : ''}` }))}
+          placeholder={shiftsEnabled ? 'Select how many months' : 'Select a plan'}
+          options={activePlans.map((p) => ({ value: p._id, label: planOptionLabel(p) }))}
           error={errors.planId}
           required
         />
         {mode === 'assign' && <Input label="Start date" type="date" min={todayKey()} value={form.startDate} onChange={(e) => set('startDate', e.target.value)} error={errors.startDate} />}
         {shiftsEnabled && (
           <div className="space-y-3 rounded-lg border border-slate-200 p-3">
-            {mode !== 'assign' && (
+            {mode !== 'assign' && !noShiftToKeep && (
               <Checkbox
                 label={mode === 'renew' ? 'Choose a different shift for the renewal' : 'Change the shift as well'}
                 description="Otherwise the student keeps the current shift and seat (when still free)."
@@ -253,8 +267,8 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
                   seatParams={{ from: mode === 'assign' && form.startDate >= todayKey() ? form.startDate : undefined, planId: form.planId || undefined }}
                 />
                 <p className="text-xs text-slate-500">
-                  Shift prices are per 30 days and scale with the plan length.{mode === 'assign' ? ' Leave the shift empty for a whole-day membership.' : ''}
-                  {shiftTotal != null ? ` Shift price for this plan: ${formatCurrency(shiftTotal)}.` : ''}
+                  Shift prices are per month and multiply by the months chosen{plan?.discountPercent ? `, less ${plan.discountPercent}%` : ''}.
+                  {shiftTotal != null ? ` Total: ${formatCurrency(shiftTotal)}.` : mode === 'assign' ? ' Choose a shift to see the total.' : ''}
                 </p>
               </>
             )}

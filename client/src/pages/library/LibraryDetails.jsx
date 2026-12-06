@@ -44,7 +44,7 @@ function Plans({ plans }) {
             {p.seatType === 'fixed' && <Badge tone="amber">Fixed seat</Badge>}
           </div>
           <p className="mt-2 text-xl font-semibold text-slate-900">{formatCurrency(p.price)}</p>
-          <p className="text-xs text-slate-500">{durationLabel(p.durationDays)}</p>
+          <p className="text-xs text-slate-500">{p.isShift ? 'per month' : durationLabel(p.durationDays)}</p>
           {p.accessRules?.fullDay === false && (
             <p className="mt-2 text-xs text-slate-600">
               Entry {formatClock(p.accessRules.startTime)} - {formatClock(p.accessRules.endTime)}
@@ -76,7 +76,7 @@ export function LibraryInfo({ library, seats }) {
             <p className="text-sm whitespace-pre-line text-slate-700">{library.description}</p>
           </Card>
         )}
-        <Card title="Membership plans">
+        <Card title={library.offerMode === 'shifts' ? 'Shifts & prices' : 'Membership plans'}>
           <Plans plans={library.plans} />
           {library.payments && (
             <p className="mt-4 text-xs text-slate-500">

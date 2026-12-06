@@ -21,12 +21,18 @@ const membershipPlanSchema = new Schema(
     validFrom: Date,
     validUntil: Date,
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+    // 'custom' = classic plan priced by the librarian. 'duration' = "N months" option of Shift
+    // Management: the price comes from the chosen shift(s) x months, less discountPercent.
+    kind: { type: String, enum: ['custom', 'duration'], default: 'custom' },
+    months: { type: Number, min: 1, max: 36 },
+    discountPercent: { type: Number, min: 0, max: 90, default: 0 },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true },
 );
 
 membershipPlanSchema.index({ library: 1, status: 1, price: 1 });
+membershipPlanSchema.index({ library: 1, kind: 1, months: 1 }, { unique: true, partialFilterExpression: { kind: 'duration' } });
 
 membershipPlanSchema.methods.isPurchasable = function isPurchasable(at = new Date()) {
   if (this.status !== 'active') return false;

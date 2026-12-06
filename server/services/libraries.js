@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { City, Library, MembershipPlan, Seat, State, User } from '../models/index.js';
+import { City, Library, MembershipPlan, Seat, Shift, State, User } from '../models/index.js';
 import { randomCode } from '../utils/security.js';
 import { toObjectId } from '../utils/http.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -147,8 +147,12 @@ export function purchasablePlanFilter(libraryId, at = new Date()) {
 }
 
 export async function refreshPlanSummary(libraryId) {
-  const plans = await MembershipPlan.find(purchasablePlanFilter(libraryId)).select('price durationDays').lean();
-  const prices = plans.map((p) => p.price);
+  // With shifts the "from" price is the cheapest shift per month; durations are the month options.
+  const shifts = await Shift.find({ library: libraryId, status: 'active' }).select('price').lean();
+  const plans = await MembershipPlan.find({ ...purchasablePlanFilter(libraryId), kind: shifts.length ? 'duration' : { $ne: 'duration' } })
+    .select('price durationDays')
+    .lean();
+  const prices = shifts.length ? shifts.map((s) => s.price) : plans.map((p) => p.price);
   const planSummary = {
     count: plans.length,
     minPrice: prices.length ? Math.min(...prices) : null,

@@ -263,6 +263,11 @@ const shiftRules = (optional) => {
 };
 export const createShiftRules = shiftRules(false);
 export const updateShiftRules = shiftRules(true);
+export const durationsRules = [
+  body('durations').isArray({ min: 1, max: 12 }).withMessage('Offer 1-12 membership durations'),
+  body('durations.*.months').isInt({ min: 1, max: 36 }).withMessage('Durations must be 1-36 months').toInt(),
+  body('durations.*.discountPercent').optional({ values: 'falsy' }).isFloat({ min: 0, max: 90 }).withMessage('Discount must be 0-90%').toFloat(),
+];
 export const shiftStatusRules = [body('status').isIn(['active', 'inactive']).withMessage('Status must be active or inactive')];
 export const shiftWindowRules = [dayKeyQuery('from'), dayKeyQuery('to'), query('planId').optional({ values: 'falsy' }).isMongoId().withMessage('Select a valid plan')];
 export const shiftStatsRules = [

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import api, { getAuthToken, onUnauthorized, setAuthToken } from '../api/client';
 import { KEYS, storage } from '../lib/storage';
+import { clearCache, isUnreachable, setCacheScope } from '../lib/offlineCache';
+import { markOffline, markOnline, subscribeConnectivity, getConnectivity } from '../lib/connectivity';
 
 const AuthContext = createContext(null);
 
@@ -42,7 +44,8 @@ export function AuthProvider({ children }) {
 
   const clearSession = useCallback(async () => {
     setAuthToken(null);
-    await Promise.all([storage.remove(KEYS.token), storage.remove(KEYS.profile), storage.remove(KEYS.qrPayload)]);
+    setCacheScope(null);
+    await Promise.all([storage.remove(KEYS.token), storage.remove(KEYS.profile), storage.remove(KEYS.qrPayload), clearCache()]);
     setState(SIGNED_OUT);
   }, []);
 
@@ -58,6 +61,8 @@ export function AuthProvider({ children }) {
         await clearSession();
         return null;
       }
+      setCacheScope(user._id);
+      markOnline();
       setState({ user, library, loading: false, offline: false });
       storage.setJSON(KEYS.profile, slimProfile(user, library));
       return data.data;
@@ -67,10 +72,12 @@ export function AuthProvider({ children }) {
         await clearSession();
         return null;
       }
-      // No connection (or the server is down): keep the saved session and work offline.
+      // No connection (or the server is down or asleep): keep the saved session and work offline.
+      if (isUnreachable(err)) markOffline();
       const cached = await storage.getJSON(KEYS.profile);
       if (cached?.user && SUPPORTED_ROLES.includes(cached.user.role)) {
-        setState({ user: cached.user, library: cached.library, loading: false, offline: true });
+        setCacheScope(cached.user._id);
+        setState((s) => ({ user: s.user?._id === cached.user._id ? s.user : cached.user, library: s.library || cached.library, loading: false, offline: true }));
         return cached;
       }
       setState(SIGNED_OUT);
@@ -84,6 +91,13 @@ export function AuthProvider({ children }) {
       const token = await storage.get(KEYS.token);
       if (!alive) return;
       setAuthToken(token);
+      // Open straight away with the saved profile; the server check runs in the background
+      // (a sleeping free server can take a minute to answer).
+      const cached = token ? await storage.getJSON(KEYS.profile) : null;
+      if (alive && cached?.user && SUPPORTED_ROLES.includes(cached.user.role)) {
+        setCacheScope(cached.user._id);
+        setState({ user: cached.user, library: cached.library, loading: false, offline: false });
+      }
       await refresh();
     })();
     onUnauthorized(() => {
@@ -99,6 +113,7 @@ export function AuthProvider({ children }) {
     setAuthToken(token);
     await storage.set(KEYS.token, token);
     await storage.setJSON(KEYS.profile, slimProfile(user, library));
+    setCacheScope(user?._id);
     setState({ user, library, loading: false, offline: false });
   }, []);
 
@@ -121,6 +136,19 @@ export function AuthProvider({ children }) {
     },
     [clearSession],
   );
+
+  // While offline: check again every 30 s, and as soon as any request reaches the server.
+  useEffect(() => {
+    if (!state.offline) return undefined;
+    const timer = setInterval(() => refresh(), 30_000);
+    const unsubscribe = subscribeConnectivity(() => {
+      if (!getConnectivity().offline) refresh();
+    });
+    return () => {
+      clearInterval(timer);
+      unsubscribe();
+    };
+  }, [state.offline, refresh]);
 
   const updateUser = useCallback((user) => setState((s) => ({ ...s, user: { ...s.user, ...user } })), []);
   const updateLibrary = useCallback((library) => setState((s) => ({ ...s, library: { ...s.library, ...library } })), []);

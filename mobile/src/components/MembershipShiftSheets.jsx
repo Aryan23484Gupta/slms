@@ -99,7 +99,7 @@ export function ChangeShiftsSheet({ membership, onClose, onDone }) {
             seatUrl={(id) => `/shifts/${id}/seats`}
             seatParams={{ membershipId: membership?._id }}
           />
-          <AppText variant="tiny">Prices are per 30 days. The new booking runs from today until the membership ends; the old seat is released.</AppText>
+          <AppText variant="tiny">Prices are per month. The new booking runs from today until the membership ends; the old seat is released.</AppText>
           <TextField label="Reason (optional)" value={form.reason} onChangeText={(v) => set('reason', v)} multiline maxLength={300} />
           <ChargeFields form={form} set={set} errors={errors} label="Price difference (optional)" />
         </>

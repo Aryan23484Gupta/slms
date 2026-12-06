@@ -1,4 +1,5 @@
 import { Announcement, Attendance, Library, MembershipPlan, Notification, Payment, Seat, StudentMembership } from '../models/index.js';
+import { purchasablePlans } from '../services/durations.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination, sendPaginated, sendSuccess, setContentDisposition } from '../utils/http.js';
 import { addDaysKey, addMonthsKey, dateKey, keysInRange, minutesBetween, monthStartKey, resolveRange, weekStartKey } from '../utils/dates.js';
@@ -99,7 +100,7 @@ export async function myMembership(req, res) {
       .limit(50)
       .populate('payment', 'status method amount receiptNo gateway.orderId utr verification.status verification.rejectionReason verification.submittedAt verification.reviewedAt')
       .lean(),
-    MembershipPlan.find(purchasablePlanFilter(req.library._id)).sort({ durationDays: 1, price: 1 }).select('name durationDays price description benefits seatType accessRules').lean(),
+    purchasablePlans(req.library._id, { select: 'name durationDays price description benefits seatType accessRules kind months discountPercent' }),
   ]);
   const rows = history.map((m) => ({ ...m, status: effectiveStatus(m, now) }));
   return sendSuccess(res, {

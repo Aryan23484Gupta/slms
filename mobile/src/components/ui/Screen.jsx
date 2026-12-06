@@ -1,6 +1,7 @@
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../theme';
+import { OfflineBanner } from '../OfflineBanner';
 
 /**
  * Scrollable page body with pull-to-refresh and keyboard handling.
@@ -18,6 +19,7 @@ export function Screen({ children, refreshing = false, onRefresh, tabs = false, 
       keyboardDismissMode="on-drag"
       refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined}
     >
+      <OfflineBanner />
       {children}
     </ScrollView>
   );

@@ -10,6 +10,7 @@ import {
   bookShifts,
   carryOverSelections,
   libraryHasShifts,
+  planDiscount,
   priceForShifts,
   releaseMembershipShifts,
   resolveShiftSelection,
@@ -165,14 +166,15 @@ export async function createMembership({
   const key = startKey || (await nextStartKey(student._id, tz, now));
   const { startDate, endDate } = membershipWindow(key, plan.durationDays, tz);
   const selections = await resolveShiftSelection(library, shiftChoice, { allowInactive: carryInactive });
-  const shiftPrice = selections.length ? priceForShifts(selections.map((s) => s.shift), plan.durationDays).total : null;
+  assertShiftForDuration(plan, selections);
+  const shiftPrice = selections.length ? priceForShifts(selections.map((s) => s.shift), plan.durationDays, planDiscount(plan)).total : null;
   const price = amount ?? shiftPrice ?? plan.price;
 
   const membership = new StudentMembership({
     library: library._id,
     student: student._id,
     plan: plan._id,
-    planSnapshot: planSnapshot(plan),
+    planSnapshot: { ...planSnapshot(plan), ...(selections.length ? { price: shiftPrice } : {}) },
     startDate,
     endDate,
     type,
@@ -249,9 +251,17 @@ function latestShiftMembership(studentId) {
 /** Price and validated shifts of a membership request, before anything is saved. */
 export async function quoteMembership(library, plan, shiftChoice) {
   const selections = await resolveShiftSelection(library, shiftChoice);
-  if (!selections.length) return { price: plan.price, selections, parts: [] };
-  const { total, parts } = priceForShifts(selections.map((s) => s.shift), plan.durationDays);
-  return { price: total, selections, parts };
+  if (!selections.length) {
+    if (plan.kind === 'duration') return { price: 0, selections, parts: [], needsShift: true };
+    return { price: plan.price, selections, parts: [] };
+  }
+  const { total, parts, discountPercent } = priceForShifts(selections.map((s) => s.shift), plan.durationDays, planDiscount(plan));
+  return { price: total, selections, parts, discountPercent };
+}
+
+/** "N months" options of Shift Management are priced by the shift, so they need at least one. */
+function assertShiftForDuration(plan, selections) {
+  if (plan?.kind === 'duration' && !selections.length) throw ApiError.badRequest('Choose a shift for this membership', { code: 'SHIFT_REQUIRED' });
 }
 
 export async function assignMembership(args) {
@@ -304,7 +314,8 @@ export async function planChangeQuote({ library, student, plan, shiftChoice, now
   if (!active) throw ApiError.badRequest('No active membership to change. Assign a new membership instead.', { code: 'NO_ACTIVE_MEMBERSHIP' });
   const choice = shiftChoice ?? carryOverSelections(active);
   const selections = await resolveShiftSelection(library, choice, { allowInactive: shiftChoice == null });
-  const nextPrice = selections.length ? priceForShifts(selections.map((s) => s.shift), plan.durationDays).total : plan.price;
+  assertShiftForDuration(plan, selections);
+  const nextPrice = selections.length ? priceForShifts(selections.map((s) => s.shift), plan.durationDays, planDiscount(plan)).total : plan.price;
   if (String(active.plan) === String(plan._id) && list.length === 1 && shiftChoice == null) throw ApiError.badRequest('The student is already on this plan. Use Renew to extend it.', { code: 'SAME_PLAN' });
 
   const tz = library.timezone;
@@ -334,7 +345,7 @@ export async function planChangeQuote({ library, student, plan, shiftChoice, now
       membershipId: active._id,
       planId: active.plan,
       planName: active.planSnapshot?.name,
-      price: active.planSnapshot?.price,
+      price: active.amount ?? active.planSnapshot?.price,
       durationDays: active.planSnapshot?.durationDays,
       startDate: active.startDate,
       endDate: active.endDate,
@@ -342,7 +353,7 @@ export async function planChangeQuote({ library, student, plan, shiftChoice, now
     },
     replaced: rows,
     next: { planId: plan._id, planName: plan.name, price: nextPrice, durationDays: plan.durationDays, startDate, endDate, shifts: selections.map((s) => shiftLabel(s.shift)) },
-    priceDifference: round2(nextPrice - (active.planSnapshot?.price || 0)),
+    priceDifference: round2(nextPrice - (active.amount ?? active.planSnapshot?.price ?? 0)),
     credit,
     payable,
     excessCredit: round2(Math.max(0, credit - nextPrice)),
@@ -629,7 +640,7 @@ export function studentPaymentOptions(library, { onlineEnabled = false } = {}) {
 export async function createMembershipRequest({ library, student, plan, method, gateway, utrIncluded = false, shiftChoice }) {
   assertEnrolled(student);
   const quote = await quoteMembership(library, plan, shiftChoice);
-  if (!quote.selections.length && (await libraryHasShifts(library._id))) {
+  if (!quote.selections.length && (quote.needsShift || (await libraryHasShifts(library._id)))) {
     throw ApiError.badRequest('Choose a shift for your membership', { code: 'SHIFT_REQUIRED' });
   }
   const price = quote.price;
@@ -653,7 +664,7 @@ export async function createMembershipRequest({ library, student, plan, method, 
     library: library._id,
     student: student._id,
     plan: plan._id,
-    planSnapshot: planSnapshot(plan),
+    planSnapshot: { ...planSnapshot(plan), ...(quote.selections.length ? { price } : {}) },
     startDate,
     endDate,
     status: 'pending',
@@ -682,7 +693,7 @@ export async function createMembershipRequest({ library, student, plan, method, 
       purpose: hasHistory ? 'renewal' : 'membership',
       actor: student,
       gateway,
-      description: quote.selections.length ? `${plan.name} plan - ${quote.selections.map((s) => s.shift.name).join(' + ')}` : undefined,
+      description: quote.selections.length ? `${quote.selections.map((s) => s.shift.name).join(' + ')} shift - ${plan.kind === 'duration' ? plan.name : `${plan.name} plan`}` : undefined,
       verification: method === 'upi' && price > 0 ? { status: 'awaiting_utr' } : undefined,
     });
     membership.payment = payment._id;

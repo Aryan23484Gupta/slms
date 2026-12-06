@@ -4,7 +4,8 @@ Shift-wise seats, memberships, attendance, change requests, payments and analyti
 
 ## How it works
 
-- **Shift**: a daily time window in the library's time zone (overnight shifts allowed), with a capacity, a price per 30 days and optionally a subset of seats. Price for a plan of N days = `round(price × N / 30)`; combined shifts are added up.
+- **Shift**: a daily time window in the library's time zone (overnight shifts allowed), with a capacity, a price per month and optionally a subset of seats.
+- **Pricing (no separate plans)**: Shift Management is where everything is priced. The owner sets each shift's monthly price and the **membership durations** students can choose (default 1, 3, 6 and 12 months, each with an optional discount %). Enrolling = shift + "how many months" dropdown; price = `round(price × months × (1 − discount/100))`, combined shifts added up. The old *Membership plans* screens are gone from the web and app; existing plan-based memberships keep working, and libraries that have not created a shift yet keep selling their existing plans.
 - **Booking**: every membership holds one `SeatReservation` per shift (seat optional). A seat can be used by different students in shifts that do not overlap. Capacity and seats are checked for the whole membership period, and every booking runs under a per-library lock (`locks` collection), so concurrent applications can never double-book a seat or exceed capacity.
 - **Enrollment**: when a library has active shifts, students must choose a shift (or several non-overlapping ones if *Allow combined shifts* is on) and may choose a seat. Inactive or full shifts cannot be chosen. The seat is held while the request is pending and confirmed when the librarian approves the payment (cash confirm or UPI/UTR verification); nothing activates before that.
 - **Payment**: the UPI amount, QR and UTR check use the shift price. Online (Razorpay) checkout is hidden for shift enrollments; cash and UPI with mandatory UTR remain.
@@ -29,14 +30,14 @@ cd mobile; npm install; npx expo start --android
 Tests (use a local or separate database, never the production one):
 
 ```powershell
-cd server; npm test                      # 97 tests, 19 of them for shifts (local MongoDB, *_test databases)
+cd server; npm test                      # 98 tests, 20 of them for shifts (local MongoDB, *_test databases)
 cd mobile; npm test
 ```
 
 ## Try the workflow
 
-1. Librarian → **Shift Management** → create Morning (06:00-12:00) and Evening (16:00-22:00) with capacity and price; optionally turn on *Allow combined shifts*.
-2. Student → **My Membership** → choose a plan → pick a shift and seat → pay by UPI and submit the UTR (or cash).
+1. Librarian → **Shift Management** → create Morning (06:00-12:00) and Evening (16:00-22:00) with capacity and monthly price; under **Membership durations** pick the month options and discounts; optionally turn on *Allow combined shifts*.
+2. Student → **My Membership** → **Choose shift & months** → pick the months, shift and seat → pay by UPI and submit the UTR (or cash).
 3. Librarian → **Payment verification** → approve → the membership becomes active with the shift and seat.
 4. Student → dashboard shows shift, timing, seat, price and expiry; **ID card** shows the shift.
 5. Scan the student's QR at **Entry & Exit** during the shift (outside it, entry is refused when timings are enforced). See **Shift Management → Attendance**.

@@ -89,7 +89,7 @@ export function PlanRow({ plan, right }) {
           {plan.seatType === 'fixed' ? <Badge tone="amber">Fixed seat</Badge> : null}
         </View>
         <AppText variant="small">
-          {durationLabel(plan.durationDays)} · {hours}
+          {plan.isShift ? 'per month' : durationLabel(plan.durationDays)} · {hours}
         </AppText>
         {plan.description ? <AppText variant="small">{plan.description}</AppText> : null}
         {plan.benefits?.length ? <AppText variant="small">{plan.benefits.map((b) => `• ${b}`).join('\n')}</AppText> : null}
@@ -105,7 +105,7 @@ export function PlanRow({ plan, right }) {
 export function PlansCard({ plans, payments }) {
   const methods = payments ? [payments.cash && 'cash at the desk', payments.upi && 'UPI (verified by the library)', payments.online && 'online payment'].filter(Boolean) : [];
   return (
-    <Card title="Membership plans">
+    <Card title={plans?.[0]?.isShift ? 'Shifts & prices' : 'Membership plans'}>
       {plans?.length ? plans.map((p, i) => <View key={p._id} style={i > 0 && styles.divided}><PlanRow plan={p} /></View>) : <AppText variant="small">This library has not published plans yet. Contact the library for prices.</AppText>}
       {methods.length ? <AppText variant="tiny" style={styles.payBy}>Pay by: {methods.join(', ')}</AppText> : null}
     </Card>

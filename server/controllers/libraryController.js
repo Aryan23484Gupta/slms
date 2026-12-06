@@ -1,4 +1,5 @@
 import { Announcement, Library, MembershipPlan, Seat, SEAT_SORT, User } from '../models/index.js';
+import { publicOffers } from '../services/durations.js';
 import { ApiError } from '../utils/ApiError.js';
 import { escapeRegex, getPagination, getSort, isObjectId, searchRegex, sendPaginated, sendSuccess } from '../utils/http.js';
 import { audit } from '../services/audit.js';
@@ -105,13 +106,12 @@ async function findVisibleLibrary(req) {
 
 export async function getLibrary(req, res) {
   const library = await findVisibleLibrary(req);
-  const plans = await MembershipPlan.find(purchasablePlanFilter(library._id))
-    .sort({ durationDays: 1, price: 1 })
-    .select('name durationDays price description seatType accessRules benefits')
-    .lean();
+  const offers = await publicOffers(library._id);
   return sendSuccess(res, {
     ...toPublicLibrary(library, { includeStatus: canSeeUnlisted(req.user, library) }),
-    plans,
+    plans: offers.plans,
+    offerMode: offers.mode,
+    durations: offers.durations,
     isOpenNow: isLibraryOpen(library),
   });
 }

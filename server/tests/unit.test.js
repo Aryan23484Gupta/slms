@@ -388,3 +388,21 @@ describe('HTTP layer (no database required)', () => {
     assert.equal(res.status, 400);
   });
 });
+
+describe('keep-alive', () => {
+  test('URL comes from KEEP_ALIVE_URL or Render, and can be turned off', async () => {
+    const { keepAliveUrl, keepAliveMinutes, pingOnce } = await import('../services/keepAlive.js');
+    assert.equal(keepAliveUrl({}), null);
+    assert.equal(keepAliveUrl({ RENDER_EXTERNAL_URL: 'https://slms.onrender.com/' }), 'https://slms.onrender.com/api/health');
+    assert.equal(keepAliveUrl({ RENDER_EXTERNAL_URL: 'https://a.onrender.com', KEEP_ALIVE_URL: 'https://b.example/ping' }), 'https://b.example/ping');
+    assert.equal(keepAliveUrl({ RENDER_EXTERNAL_URL: 'https://a.onrender.com', KEEP_ALIVE: 'false' }), null);
+    assert.equal(keepAliveMinutes({}), 10);
+    assert.equal(keepAliveMinutes({ KEEP_ALIVE_MINUTES: '30' }), 14, 'never longer than Render sleep time');
+    const ok = await pingOnce('https://x.test/api/health', async () => ({ ok: true, status: 200 }));
+    assert.equal(ok.ok, true);
+    const fail = await pingOnce('https://x.test/api/health', async () => {
+      throw new Error('down');
+    });
+    assert.equal(fail.ok, false);
+  });
+});

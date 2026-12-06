@@ -8,7 +8,6 @@ import { KEYS, storage } from '../../../lib/storage';
 import { colors, radius } from '../../../theme';
 import { QrCode } from '../../../components/QrCode';
 import { SunIcon } from '../../../components/icons';
-import { OfflineBanner } from '../../../components/OfflineBanner';
 import { AppText, Banner, Loading, Screen } from '../../../components/ui';
 
 /** Turns the screen to full brightness while the QR code is shown, then puts it back. */
@@ -68,7 +67,6 @@ export default function MyQr() {
 
   return (
     <Screen tabs onRefresh={offline ? undefined : load}>
-      <OfflineBanner />
       <View style={styles.card}>
         {payload ? (
           <View style={styles.qrFrame}>
