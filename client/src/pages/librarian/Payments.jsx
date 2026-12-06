@@ -22,8 +22,10 @@ export default function Payments() {
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState(params.get('status') || '');
   const [method, setMethod] = useState('');
-  const [useRange, setUseRange] = useState(false);
-  const [range, setRange] = useState({ preset: 'month', ...rangeFor('month') });
+  // The dashboard's "Today's revenue" card links here with ?range=today.
+  const linkedToday = params.get('range') === 'today';
+  const [useRange, setUseRange] = useState(linkedToday);
+  const [range, setRange] = useState(linkedToday ? { preset: 'today', ...rangeFor('today') } : { preset: 'month', ...rangeFor('month') });
   const [search, setSearch] = useState('');
   const debounced = useDebounce(search);
   const [page, setPage] = useState(1);

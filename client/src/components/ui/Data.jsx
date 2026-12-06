@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from 'lucide-react';
 import { assetUrl } from '../../services/api.js';
 import { capitalize, initials } from '../../utils/format.js';
@@ -93,10 +94,12 @@ export function Card({ title, description, actions, children, className = '', bo
   );
 }
 
-export function StatCard({ label, value, icon: Icon, hint, tone = 'blue', loading }) {
+/** A number on the dashboard. With `to` the whole card links to the matching page. */
+export function StatCard({ label, value, icon: Icon, hint, tone = 'blue', loading, to }) {
   const iconTone = { blue: 'bg-blue-50 text-primary', green: 'bg-green-50 text-success', amber: 'bg-amber-50 text-amber-600', red: 'bg-red-50 text-danger', slate: 'bg-slate-100 text-slate-600', violet: 'bg-violet-50 text-violet-600' }[tone];
+  const Box = to ? Link : 'div';
   return (
-    <div className="card flex items-start gap-3 p-4">
+    <Box {...(to ? { to } : {})} className={`card flex items-start gap-3 p-4 ${to ? 'transition-colors hover:border-primary/40 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none' : ''}`}>
       {Icon && (
         <div className={`shrink-0 rounded-lg p-2 ${iconTone}`}>
           <Icon className="size-5" aria-hidden />
@@ -107,7 +110,7 @@ export function StatCard({ label, value, icon: Icon, hint, tone = 'blue', loadin
         {loading ? <Skeleton className="mt-1.5 h-6 w-16" /> : <p className="mt-0.5 text-xl font-semibold text-slate-900">{value}</p>}
         {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
       </div>
-    </div>
+    </Box>
   );
 }
 

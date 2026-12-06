@@ -5,7 +5,7 @@ import api, { getErrorMessage } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { usePagedList } from '../../hooks/useFetch';
 import { shareReceipt } from '../../lib/files';
-import { formatCurrency, formatDate } from '../../lib/format';
+import { formatCurrency, formatDate, todayKey } from '../../lib/format';
 import { WalletIcon } from '../../components/icons';
 import { GroupedList } from '../../components/GroupedList';
 import { PaymentRow, hasReceipt } from '../../components/PaymentRow';
@@ -89,15 +89,21 @@ export default function LibrarianPayments() {
   const params = useLocalSearchParams();
   const navigation = useNavigation();
   const toast = useToast();
-  const [view, setView] = useState('pending');
+  // "Collected today" on the home screen opens the payments received today.
+  const today = params.range === 'today';
+  const [view, setView] = useState(today ? 'all' : 'pending');
   const [confirming, setConfirming] = useState(null);
-  const query = useMemo(() => ({ status: view === 'pending' ? 'pending' : undefined, student: params.student || undefined }), [view, params.student]);
+  const query = useMemo(
+    () => (today ? { from: todayKey(), to: todayKey() } : { status: view === 'pending' ? 'pending' : undefined, student: params.student || undefined }),
+    [today, view, params.student],
+  );
   const list = usePagedList('/payments', query);
   const summary = list.extra?.summary;
 
   useEffect(() => {
-    if (params.name) navigation.setOptions({ title: `Payments · ${params.name}` });
-  }, [params.name, navigation]);
+    if (today) navigation.setOptions({ title: 'Collected today' });
+    else if (params.name) navigation.setOptions({ title: `Payments · ${params.name}` });
+  }, [today, params.name, navigation]);
 
   const needsUtrCheck = (p) => p.status === 'pending' && p.method === 'upi' && p.verification?.status === 'submitted';
   const verify = (p) => router.push({ pathname: '/librarian/verification', params: { payment: p._id } });
@@ -125,11 +131,11 @@ export default function LibrarianPayments() {
         list={list}
         header={
           <>
-            <Segmented options={VIEWS} value={view} onChange={setView} />
+            {today ? null : <Segmented options={VIEWS} value={view} onChange={setView} />}
             {summary ? (
               <AppText variant="small">
                 {summary.count} {summary.count === 1 ? 'payment' : 'payments'} · {formatCurrency(summary.amount)}
-                {view === 'pending' ? ' due' : ''}
+                {today ? ` received today${summary.refunded ? ` · ${formatCurrency(summary.refunded)} refunded` : ''}` : view === 'pending' ? ' due' : ''}
               </AppText>
             ) : null}
           </>
@@ -152,7 +158,7 @@ export default function LibrarianPayments() {
             ) : null}
           </View>
         )}
-        empty={<EmptyState icon={WalletIcon} title={view === 'pending' ? 'Nothing to confirm' : 'No payments yet'} message={view === 'pending' ? 'Cash and UPI requests from students appear here.' : undefined} />}
+        empty={<EmptyState icon={WalletIcon} title={today ? 'No payments received today' : view === 'pending' ? 'Nothing to confirm' : 'No payments yet'} message={view === 'pending' ? 'Cash and UPI requests from students appear here.' : undefined} />}
       />
       <ConfirmSheet
         payment={confirming}

@@ -74,6 +74,9 @@ export default function LibrarianDashboard() {
             <Button variant="secondary" icon={RefreshCw} onClick={refetch} loading={loading && Boolean(data)}>
               Refresh
             </Button>
+            <Button as={Link} to="/librarian/students?new=1" variant="secondary" icon={UserPlus}>
+              Add student
+            </Button>
             <Button as={Link} to="/librarian/attendance" icon={ScanLine}>
               Check-in desk
             </Button>
@@ -110,28 +113,28 @@ export default function LibrarianDashboard() {
       )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <StatCard label="Registered students" value={formatCompact(s.totalStudents)} icon={Users} loading={!data} hint={data ? `${s.activeAccounts} active accounts` : undefined} />
-        <StatCard label="Present now" value={s.presentNow} icon={UserCheck} tone="green" loading={!data} />
+        <StatCard to="/librarian/students" label="Registered students" value={formatCompact(s.totalStudents)} icon={Users} loading={!data} hint={data ? `${s.activeAccounts} active accounts` : undefined} />
+        <StatCard to="/librarian/attendance" label="Present now" value={s.presentNow} icon={UserCheck} tone="green" loading={!data} />
         <StatCard label="Today's visitors" value={s.todayVisitors} icon={LogIn} loading={!data} />
-        <StatCard label="Total seats" value={s.totalSeats} icon={Armchair} tone="slate" loading={!data} hint={data ? `${s.reservedSeats} reserved · ${s.maintenanceSeats} blocked` : undefined} />
-        <StatCard label="Occupied seats" value={s.occupiedSeats} icon={Armchair} tone="blue" loading={!data} />
-        <StatCard label="Available seats" value={s.availableSeats} icon={Armchair} tone="green" loading={!data} />
-        <StatCard label="Active memberships" value={s.activeMemberships} icon={IdCard} tone="violet" loading={!data} />
-        <StatCard label="Expired memberships" value={s.expiredMemberships} icon={CalendarClock} tone="red" loading={!data} hint="Not yet renewed" />
-        <StatCard label="Today's revenue" value={formatCurrency(s.todayRevenue)} icon={IndianRupee} tone="green" loading={!data} />
+        <StatCard to="/librarian/seats" label="Total seats" value={s.totalSeats} icon={Armchair} tone="slate" loading={!data} hint={data ? `${s.reservedSeats} reserved · ${s.maintenanceSeats} blocked` : undefined} />
+        <StatCard to="/librarian/seats" label="Occupied seats" value={s.occupiedSeats} icon={Armchair} tone="blue" loading={!data} />
+        <StatCard to="/librarian/seats" label="Available seats" value={s.availableSeats} icon={Armchair} tone="green" loading={!data} />
+        <StatCard to="/librarian/students?membership=active" label="Active memberships" value={s.activeMemberships} icon={IdCard} tone="violet" loading={!data} />
+        <StatCard to="/librarian/students?membership=expired" label="Expired memberships" value={s.expiredMemberships} icon={CalendarClock} tone="red" loading={!data} hint="Not yet renewed" />
+        <StatCard to="/librarian/payments?range=today" label="Today's revenue" value={formatCurrency(s.todayRevenue)} icon={IndianRupee} tone="green" loading={!data} />
         <StatCard label="This month's revenue" value={formatCurrency(s.monthlyRevenue)} icon={Wallet} tone="green" loading={!data} />
       </div>
       <h2 className="mt-6 mb-3 text-sm font-semibold text-slate-700">Memberships & payment verification</h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <StatCard label="Active students" value={s.activeStudents} icon={UserCheck} tone="green" loading={!data} hint={data && s.removedStudents ? `${s.removedStudents} removed` : undefined} />
-        <StatCard label="Expired students" value={s.expiredStudents} icon={CalendarClock} tone="red" loading={!data} />
+        <StatCard to="/librarian/students?membership=active" label="Active students" value={s.activeStudents} icon={UserCheck} tone="green" loading={!data} hint={data && s.removedStudents ? `${s.removedStudents} removed` : undefined} />
+        <StatCard to="/librarian/students?membership=expired" label="Expired students" value={s.expiredStudents} icon={CalendarClock} tone="red" loading={!data} />
         <StatCard label="Cancelled memberships" value={s.cancelledMemberships} icon={XCircle} tone="slate" loading={!data} />
-        <StatCard label="Pending applications" value={s.pendingApplications} icon={Hourglass} tone="amber" loading={!data} />
-        <StatCard label="Pending verifications" value={s.pendingVerifications} icon={ShieldCheck} tone="amber" loading={!data} hint={data && s.awaitingUtr ? `${s.awaitingUtr} awaiting UTR` : undefined} />
+        <StatCard to="/librarian/memberships?tab=requests" label="Pending applications" value={s.pendingApplications} icon={Hourglass} tone="amber" loading={!data} />
+        <StatCard to="/librarian/payments/verification" label="Pending verifications" value={s.pendingVerifications} icon={ShieldCheck} tone="amber" loading={!data} hint={data && s.awaitingUtr ? `${s.awaitingUtr} awaiting UTR` : undefined} />
         <StatCard label="Approved UPI payments" value={s.approvedPayments} icon={CheckCircle2} tone="green" loading={!data} />
         <StatCard label="Rejected UPI payments" value={s.rejectedPayments} icon={XCircle} tone="red" loading={!data} />
         <StatCard label="Total revenue" value={formatCurrency(s.totalRevenue)} icon={IndianRupee} tone="green" loading={!data} hint="All time, after refunds" />
-        <StatCard label="Removed students" value={s.removedStudents} icon={UserMinus} tone="slate" loading={!data} />
+        <StatCard to="/librarian/students?enrollment=removed" label="Removed students" value={s.removedStudents} icon={UserMinus} tone="slate" loading={!data} />
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">

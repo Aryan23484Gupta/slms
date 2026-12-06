@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { usePagedList, useDebounce } from '../../../hooks/useFetch';
 import { colors } from '../../../theme';
 import { formatDate } from '../../../lib/format';
@@ -22,7 +22,12 @@ const FILTERS = [
 
 export default function Students() {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('');
+  // The home screen cards open this list with ?filter=active or ?filter=all.
+  const { filter: linked } = useLocalSearchParams();
+  const [filter, setFilter] = useState(linked && linked !== 'all' ? String(linked) : '');
+  useEffect(() => {
+    if (linked) setFilter(linked === 'all' ? '' : String(linked));
+  }, [linked]);
   const search = useDebounce(query.trim(), 350);
   // "Removed" is an enrollment filter; the others filter by membership status.
   const params = useMemo(

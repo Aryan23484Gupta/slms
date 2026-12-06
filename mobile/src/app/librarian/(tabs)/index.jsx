@@ -5,7 +5,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useFetch } from '../../../hooks/useFetch';
 import { colors } from '../../../theme';
 import { formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus } from '../../../lib/format';
-import { ArmchairIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UsersIcon, WalletIcon } from '../../../components/icons';
+import { ArmchairIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UserPlusIcon, UsersIcon, WalletIcon } from '../../../components/icons';
 import { BarChart } from '../../../components/BarChart';
 import { LibraryStatusBanner } from '../../../components/LibraryStatusBanner';
 import { AppText, Avatar, Banner, Button, Card, EmptyState, ErrorState, IconButton, Screen, Stat, StatGrid, StatusBadge } from '../../../components/ui';
@@ -33,8 +33,8 @@ export default function LibrarianHome() {
         <Button icon={ScanLineIcon} size="lg" onPress={() => router.push('/librarian/scan')} style={styles.flex}>
           Scan QR
         </Button>
-        <Button icon={DoorOpenIcon} size="lg" variant="secondary" onPress={() => router.push('/librarian/inside')} style={styles.flex}>
-          Inside{s ? ` (${s.presentNow})` : ''}
+        <Button icon={UserPlusIcon} size="lg" variant="secondary" onPress={() => router.push('/librarian/add-student')} style={styles.flex}>
+          Add student
         </Button>
       </View>
 
@@ -61,16 +61,16 @@ export default function LibrarianHome() {
 
       <StatGrid>
         <Stat label="Inside now" icon={DoorOpenIcon} tone="green" value={s ? String(s.presentNow) : '-'} hint={s ? `${s.todayVisitors} visited today` : undefined} onPress={() => router.push('/librarian/inside')} />
-        <Stat label="Free seats" icon={ArmchairIcon} tone="blue" value={s ? `${s.availableSeats}` : '-'} hint={s ? `of ${s.totalSeats} · ${s.occupiedSeats} occupied` : undefined} />
-        <Stat label="Active members" icon={IdCardIcon} tone="violet" value={s ? String(s.activeMemberships) : '-'} hint={s ? `${s.totalStudents} students · ${s.expiredMemberships} expired` : undefined} onPress={() => router.push('/librarian/students')} />
+        <Stat label="Free seats" icon={ArmchairIcon} tone="blue" value={s ? `${s.availableSeats}` : '-'} hint={s ? `of ${s.totalSeats} · ${s.occupiedSeats} occupied` : undefined} onPress={() => router.push('/librarian/seats')} />
+        <Stat label="Active members" icon={IdCardIcon} tone="violet" value={s ? String(s.activeMemberships) : '-'} hint={s ? `${s.totalStudents} students · ${s.expiredMemberships} expired` : undefined} onPress={() => router.navigate({ pathname: '/librarian/students', params: { filter: 'active' } })} />
         <Stat label="Pending dues" icon={WalletIcon} tone={s?.pendingPayments?.count ? 'amber' : 'green'} value={s ? formatCurrency(s.pendingPayments.amount) : '-'} hint={s ? `${s.pendingPayments.count} to confirm` : undefined} onPress={() => router.push('/librarian/payments')} />
-        <Stat label="Collected today" icon={CreditCardIcon} tone="green" value={s ? formatCurrency(s.todayRevenue) : '-'} hint={s ? `${formatCurrency(s.monthlyRevenue)} this month` : undefined} />
-        <Stat label="Students" icon={UsersIcon} tone="gray" value={s ? String(s.totalStudents) : '-'} hint={s ? `${s.activeAccounts} active accounts` : undefined} />
+        <Stat label="Collected today" icon={CreditCardIcon} tone="green" value={s ? formatCurrency(s.todayRevenue) : '-'} hint={s ? `${formatCurrency(s.monthlyRevenue)} this month` : undefined} onPress={() => router.push({ pathname: '/librarian/payments', params: { range: 'today' } })} />
+        <Stat label="Students" icon={UsersIcon} tone="gray" value={s ? String(s.totalStudents) : '-'} hint={s ? `${s.activeAccounts} active accounts` : undefined} onPress={() => router.navigate({ pathname: '/librarian/students', params: { filter: 'all' } })} />
       </StatGrid>
 
       <AppText variant="label">Memberships & payments</AppText>
       <StatGrid>
-        <Stat label="Active students" icon={UsersIcon} tone="green" value={s ? String(s.activeStudents) : '-'} hint={s ? `${s.expiredStudents} expired · ${s.removedStudents} removed` : undefined} onPress={() => router.push('/librarian/students')} />
+        <Stat label="Active students" icon={UsersIcon} tone="green" value={s ? String(s.activeStudents) : '-'} hint={s ? `${s.expiredStudents} expired · ${s.removedStudents} removed` : undefined} onPress={() => router.navigate({ pathname: '/librarian/students', params: { filter: 'active' } })} />
         <Stat label="Pending applications" icon={HourglassIcon} tone="amber" value={s ? String(s.pendingApplications) : '-'} hint={s ? `${s.cancelledMemberships} cancelled memberships` : undefined} onPress={() => router.push('/librarian/requests')} />
         <Stat label="To verify (UPI)" icon={ShieldCheckIcon} tone="amber" value={s ? String(s.pendingVerifications) : '-'} hint={s ? `${s.awaitingUtr} awaiting UTR` : undefined} onPress={() => router.push('/librarian/verification')} />
         <Stat label="Approved / rejected" icon={CircleCheckIcon} tone="green" value={s ? `${s.approvedPayments} / ${s.rejectedPayments}` : '-'} hint="UPI payments" onPress={() => router.push('/librarian/verification')} />
