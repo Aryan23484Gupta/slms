@@ -17,6 +17,12 @@ const attendanceSchema = new Schema(
     durationMinutes: { type: Number, default: 0, min: 0 },
     status: { type: String, enum: ['in', 'out'], default: 'in' },
     method: { type: String, enum: ['qr', 'manual'], default: 'manual' },
+    // Shift the visit belongs to (shift-wise memberships). A student has one attendance record per shift
+    // per day: leaving and coming back in the same shift re-opens that record (see `resumedAt`).
+    shift: { type: Schema.Types.ObjectId, ref: 'Shift' },
+    shiftName: String,
+    resumedAt: Date,
+    visits: { type: Number, default: 1, min: 1 },
     seat: { type: Schema.Types.ObjectId, ref: 'Seat' },
     seatNumber: String,
     checkedInBy: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -32,6 +38,10 @@ attendanceSchema.index({ library: 1, status: 1, checkIn: -1 });
 attendanceSchema.index({ library: 1, updatedAt: -1 });
 // Database-level guard: a student can have only one open session at a time.
 attendanceSchema.index({ student: 1 }, { unique: true, partialFilterExpression: { status: 'in' } });
+
+// No duplicate check-ins: one record per student, shift and day.
+attendanceSchema.index({ student: 1, shift: 1, date: 1 }, { unique: true, partialFilterExpression: { shift: { $type: 'objectId' } } });
+attendanceSchema.index({ library: 1, shift: 1, date: 1 });
 
 attendanceSchema.set('toJSON', { versionKey: false });
 

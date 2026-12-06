@@ -4,7 +4,8 @@ import path from 'node:path';
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
 import QRCode from 'qrcode';
 import { jsPDF } from 'jspdf';
-import { User } from '../models/index.js';
+import { Seat, User } from '../models/index.js';
+import { shiftTimeText } from './shifts.js';
 import { config } from '../config/env.js';
 import { formatDate } from '../utils/dates.js';
 import { publicUploadPath } from '../middleware/upload.js';
@@ -29,7 +30,7 @@ function ensureFonts() {
   fontsReady = true;
 }
 
-export const CARD_STATUSES = ['active', 'expired', 'cancelled', 'inactive'];
+export const CARD_STATUSES = ['active', 'suspended', 'expired', 'cancelled', 'inactive'];
 
 /** Human-friendly unique membership ID: <library join code>-<zero-padded member number>. */
 export function membershipCode(library, student) {
@@ -52,6 +53,7 @@ export function cardStatus(student, now = new Date()) {
   if (!student || !student.isActive || student.enrollment?.status === 'removed') return 'inactive';
   const m = student.membership || {};
   if (m.status === 'active') return m.endDate && new Date(m.endDate) < now ? 'expired' : 'active';
+  if (m.status === 'suspended') return 'suspended';
   if (m.status === 'expired') return 'expired';
   if (m.status === 'cancelled') return 'cancelled';
   return 'inactive';
@@ -98,6 +100,13 @@ export async function idCardData({ library, student, locationText }) {
   const status = cardStatus(student);
   const m = student.membership || {};
   const tz = library.timezone;
+  const current = ['active', 'upcoming', 'suspended', 'pending'].includes(m.status);
+  const shifts = current ? m.shifts || [] : [];
+  let seatNumber = shifts.map((s) => s.seatNumber).filter(Boolean).join(', ') || null;
+  if (!seatNumber && current) {
+    const seat = await Seat.findOne({ library: library._id, reservedFor: student._id }).select('number').lean();
+    seatNumber = seat?.number || null;
+  }
   return {
     libraryName: library.name,
     libraryLogo: library.logo || null,
@@ -109,6 +118,10 @@ export async function idCardData({ library, student, locationText }) {
     membershipId: membershipCode(library, student),
     memberNo: student.memberNo,
     planName: m.planName || null,
+    seatNumber,
+    shiftName: shifts.length ? shifts.map((s) => s.name).join(' + ') : current ? 'Full day' : null,
+    shiftTiming: shifts.length ? shifts.map((s) => shiftTimeText(s)).join(', ') : null,
+    shifts: shifts.map((s) => ({ name: s.name, startTime: s.startTime, endTime: s.endTime, timeText: shiftTimeText(s), seatNumber: s.seatNumber || null })),
     startDate: m.startDate || null,
     endDate: m.endDate || null,
     startDateText: m.startDate ? formatDate(m.startDate, tz) : '-',
@@ -130,6 +143,7 @@ const MUTED = '#64748b';
 const STATUS_STYLE = {
   active: { label: 'ACTIVE', bg: '#dcfce7', fg: '#15803d' },
   expired: { label: 'EXPIRED', bg: '#fee2e2', fg: '#b91c1c' },
+  suspended: { label: 'SUSPENDED', bg: '#ffedd5', fg: '#c2410c' },
   cancelled: { label: 'CANCELLED', bg: '#f1f5f9', fg: '#475569' },
   inactive: { label: 'INACTIVE', bg: '#fef3c7', fg: '#b45309' },
 };
@@ -280,19 +294,25 @@ export async function renderIdCardPng(data) {
   const dx = 290;
   const detailsWidth = 430;
   fitText(ctx, data.studentName, dx, 222, detailsWidth, { size: 38, min: 22, family: 'CardSansBold' });
+  // Two columns: ID / mobile, shift / seat, shift timing (full width), valid from / valid till.
+  const half = (detailsWidth - 20) / 2;
   const rows = [
-    ['Membership ID', data.membershipId],
-    ['Mobile', data.mobile ? `+91 ${data.mobile}` : '-'],
-    ['Valid from', data.startDateText],
-    ['Valid till', data.endDateText],
+    [['Membership ID', data.membershipId], ['Mobile', data.mobile ? `+91 ${data.mobile}` : '-']],
+    [['Shift', data.shiftName || '-'], ['Seat', data.seatNumber || '-']],
+    [['Shift timing', data.shiftTiming || (data.shiftName ? 'Library hours' : '-')]],
+    [['Valid from', data.startDateText], ['Valid till', data.endDateText]],
   ];
-  let ry = 270;
-  for (const [label, value] of rows) {
-    ctx.fillStyle = MUTED;
-    ctx.font = '17px CardSansSemi';
-    ctx.fillText(label.toUpperCase(), dx, ry);
-    fitText(ctx, value, dx, ry + 30, detailsWidth, { size: 26, min: 16, family: 'CardSansSemi' });
-    ry += 66;
+  let ry = 262;
+  for (const row of rows) {
+    row.forEach(([label, value], i) => {
+      const x = dx + i * (half + 20);
+      const width = row.length === 1 ? detailsWidth : half;
+      ctx.fillStyle = MUTED;
+      ctx.font = '16px CardSansSemi';
+      ctx.fillText(label.toUpperCase(), x, ry);
+      fitText(ctx, value, x, ry + 28, width, { size: 24, min: 14, family: 'CardSansSemi' });
+    });
+    ry += 64;
   }
   // Status pill.
   const st = STATUS_STYLE[data.status] || STATUS_STYLE.inactive;

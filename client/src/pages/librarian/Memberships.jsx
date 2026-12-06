@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { IdCard, Pencil, Plus, RefreshCcw, Search } from 'lucide-react';
+import { IdCard, Pencil, Plus, Search } from 'lucide-react';
 import api, { getErrorMessage, getFieldErrors } from '../../services/api.js';
 import { useDebounce, useFetch } from '../../hooks/useFetch.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { ConfirmPaymentDialog, MembershipDialog } from '../../components/BillingDialogs.jsx';
+import { MembershipActions } from '../../components/MembershipShiftDialogs.jsx';
 import {
   Badge,
   Button,
@@ -247,6 +248,7 @@ const STATUS_FILTERS = [
   { value: 'active', label: 'Active now' },
   { value: 'expiring', label: 'Expiring in 7 days' },
   { value: 'upcoming', label: 'Starting later' },
+  { value: 'suspended', label: 'Suspended' },
   { value: 'expired', label: 'Expired' },
   { value: 'cancelled', label: 'Cancelled' },
   { value: '', label: 'All' },
@@ -258,8 +260,11 @@ function MembershipsTab() {
   const debounced = useDebounce(search);
   const [page, setPage] = useState(1);
   const [renewing, setRenewing] = useState(null);
-  useEffect(() => setPage(1), [status, debounced]);
-  const params = { status: status || undefined, search: debounced || undefined };
+  const [shift, setShift] = useState('');
+  const shiftList = useFetch('/shifts');
+  const shifts = shiftList.data?.shifts || [];
+  useEffect(() => setPage(1), [status, debounced, shift]);
+  const params = { status: status || undefined, search: debounced || undefined, shift: shift || undefined };
   const { data, pagination, loading, refetch } = useFetch('/memberships', { ...params, page, limit: 20 });
   const columns = [
     {
@@ -273,6 +278,23 @@ function MembershipsTab() {
     },
     { key: 'plan', header: 'Plan', render: (m) => m.planSnapshot?.name },
     { key: 'type', header: 'Type', render: (m) => capitalize(m.type) },
+    {
+      key: 'shift',
+      header: 'Shift / seat',
+      render: (m) =>
+        m.shifts?.length ? (
+          <div className="space-y-0.5">
+            {m.shifts.map((s) => (
+              <p key={String(s.shift)} className="text-sm">
+                {s.name}
+                <span className="text-xs text-slate-500">{s.seatNumber ? ` · seat ${s.seatNumber}` : ' · no seat'}</span>
+              </p>
+            ))}
+          </div>
+        ) : (
+          <span className="text-xs text-slate-500">Whole day</span>
+        ),
+    },
     { key: 'start', header: 'Start', render: (m) => formatDate(m.startDate) },
     { key: 'end', header: 'End', render: (m) => formatDate(m.endDate) },
     { key: 'amount', header: 'Amount', render: (m) => formatCurrency(m.amount) },
@@ -281,22 +303,19 @@ function MembershipsTab() {
     {
       key: 'actions',
       header: '',
-      render: (m) =>
-        ['active', 'expired'].includes(m.status) && (
-          <Button size="xs" variant="secondary" icon={RefreshCcw} onClick={() => setRenewing({ ...m.student, membership: { plan: m.plan } })}>
-            Renew
-          </Button>
-        ),
+      className: 'text-right',
+      render: (m) => <MembershipActions membership={m} onChanged={refetch} onRenew={() => setRenewing({ ...m.student, membership: { plan: m.plan } })} />,
     },
   ];
   return (
     <Card flush>
       <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-center">
-        <Input icon={Search} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by student name" aria-label="Search memberships" className="flex-1" />
+        <Input icon={Search} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name, membership ID or mobile" aria-label="Search memberships" className="flex-1" />
         <Select value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS_FILTERS} aria-label="Status" className="md:w-52" />
+        {shifts.length > 0 && <Select value={shift} onChange={(e) => setShift(e.target.value)} options={[{ value: '', label: 'All shifts' }, ...shifts.map((s) => ({ value: s._id, label: s.name }))]} aria-label="Shift" className="md:w-44" />}
         <ExportButtons url="/memberships" params={params} filename="memberships" />
       </div>
-      <DataTable columns={columns} rows={data || []} loading={loading} minWidth={900} empty={<EmptyState icon={IdCard} title="No memberships in this view" />} />
+      <DataTable columns={columns} rows={data || []} loading={loading} minWidth={1050} empty={<EmptyState icon={IdCard} title="No memberships in this view" />} />
       <Pagination pagination={pagination} onPageChange={setPage} />
       <MembershipDialog open={Boolean(renewing)} mode="renew" student={renewing} onClose={() => setRenewing(null)} onDone={refetch} />
     </Card>

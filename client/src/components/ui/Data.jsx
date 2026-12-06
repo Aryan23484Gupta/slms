@@ -38,6 +38,10 @@ const STATUS_TONES = {
   pending_verification: 'amber',
   awaiting_payment: 'amber',
   removed: 'red',
+  booked: 'blue',
+  present: 'green',
+  left: 'slate',
+  absent: 'red',
 };
 
 const STATUS_LABELS = {
@@ -48,6 +52,10 @@ const STATUS_LABELS = {
   pending_verification: 'Pending verification',
   awaiting_payment: 'Awaiting payment',
   removed: 'Removed',
+  booked: 'Booked',
+  present: 'Present',
+  left: 'Left',
+  absent: 'Absent',
 };
 
 export function Badge({ tone = 'slate', children, dot = false, className = '' }) {

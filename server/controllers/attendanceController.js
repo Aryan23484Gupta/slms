@@ -6,18 +6,34 @@ import { checkIn, checkOut, scanAction } from '../services/attendance.js';
 import { parseQrPayload } from '../services/qr.js';
 import { studentAttendanceSummary } from '../services/stats.js';
 import { sendTableExport } from '../services/documents.js';
-import { cardStatus, isCardToken } from '../services/idCard.js';
+import { cardStatus, isCardToken, memberNoFromCode, membershipCode } from '../services/idCard.js';
+import { escapeRegex } from '../utils/http.js';
+import { Shift, StudentMembership } from '../models/index.js';
+import { HOLDING_STATUSES, SHIFT_SORT, shiftTimeText } from '../services/shifts.js';
+import { endOfDay, startOfDay } from '../utils/dates.js';
+
+/** Name, mobile, student ID, member number or membership ID ("HQ7K2M-0012") search. */
+export function studentSearchOr(library, term) {
+  const text = String(term || '').trim();
+  const or = [{ name: searchRegex(text) }, { studentId: searchRegex(text) }];
+  const digits = text.replace(/\D/g, '');
+  if (digits.length >= 4) or.push({ mobile: { $regex: escapeRegex(digits) } });
+  if (/^\d{1,9}$/.test(text)) or.push({ memberNo: Number(text) });
+  const fromCode = memberNoFromCode(library, text);
+  if (fromCode) or.push({ memberNo: fromCode });
+  return or;
+}
 import { findLibraryStudent, studentView } from './studentController.js';
 
 function describe(result, student, library) {
-  const { action, attendance, seat, membership } = result;
+  const { action, attendance, seat, membership, shift } = result;
   let warning;
   if (action === 'check-in' && membership) {
     const msLeft = new Date(membership.endDate) - Date.now();
     if (msLeft < 0) warning = 'Membership has expired - entry allowed within the grace period. Please renew.';
     else if (msLeft < 3 * DAY_MS) warning = `Membership expires on ${formatDate(membership.endDate, library.timezone)}.`;
   }
-  const seatText = seat ? ` - Seat ${seat.number}` : '';
+  const seatText = `${shift ? ` - ${shift.name} shift` : ''}${seat ? ` - Seat ${seat.number}` : ''}`;
   const message =
     action === 'check-in'
       ? `${student.name} checked in at ${formatTime(attendance.checkIn, library.timezone)}${seatText}`
@@ -30,6 +46,7 @@ function describe(result, student, library) {
       attendance,
       seat: seat ? { _id: seat._id, number: seat.number, floor: seat.floor, room: seat.room } : attendance.seatNumber ? { number: attendance.seatNumber } : null,
       membership: membership ? { planName: membership.planSnapshot?.name, endDate: membership.endDate } : null,
+      shift: shift ? { _id: shift.shift, name: shift.name, startTime: shift.startTime, endTime: shift.endTime, timeText: shiftTimeText(shift) } : attendance.shiftName ? { _id: attendance.shift, name: attendance.shiftName } : null,
       warning,
     },
   };
@@ -37,7 +54,7 @@ function describe(result, student, library) {
 
 export async function manualCheckIn(req, res) {
   const student = await findLibraryStudent(req.libraryId, req.body.studentId);
-  const result = await checkIn({ library: req.library, student, method: 'manual', actor: req.user, seatId: req.body.seatId });
+  const result = await checkIn({ library: req.library, student, method: 'manual', actor: req.user, seatId: req.body.seatId, shiftId: req.body.shiftId });
   const { message, data } = describe(result, student, req.library);
   return sendSuccess(res, data, message, 201);
 }
@@ -60,6 +77,7 @@ export function cardTokenFromScan(text) {
 const CARD_REFUSAL = {
   expired: (name) => `${name}'s membership has expired`,
   cancelled: (name) => `${name}'s membership was cancelled`,
+  suspended: (name) => `${name}'s membership is suspended`,
   inactive: (name) => `${name} has no active membership`,
   deactivated: (name) => `${name}'s account is deactivated`,
 };
@@ -92,7 +110,7 @@ async function scanIdCard(req, res, token) {
       });
     }
   }
-  const result = await scanAction({ library: req.library, student, requested, actor: req.user, seatId: req.body.seatId });
+  const result = await scanAction({ library: req.library, student, requested, actor: req.user, seatId: req.body.seatId, shiftId: req.body.shiftId });
   const { message, data } = describe(result, student, req.library);
   return sendSuccess(res, { ...data, source: 'id-card' }, message, result.action === 'check-in' ? 201 : 200);
 }
@@ -110,7 +128,7 @@ export async function scanQr(req, res) {
   if ((student.qrVersion || 1) !== parsed.version) {
     throw ApiError.badRequest('This QR code has been replaced. Ask the student to open their latest QR code.', { code: 'QR_REVOKED' });
   }
-  const result = await scanAction({ library: req.library, student, requested: req.body.action || 'auto', actor: req.user, seatId: req.body.seatId });
+  const result = await scanAction({ library: req.library, student, requested: req.body.action || 'auto', actor: req.user, seatId: req.body.seatId, shiftId: req.body.shiftId });
   const { message, data } = describe(result, student, req.library);
   return sendSuccess(res, data, message, result.action === 'check-in' ? 201 : 200);
 }
@@ -138,8 +156,9 @@ export async function listAttendance(req, res) {
   }
   if (q.student) filter.student = q.student;
   if (q.status) filter.status = q.status;
+  if (q.shift) filter.shift = q.shift;
   if (q.search && String(q.search).trim()) {
-    const ids = await User.find({ library: req.libraryId, role: 'student', name: searchRegex(q.search) }).distinct('_id');
+    const ids = await User.find({ library: req.libraryId, role: 'student', $or: studentSearchOr(req.library, q.search) }).distinct('_id');
     filter.student = { $in: q.student ? ids.filter((id) => String(id) === String(q.student)) : ids };
   }
 
@@ -155,6 +174,7 @@ export async function listAttendance(req, res) {
         { header: 'Date', key: 'date', width: 12 },
         { header: 'Member No.', key: 'memberNo', width: 11 },
         { header: 'Student', key: 'name', width: 26 },
+        { header: 'Shift', key: 'shift', width: 14 },
         { header: 'Check-in', key: 'in', width: 12 },
         { header: 'Check-out', key: 'out', width: 14 },
         { header: 'Duration', key: 'duration', width: 11 },
@@ -165,6 +185,7 @@ export async function listAttendance(req, res) {
         date: r.date,
         memberNo: r.student?.memberNo,
         name: r.student?.name,
+        shift: r.shiftName || '',
         in: formatTime(r.checkIn, tz),
         out: r.checkOut ? `${formatTime(r.checkOut, tz)}${dateKey(r.checkOut, tz) !== r.date ? ' (+1)' : ''}${r.autoClosed ? ' auto' : ''}` : 'Inside',
         duration: r.status === 'out' ? formatMinutes(r.durationMinutes) : '',
@@ -194,4 +215,110 @@ export async function studentAttendance(req, res) {
     studentAttendanceSummary({ library: req.library, studentId: student._id, from, to, joinedAt: student.createdAt }),
   ]);
   return sendPaginated(res, items, { page, limit, total }, { summary, today: dateKey(new Date(), tz) });
+}
+
+/**
+ * Shift-wise attendance for one day: for every shift (or the selected one), the students enrolled in
+ * it that day, who checked in (with times) and who is absent.
+ */
+export async function shiftAttendance(req, res) {
+  const tz = req.library.timezone;
+  const date = isDateKey(req.query.date) ? req.query.date : dateKey(new Date(), tz);
+  const dayStart = startOfDay(date, tz);
+  const dayEnd = endOfDay(date, tz);
+  const shiftFilter = { library: req.libraryId };
+  if (req.query.shift) shiftFilter._id = req.query.shift;
+  const shifts = await Shift.find(shiftFilter).sort(SHIFT_SORT).lean();
+  const term = String(req.query.search || '').trim();
+  const searchIds = term ? new Set((await User.find({ library: req.libraryId, role: 'student', $or: studentSearchOr(req.library, term) }).distinct('_id')).map(String)) : null;
+
+  const [memberships, records] = await Promise.all([
+    StudentMembership.find({
+      library: req.libraryId,
+      'shifts.shift': { $in: shifts.map((s) => s._id) },
+      status: { $in: [...HOLDING_STATUSES.filter((s) => s !== 'pending'), 'expired'] },
+      startDate: { $lte: dayEnd },
+      endDate: { $gte: dayStart },
+    })
+      .populate('student', 'name memberNo mobile avatar enrollment')
+      .lean(),
+    Attendance.find({ library: req.libraryId, date, shift: { $in: shifts.map((s) => s._id) } }).lean(),
+  ]);
+  const recordKey = (studentId, shiftId) => `${studentId}:${shiftId}`;
+  const byKey = new Map(records.map((r) => [recordKey(r.student, r.shift), r]));
+
+  const result = shifts.map((shift) => {
+    const rows = [];
+    for (const m of memberships) {
+      if (!m.student || m.student.enrollment?.status === 'removed') continue;
+      if (searchIds && !searchIds.has(String(m.student._id))) continue;
+      const entry = m.shifts.find((s) => String(s.shift) === String(shift._id));
+      if (!entry) continue;
+      const record = byKey.get(recordKey(m.student._id, shift._id));
+      rows.push({
+        student: { _id: m.student._id, name: m.student.name, memberNo: m.student.memberNo, mobile: m.student.mobile, avatar: m.student.avatar, membershipId: membershipCode(req.library, m.student) },
+        membershipStatus: m.status,
+        seatNumber: entry.seatNumber || null,
+        status: record ? (record.status === 'in' ? 'present' : 'left') : 'absent',
+        attendanceId: record?._id || null,
+        checkIn: record?.checkIn || null,
+        checkOut: record?.checkOut || null,
+        durationMinutes: record?.durationMinutes || 0,
+        visits: record?.visits || 0,
+      });
+    }
+    // Visits recorded in the shift by students who are not (or no longer) enrolled in it.
+    for (const r of records.filter((x) => String(x.shift) === String(shift._id))) {
+      if (!rows.some((row) => String(row.student._id) === String(r.student))) rows.push({ student: { _id: r.student }, status: r.status === 'in' ? 'present' : 'left', checkIn: r.checkIn, checkOut: r.checkOut, attendanceId: r._id, durationMinutes: r.durationMinutes, visits: r.visits, notEnrolled: true });
+    }
+    rows.sort((a, b) => (a.status === 'absent') - (b.status === 'absent') || String(a.student.name || '').localeCompare(String(b.student.name || '')));
+    const present = rows.filter((r) => r.status !== 'absent').length;
+    return {
+      shift: { _id: shift._id, name: shift.name, startTime: shift.startTime, endTime: shift.endTime, timeText: shiftTimeText(shift), status: shift.status, capacity: shift.capacity },
+      enrolled: rows.filter((r) => !r.notEnrolled).length,
+      present,
+      inside: rows.filter((r) => r.status === 'present').length,
+      absent: rows.filter((r) => r.status === 'absent').length,
+      rows,
+    };
+  });
+
+  // Fill names of non-enrolled visitors.
+  const missing = result.flatMap((s) => s.rows.filter((r) => r.notEnrolled).map((r) => r.student._id));
+  if (missing.length) {
+    const users = new Map((await User.find({ _id: { $in: missing } }).select('name memberNo mobile avatar').lean()).map((u) => [String(u._id), u]));
+    for (const s of result) for (const r of s.rows) if (r.notEnrolled) r.student = { ...users.get(String(r.student._id)), _id: r.student._id };
+  }
+
+  if (req.query.format === 'pdf' || req.query.format === 'xlsx') {
+    const rows = result.flatMap((s) => s.rows.map((r) => ({ ...r, shiftName: s.shift.name })));
+    return sendTableExport(res, req.query.format, {
+      title: 'Shift-wise attendance',
+      subtitle: formatDate(new Date(`${date}T12:00:00Z`), 'UTC'),
+      libraryName: req.library.name,
+      filename: `shift-attendance-${date}`,
+      summary: result.map((s) => [s.shift.name, `${s.present}/${s.enrolled} present`]),
+      columns: [
+        { header: 'Shift', key: 'shiftName', width: 14 },
+        { header: 'Membership ID', key: 'membershipId', width: 15 },
+        { header: 'Student', key: 'name', width: 26 },
+        { header: 'Seat', key: 'seat', width: 8 },
+        { header: 'Status', key: 'status', width: 10 },
+        { header: 'Check-in', key: 'in', width: 11 },
+        { header: 'Check-out', key: 'out', width: 11 },
+        { header: 'Duration', key: 'duration', width: 10 },
+      ],
+      rows: rows.map((r) => ({
+        shiftName: r.shiftName,
+        membershipId: r.student.membershipId || '',
+        name: r.student.name || '',
+        seat: r.seatNumber || '',
+        status: r.status,
+        in: r.checkIn ? formatTime(r.checkIn, tz) : '',
+        out: r.checkOut ? formatTime(r.checkOut, tz) : r.status === 'present' ? 'Inside' : '',
+        duration: r.durationMinutes ? formatMinutes(r.durationMinutes) : '',
+      })),
+    });
+  }
+  return sendSuccess(res, { date, shifts: result });
 }

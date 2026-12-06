@@ -1,6 +1,7 @@
-import { Seat, SEAT_SORT, StudentMembership } from '../models/index.js';
+import { Seat, SEAT_SORT, SeatReservation, StudentMembership } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { refreshSeatSummary } from './libraries.js';
+import { seatsBookedAt } from './shifts.js';
 
 /**
  * Seat state machine (all transitions use conditional atomic updates so two students can never
@@ -12,9 +13,22 @@ import { refreshSeatSummary } from './libraries.js';
  */
 
 /** Seat for a check-in: the student's reserved seat, a chosen seat, or an automatically allocated one. */
-export async function occupySeatForCheckIn({ library, student, attendance, seatId }) {
+export async function occupySeatForCheckIn({ library, student, attendance, seatId, shiftSeatId }) {
   const now = new Date();
   const occupy = { status: 'occupied', currentOccupant: student._id, currentAttendance: attendance._id, occupiedSince: now };
+
+  // Shift membership: sit in the seat booked for this shift when nobody else is in it.
+  if (shiftSeatId && (!seatId || String(seatId) === String(shiftSeatId))) {
+    const booked = await Seat.findOneAndUpdate(
+      { _id: shiftSeatId, library: library._id, status: { $in: ['available', 'reserved'] }, currentOccupant: null },
+      { $set: { ...occupy, status: 'occupied' } },
+      { returnDocument: 'after' },
+    );
+    if (booked) return booked;
+  }
+  // Seats booked by other students for the current shift time are not handed out to walk-ins.
+  const bookedNow = await seatsBookedAt(library, now, { exceptStudent: student._id });
+  const notBooked = bookedNow.length ? { _id: { $nin: bookedNow } } : {};
 
   const reserved = await Seat.findOneAndUpdate(
     { library: library._id, reservedFor: student._id, status: 'reserved' },
@@ -24,13 +38,15 @@ export async function occupySeatForCheckIn({ library, student, attendance, seatI
   if (reserved) return reserved;
 
   if (seatId) {
-    const chosen = await Seat.findOneAndUpdate({ _id: seatId, library: library._id, status: 'available' }, { $set: occupy }, { returnDocument: 'after' });
+    const chosen = bookedNow.some((id) => String(id) === String(seatId))
+      ? null
+      : await Seat.findOneAndUpdate({ _id: seatId, library: library._id, status: 'available' }, { $set: occupy }, { returnDocument: 'after' });
     if (!chosen) throw ApiError.conflict('The selected seat is not available. Please choose another seat.', { code: 'SEAT_UNAVAILABLE' });
     return chosen;
   }
 
   if (library.settings?.autoAllocateSeat) {
-    const auto = await Seat.findOneAndUpdate({ library: library._id, status: 'available' }, { $set: occupy }, { sort: SEAT_SORT, returnDocument: 'after' });
+    const auto = await Seat.findOneAndUpdate({ library: library._id, status: 'available', ...notBooked }, { $set: occupy }, { sort: SEAT_SORT, returnDocument: 'after' });
     if (auto) return auto;
   }
 
@@ -62,7 +78,16 @@ export async function reserveSeatForMembership({ library, student, membership, s
     return existing;
   }
   if (extendOnly) return null;
+  // Whole-day fixed seats never take a seat that is booked in some shift for this period.
+  const shiftBooked = await SeatReservation.distinct('seat', {
+    library: library._id,
+    status: 'active',
+    seat: { $type: 'objectId' },
+    startDate: { $lte: membership.endDate },
+    endDate: { $gte: membership.startDate || new Date() },
+  });
   const filter = seatId ? { _id: seatId, library: library._id, status: 'available' } : { library: library._id, status: 'available' };
+  if (shiftBooked.length) filter._id = seatId ? (shiftBooked.some((id) => String(id) === String(seatId)) ? null : seatId) : { $nin: shiftBooked };
   const seat = await Seat.findOneAndUpdate(
     filter,
     { $set: { status: 'reserved', reservedFor: student._id, reservedMembership: membership._id, reservedUntil: membership.endDate } },

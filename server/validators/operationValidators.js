@@ -33,6 +33,7 @@ export const createStudentRules = [
   optionalText('paymentReference', 'Payment reference', 100),
   optionalId('seatId', 'seat'),
   dayKeyBody('startDate', 'Start date'),
+  body('shifts').optional({ values: 'null' }).isArray({ max: 10 }).withMessage('Shifts must be a list'),
 ];
 
 export const updateStudentRules = [
@@ -57,11 +58,12 @@ export const listStudentsRules = [
 ];
 
 // ---- Attendance ----
-export const manualAttendanceRules = [requiredId('studentId', 'student'), optionalId('seatId', 'seat')];
+export const manualAttendanceRules = [requiredId('studentId', 'student'), optionalId('seatId', 'seat'), optionalId('shiftId', 'shift')];
 export const scanRules = [
   body('qrData', 'QR data is required').isString().trim().notEmpty().isLength({ max: 300 }),
   body('action').optional().isIn(['auto', 'check-in', 'check-out']).withMessage('Invalid scan action'),
   optionalId('seatId', 'seat'),
+  optionalId('shiftId', 'shift'),
 ];
 export const attendanceListRules = [
   ...paginationRules,
@@ -71,6 +73,14 @@ export const attendanceListRules = [
   dayKeyQuery('to'),
   query('student').optional({ values: 'falsy' }).isMongoId(),
   query('status').optional({ values: 'falsy' }).isIn(['in', 'out']),
+  query('shift').optional({ values: 'falsy' }).isMongoId().withMessage('Select a valid shift'),
+  query('search').optional().isString().isLength({ max: 100 }),
+];
+export const shiftAttendanceRules = [
+  exportFormatRule,
+  dayKeyQuery('date'),
+  query('shift').optional({ values: 'falsy' }).isMongoId().withMessage('Select a valid shift'),
+  query('search').optional().isString().isLength({ max: 100 }),
 ];
 
 // ---- Seats ----
@@ -133,19 +143,28 @@ const paymentRules = [
   optionalText('paymentReference', 'Payment reference', 100),
   optionalText('notes', 'Notes', 500),
 ];
-export const assignMembershipRules = [requiredId('studentId', 'student'), requiredId('planId', 'plan'), optionalId('seatId', 'seat'), dayKeyBody('startDate', 'Start date'), ...paymentRules];
-export const renewMembershipRules = [requiredId('studentId', 'student'), optionalId('planId', 'plan'), ...paymentRules];
-export const changePlanRules = [requiredId('studentId', 'student'), requiredId('planId', 'plan'), optionalId('seatId', 'seat'), optionalText('reason', 'Reason', 300), ...paymentRules];
+const optionalShifts = [
+  body('shifts').optional({ values: 'null' }).isArray({ max: 10 }).withMessage('Shifts must be a list'),
+  body('shifts.*.shiftId').optional().isMongoId().withMessage('Select a valid shift'),
+  body('shifts.*.seatId').optional({ values: 'falsy' }).isMongoId().withMessage('Select a valid seat'),
+];
+export const assignMembershipRules = [requiredId('studentId', 'student'), requiredId('planId', 'plan'), optionalId('seatId', 'seat'), dayKeyBody('startDate', 'Start date'), ...optionalShifts, ...paymentRules];
+export const renewMembershipRules = [requiredId('studentId', 'student'), optionalId('planId', 'plan'), ...optionalShifts, ...paymentRules];
+export const changePlanRules = [requiredId('studentId', 'student'), requiredId('planId', 'plan'), optionalId('seatId', 'seat'), optionalText('reason', 'Reason', 300), ...optionalShifts, ...paymentRules];
 export const cancelMembershipRules = [requiredText('reason', 'Cancellation reason', 300).isLength({ min: 3 }).withMessage('Enter a reason of at least 3 characters')];
 export const listMembershipRules = [
   ...paginationRules,
   exportFormatRule,
-  query('status').optional({ values: 'falsy' }).isIn(['pending', 'upcoming', 'active', 'expired', 'cancelled', 'expiring']),
+  query('status').optional({ values: 'falsy' }).isIn(['pending', 'upcoming', 'active', 'suspended', 'expired', 'cancelled', 'expiring']),
   query('student').optional({ values: 'falsy' }).isMongoId(),
   query('plan').optional({ values: 'falsy' }).isMongoId(),
+  query('shift').optional({ values: 'falsy' }).isMongoId().withMessage('Select a valid shift'),
+  query('search').optional().isString().isLength({ max: 100 }),
 ];
 export const membershipRequestRules = [
   requiredId('planId', 'plan'),
+  // Shifts arrive as an array (JSON) or a JSON string (multipart form); services/shifts.js parses them.
+  body('shifts').optional({ values: 'falsy' }).custom((v) => Array.isArray(v) || typeof v === 'string').withMessage('Invalid shift selection'),
   body('method').isIn(['cash', 'upi']).withMessage('Choose cash or UPI'),
   // UPI requests carry the UTR and amount; the controller checks them against the plan price.
   body('utr').if(body('method').equals('upi')).optional({ values: 'falsy' }).isString().isLength({ max: 40 }).withMessage('Enter a valid UTR'),
@@ -220,3 +239,57 @@ export const announcementRules = [
   booleanField('sendEmail'),
   booleanField('sendSms'),
 ];
+
+// ---- Shifts ----
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const shiftRules = (optional) => {
+  const req = (chain) => (optional ? chain.optional() : chain);
+  return [
+    req(body('name', 'Shift name is required')).isString().trim().notEmpty().withMessage('Shift name is required').isLength({ max: 60 }).withMessage('Shift name must be at most 60 characters'),
+    optionalText('description', 'Description', 300),
+    req(body('startTime')).matches(TIME_RE).withMessage('Start time must be in HH:mm format'),
+    req(body('endTime')).matches(TIME_RE).withMessage('End time must be in HH:mm format'),
+    body('endTime').optional().custom((end, { req: r }) => {
+      if (r.body.startTime && end === r.body.startTime) throw new Error('Start and end time cannot be the same');
+      return true;
+    }),
+    req(body('capacity')).isInt({ min: 1, max: 10000 }).withMessage('Capacity must be 1-10000 students').toInt(),
+    req(body('price')).isFloat({ min: 0, max: 1_000_000 }).withMessage('Price must be between 0 and 10,00,000').toFloat(),
+    body('seats').optional().isArray({ max: 5000 }).withMessage('Seats must be a list'),
+    body('seats.*').optional().isMongoId().withMessage('Select valid seats'),
+    body('status').optional().isIn(['active', 'inactive']).withMessage('Status must be active or inactive'),
+    body('sortOrder').optional().isInt({ min: 0, max: 1000 }).toInt(),
+  ];
+};
+export const createShiftRules = shiftRules(false);
+export const updateShiftRules = shiftRules(true);
+export const shiftStatusRules = [body('status').isIn(['active', 'inactive']).withMessage('Status must be active or inactive')];
+export const shiftWindowRules = [dayKeyQuery('from'), dayKeyQuery('to'), query('planId').optional({ values: 'falsy' }).isMongoId().withMessage('Select a valid plan')];
+export const shiftStatsRules = [
+  dayKeyQuery('from'),
+  dayKeyQuery('to'),
+  query('shift').optional({ values: 'falsy' }).isMongoId().withMessage('Select a valid shift'),
+  query('status').optional({ values: 'falsy' }).isIn(['active', 'upcoming', 'pending', 'suspended', 'expired', 'all']),
+];
+const shiftChoiceRules = [
+  body('shifts').isArray({ min: 1, max: 10 }).withMessage('Select at least one shift'),
+  body('shifts.*.shiftId').isMongoId().withMessage('Select a valid shift'),
+  body('shifts.*.seatId').optional({ values: 'falsy' }).isMongoId().withMessage('Select a valid seat'),
+];
+export const changeShiftsRules = [...shiftChoiceRules, optionalText('reason', 'Reason', 300), ...paymentRules];
+export const extendMembershipRules = [
+  body('days').isInt({ min: 1, max: 1095 }).withMessage('Extend by 1-1095 days').toInt(),
+  optionalText('reason', 'Reason', 300),
+  ...paymentRules,
+];
+export const suspendMembershipRules = [requiredText('reason', 'Suspension reason', 300).isLength({ min: 3 }).withMessage('Enter a reason of at least 3 characters')];
+export const resumeMembershipRules = [optionalText('reason', 'Reason', 300)];
+export const shiftRequestRules = [
+  requiredId('toShiftId', 'shift'),
+  optionalId('fromShiftId', 'current shift'),
+  optionalId('seatId', 'seat'),
+  requiredText('reason', 'Reason', 300).isLength({ min: 3 }).withMessage('Enter a reason of at least 3 characters'),
+];
+export const reviewShiftRequestRules = [optionalId('seatId', 'seat'), optionalText('note', 'Note', 300)];
+export const rejectShiftRequestRules = [requiredText('reason', 'Rejection reason', 300).isLength({ min: 3 }).withMessage('Enter a reason of at least 3 characters')];
+export const listShiftRequestRules = [...paginationRules, query('status').optional({ values: 'falsy' }).isIn(['pending', 'approved', 'rejected', 'cancelled', 'all'])];

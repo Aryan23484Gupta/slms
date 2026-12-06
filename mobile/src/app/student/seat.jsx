@@ -15,7 +15,7 @@ function SeatTile({ label, seat, note }) {
       <View style={styles.flex}>
         <AppText variant="small">{label}</AppText>
         <AppText variant="title">{seat?.number || '-'}</AppText>
-        {seat ? <AppText variant="small">{[seat.floor, seat.room].filter(Boolean).join(' · ') || 'Main area'}</AppText> : null}
+        {seat && (seat.floor || seat.room || !seat.number) ? <AppText variant="small">{[seat.floor, seat.room].filter(Boolean).join(' · ') || 'Main area'}</AppText> : null}
         {note ? <AppText variant="tiny">{note}</AppText> : null}
       </View>
     </View>
@@ -37,7 +37,10 @@ export default function StudentSeat() {
         </View>
         {d.current ? <SeatTile label="You're sitting at" seat={d.current} /> : null}
         {d.reserved ? <SeatTile label="Your reserved seat" seat={d.reserved} note={d.reserved.reservedUntil ? `Reserved until ${formatDate(d.reserved.reservedUntil)}` : undefined} /> : null}
-        {!d.current && !d.reserved ? (
+        {d.shifts?.length
+          ? d.shifts.map((x) => <SeatTile key={x.name} label={`${x.name} shift · ${x.timeText}`} seat={x.seatNumber ? { number: x.seatNumber } : null} note={x.seatNumber ? 'Booked for your shift' : 'Any free seat in your shift'} />)
+          : null}
+        {!d.current && !d.reserved && !d.shifts?.length ? (
           <AppText variant="small" style={styles.note}>
             {fixed ? 'Your fixed seat is assigned at the desk when your plan starts.' : 'A free seat is given to you when you check in at the desk.'}
           </AppText>

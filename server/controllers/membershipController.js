@@ -14,7 +14,13 @@ import {
   reactivateMembership,
   reactivationOptions,
   renewMembership,
+  changeMembershipShifts,
+  extendMembership,
+  suspendMembership,
+  resumeMembership,
 } from '../services/memberships.js';
+import { parseShiftChoice } from '../services/shifts.js';
+import { studentSearchOr } from './attendanceController.js';
 import { sendTableExport } from '../services/documents.js';
 import { findLibraryStudent } from './studentController.js';
 
@@ -74,7 +80,7 @@ async function loadPlan(libraryId, planId) {
 const paymentFrom = (b) => ({ method: b.paymentMethod || 'cash', status: b.paymentStatus || 'paid', reference: b.paymentReference, notes: b.notes });
 
 function membershipResponse(res, result, message, status = 201) {
-  return sendSuccess(res, { membership: result.membership, payment: result.payment, seat: result.seat, warning: result.warning }, message, status);
+  return sendSuccess(res, { membership: result.membership, payment: result.payment, seat: result.seat, warning: result.warning }, `${message}${result.warning ? `. ${result.warning}` : ''}`, status);
 }
 
 export async function assign(req, res) {
@@ -91,6 +97,7 @@ export async function assign(req, res) {
     actor: req.user,
     seatId: req.body.seatId,
     notes: req.body.notes,
+    shiftChoice: parseShiftChoice(req.body),
   });
   await audit(req, 'membership.assign', { entityType: 'StudentMembership', entityId: result.membership._id, details: { student: student._id, plan: plan.name } });
   return membershipResponse(res, result, `${plan.name} plan assigned to ${student.name}`);
@@ -101,7 +108,7 @@ export async function renew(req, res) {
   const planId = req.body.planId || student.membership?.plan;
   if (!planId) throw ApiError.badRequest('Choose a plan to renew');
   const plan = await loadPlan(req.libraryId, planId);
-  const result = await renewMembership({ library: req.library, student, plan, amount: req.body.amount, payment: paymentFrom(req.body), actor: req.user, notes: req.body.notes });
+  const result = await renewMembership({ library: req.library, student, plan, amount: req.body.amount, payment: paymentFrom(req.body), actor: req.user, notes: req.body.notes, shiftChoice: parseShiftChoice(req.body) });
   await audit(req, 'membership.renew', { entityType: 'StudentMembership', entityId: result.membership._id, details: { student: student._id, plan: plan.name } });
   const tz = req.library.timezone;
   return membershipResponse(res, result, `Renewed: ${plan.name} from ${formatDate(result.membership.startDate, tz)} to ${formatDate(result.membership.endDate, tz)}`);
@@ -111,7 +118,8 @@ export async function renew(req, res) {
 export async function changePlanPreview(req, res) {
   const student = await findLibraryStudent(req.libraryId, req.query.studentId);
   const plan = await loadPlan(req.libraryId, req.query.planId);
-  return sendSuccess(res, await planChangeQuote({ library: req.library, student, plan }));
+  const shiftChoice = req.query.shiftIds ? parseShiftChoice({ shiftIds: req.query.shiftIds }) : undefined;
+  return sendSuccess(res, await planChangeQuote({ library: req.library, student, plan, shiftChoice }));
 }
 
 export async function changePlan(req, res) {
@@ -127,6 +135,7 @@ export async function changePlan(req, res) {
     seatId: req.body.seatId,
     notes: req.body.notes,
     reason: req.body.reason,
+    shiftChoice: parseShiftChoice(req.body) ?? undefined,
   });
   await audit(req, `membership.${result.membership.type}`, {
     entityType: 'StudentMembership',
@@ -210,8 +219,10 @@ export async function listMemberships(req, res) {
   }
   if (q.student) filter.student = q.student;
   if (q.plan) filter.plan = q.plan;
+  if (q.shift) filter['shifts.shift'] = q.shift;
+  if (q.status === 'suspended') filter.status = 'suspended';
   if (q.search && String(q.search).trim()) {
-    filter.student = { $in: await User.find({ library: req.libraryId, role: 'student', name: searchRegex(q.search) }).distinct('_id') };
+    filter.student = { $in: await User.find({ library: req.libraryId, role: 'student', $or: studentSearchOr(req.library, q.search) }).distinct('_id') };
   }
   const sort = q.status === 'expiring' ? { endDate: 1 } : q.status === 'pending' ? { createdAt: -1 } : { startDate: -1 };
   const tz = req.library.timezone;
@@ -229,6 +240,7 @@ export async function listMemberships(req, res) {
         { header: 'Student', key: 'name', width: 26 },
         { header: 'Mobile', key: 'mobile', width: 13 },
         { header: 'Plan', key: 'plan', width: 18 },
+        { header: 'Shift / seat', key: 'shifts', width: 22 },
         { header: 'Type', key: 'type', width: 11 },
         { header: 'Start', key: 'start', width: 13 },
         { header: 'End', key: 'end', width: 13 },
@@ -240,6 +252,7 @@ export async function listMemberships(req, res) {
         name: m.student?.name,
         mobile: m.student?.mobile,
         plan: m.planSnapshot?.name,
+        shifts: (m.shifts || []).map((s) => `${s.name}${s.seatNumber ? ` (${s.seatNumber})` : ''}`).join(', '),
         type: m.type,
         start: formatDate(m.startDate, tz),
         end: formatDate(m.endDate, tz),
@@ -262,4 +275,48 @@ export async function listMemberships(req, res) {
     StudentMembership.countDocuments(filter),
   ]);
   return sendPaginated(res, items.map((m) => ({ ...m, status: effectiveStatus(m, now) })), { page, limit, total });
+}
+
+async function findMembership(req) {
+  const membership = await StudentMembership.findOne({ _id: req.params.id, library: req.libraryId });
+  if (!membership) throw ApiError.notFound('Membership not found');
+  return membership;
+}
+
+/** Assigns or changes the shifts and seats of a membership (availability is checked on the server). */
+export async function changeShifts(req, res) {
+  const membership = await findMembership(req);
+  const result = await changeMembershipShifts({
+    library: req.library,
+    membership,
+    shiftChoice: parseShiftChoice(req.body),
+    actor: req.user,
+    reason: req.body.reason,
+    amount: req.body.amount,
+    payment: paymentFrom(req.body),
+  });
+  await audit(req, 'membership.shifts', { entityType: 'StudentMembership', entityId: membership._id, details: { shifts: result.membership.shifts.map((s) => ({ name: s.name, seat: s.seatNumber })) } });
+  const text = result.membership.shifts.map((s) => `${s.name}${s.seatNumber ? ` (seat ${s.seatNumber})` : ''}`).join(', ');
+  return sendSuccess(res, { membership: result.membership, payment: result.payment, warnings: result.warnings }, `Shift updated: ${text}${result.warnings.length ? `. ${result.warnings.join(' ')}` : ''}`);
+}
+
+export async function extend(req, res) {
+  const membership = await findMembership(req);
+  const result = await extendMembership({ library: req.library, membership, days: req.body.days, actor: req.user, reason: req.body.reason, amount: req.body.amount, payment: paymentFrom(req.body) });
+  await audit(req, 'membership.extend', { entityType: 'StudentMembership', entityId: membership._id, details: { days: req.body.days, amount: req.body.amount } });
+  return sendSuccess(res, result, `Membership extended till ${formatDate(result.membership.endDate, req.library.timezone)}`);
+}
+
+export async function suspend(req, res) {
+  const membership = await findMembership(req);
+  const updated = await suspendMembership({ library: req.library, membership, actor: req.user, reason: req.body.reason });
+  await audit(req, 'membership.suspend', { entityType: 'StudentMembership', entityId: membership._id, details: { reason: req.body.reason } });
+  return sendSuccess(res, updated, 'Membership suspended');
+}
+
+export async function resume(req, res) {
+  const membership = await findMembership(req);
+  const updated = await resumeMembership({ library: req.library, membership, actor: req.user, reason: req.body.reason });
+  await audit(req, 'membership.resume', { entityType: 'StudentMembership', entityId: membership._id });
+  return sendSuccess(res, updated, 'Membership resumed');
 }

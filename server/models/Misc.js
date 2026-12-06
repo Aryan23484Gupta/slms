@@ -17,6 +17,8 @@ export const NOTIFICATION_TYPES = [
   'membership_application',
   'membership_changed',
   'membership_cancelled',
+  'membership_suspended',
+  'shift_change',
   'student_removed',
   'announcement',
   'schedule_change',
@@ -106,6 +108,12 @@ export const MEMBERSHIP_EVENT_TYPES = [
   'payment_rejected',
   'student_removed',
   'student_restored',
+  'extended',
+  'suspended',
+  'resumed',
+  'shift_changed',
+  'shift_change_requested',
+  'shift_change_rejected',
 ];
 const membershipEventSchema = new Schema(
   {

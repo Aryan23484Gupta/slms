@@ -4,7 +4,7 @@ import { config } from '../config/env.js';
 
 const { Schema } = mongoose;
 
-const MEMBERSHIP_STATUSES = ['none', 'pending', 'upcoming', 'active', 'expired', 'cancelled'];
+const MEMBERSHIP_STATUSES = ['none', 'pending', 'upcoming', 'active', 'suspended', 'expired', 'cancelled'];
 
 const userSchema = new Schema(
   {
@@ -44,6 +44,11 @@ const userSchema = new Schema(
       seatType: String,
       startDate: Date,
       endDate: Date,
+      // Shifts of the current membership (empty = whole-day access).
+      shifts: {
+        type: [{ _id: false, shift: { type: Schema.Types.ObjectId, ref: 'Shift' }, name: String, startTime: String, endTime: String, seatNumber: String }],
+        default: undefined,
+      },
     },
     notificationPrefs: {
       email: { type: Boolean, default: true },

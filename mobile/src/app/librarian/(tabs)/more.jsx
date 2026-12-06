@@ -55,6 +55,8 @@ export default function LibrarianMore() {
         <Divider />
         <ListItem icon={ArmchairIcon} iconTone="amber" title="Seats" subtitle="Layout, assign, release, maintenance" onPress={() => router.push('/librarian/seats')} />
         <Divider />
+        <ListItem icon={CalendarClockIcon} iconTone="violet" title="Shift management" subtitle="Shifts, shift attendance, change requests" onPress={() => router.push('/librarian/shifts')} />
+        <Divider />
         <ListItem icon={BadgeCheckIcon} iconTone="green" title="Verify an ID card" onPress={() => router.push('/librarian/verify')} />
         <Divider />
         <ListItem icon={MegaphoneIcon} iconTone="red" title="Announcements" subtitle="Send notices to all students" onPress={() => router.push('/librarian/announcements')} />

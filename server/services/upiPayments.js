@@ -61,9 +61,9 @@ export async function upiPaymentDetails(library, payment) {
 }
 
 /** UPI ID, exact amount, link and QR for a plan, shown in the request form before the request exists. */
-export async function upiPlanDetails(library, student, plan) {
+export async function upiPlanDetails(library, student, plan, amount = plan.price) {
   const ref = student.memberNo ? `M${student.memberNo}` : String(student._id).slice(-6).toUpperCase();
-  return { planId: plan._id, planName: plan.name, ...(await upiDetails(library, { amount: plan.price, note: `${library.code} ${ref}` })) };
+  return { planId: plan._id, planName: plan.name, ...(await upiDetails(library, { amount, note: `${library.code} ${ref}` })) };
 }
 
 /**

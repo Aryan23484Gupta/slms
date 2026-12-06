@@ -28,6 +28,9 @@ const SETTINGS_KEYS = [
   'notifyEmail',
   'notifySms',
   'planChangePolicy',
+  'allowMultipleShifts',
+  'enforceShiftTimings',
+  'shiftEntryGraceMinutes',
 ];
 
 const PAYMENT_KEYS = ['acceptCash', 'acceptUpi', 'acceptOnline', 'upiId', 'upiPayeeName', 'requireUpiScreenshot', 'upiInstructions'];

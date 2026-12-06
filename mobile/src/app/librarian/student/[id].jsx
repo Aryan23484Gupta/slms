@@ -14,6 +14,8 @@ import { ChangePlanSheet } from '../../../components/ChangePlanSheet';
 import { MembershipTimeline } from '../../../components/MembershipTimeline';
 import { ReactivateSheet } from '../../../components/ReactivateSheet';
 import { ReasonSheet } from '../../../components/ReasonSheet';
+import { MembershipShiftActions } from '../../../components/MembershipShiftSheets';
+import { shiftTime } from '../../../components/ShiftPicker';
 import { AppText, Avatar, Badge, Banner, Button, Card, Dialog, Divider, ErrorState, KeyValue, ListItem, Loading, Screen, Sheet, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 function ContactButton({ icon: Icon, label, onPress }) {
@@ -52,7 +54,7 @@ export default function StudentProfile() {
   const m = s.membership || {};
   const recent = d.stats.last30Days;
   const removed = s.enrollment?.status === 'removed';
-  const live = ['active', 'upcoming'].includes(m.status);
+  const live = ['active', 'upcoming', 'suspended'].includes(m.status);
 
   const post = async (path, body, after) => {
     try {
@@ -171,7 +173,10 @@ export default function StudentProfile() {
           items={[
             { label: 'Plan', value: m.planName || '-' },
             m.endDate ? { label: m.status === 'expired' ? 'Ended' : 'Valid till', value: formatDate(m.endDate) } : null,
-            { label: 'Seat', value: d.seats.reserved ? `Reserved: ${d.seats.reserved.number}` : m.seatType === 'fixed' ? 'Fixed seat (not assigned)' : 'Any free seat' },
+            m.shifts?.length ? { label: m.shifts.length > 1 ? 'Shifts' : 'Shift', value: m.shifts.map((x) => `${x.name} (${shiftTime(x)})`).join('\n') } : null,
+            m.shifts?.length
+              ? { label: 'Seat', value: m.shifts.map((x) => (x.seatNumber ? `${x.seatNumber}${m.shifts.length > 1 ? ` in ${x.name}` : ''}` : `No seat${m.shifts.length > 1 ? ` in ${x.name}` : ''}`)).join('\n') }
+              : { label: 'Seat', value: d.seats.reserved ? `Reserved: ${d.seats.reserved.number}` : m.seatType === 'fixed' ? 'Fixed seat (not assigned)' : 'Any free seat' },
           ]}
         />
         {d.pendingPayments.count ? (
@@ -234,6 +239,9 @@ export default function StudentProfile() {
                   {capitalize(ms.type)} · {ms.status === 'pending' ? 'Starts when paid' : `${formatDate(ms.startDate)} - ${formatDate(ms.endDate)}`} · {formatCurrency(ms.amount)}
                 </AppText>
                 {ms.change?.fromPlanName ? <AppText variant="tiny">From {ms.change.fromPlanName}</AppText> : null}
+                {ms.shifts?.length ? <AppText variant="tiny">{ms.shifts.map((x) => `${x.name}${x.seatNumber ? ` · seat ${x.seatNumber}` : ''}`).join(', ')}</AppText> : null}
+                {ms.status === 'suspended' && ms.suspendReason ? <AppText variant="tiny">Suspended: {ms.suspendReason}</AppText> : null}
+                <MembershipShiftActions membership={ms} onChanged={refetch} />
                 {ms.status === 'cancelled' ? (
                   <AppText variant="tiny">
                     Cancelled {formatDate(ms.cancelledAt)}
@@ -242,7 +250,7 @@ export default function StudentProfile() {
                   </AppText>
                 ) : null}
                 <View style={styles.rowActions}>
-                  {['active', 'upcoming', 'pending'].includes(ms.status) ? (
+                  {['active', 'upcoming', 'pending', 'suspended'].includes(ms.status) ? (
                     <Button size="sm" variant="danger-outline" onPress={() => setCancelling(ms)}>
                       {ms.status === 'pending' ? 'Decline' : 'Cancel'}
                     </Button>

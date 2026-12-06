@@ -93,6 +93,10 @@ const librarySchema = new Schema(
       notifySms: { type: Boolean, default: false },
       // How the price of a mid-term plan change is worked out (see services/memberships.js#planChangeQuote).
       planChangePolicy: { type: String, enum: ['prorated', 'full_price'], default: 'prorated' },
+      // Shift-wise memberships (only used once the library creates shifts).
+      allowMultipleShifts: { type: Boolean, default: false }, // combined memberships (e.g. Morning + Evening)
+      enforceShiftTimings: { type: Boolean, default: true }, // refuse entry outside the student's shifts
+      shiftEntryGraceMinutes: { type: Number, default: 15, min: 0, max: 120 }, // early entry / late exit allowance
     },
 
     // Payment options shown to students. The UPI ID is the library's own (never hardcoded in the apps).

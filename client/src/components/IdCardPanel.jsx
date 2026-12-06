@@ -11,6 +11,7 @@ const STATUS_HELP = {
   expired: 'The membership has expired. The card shows as expired to your librarian and cannot be used to check in until it is renewed.',
   cancelled: 'The membership is cancelled, so the card cannot be used to check in.',
   inactive: 'There is no active membership right now, so the card cannot be used to check in.',
+  suspended: 'The membership is suspended by the library, so the card cannot be used to check in.',
 };
 
 /**
@@ -104,6 +105,9 @@ export default function IdCardPanel({ basePath, allowRegenerate = false }) {
                 { label: 'Mobile', value: d.mobile },
                 { label: 'Library', value: d.libraryName },
                 { label: 'Plan', value: d.planName || '-' },
+                { label: 'Shift', value: d.shiftName || '-' },
+                { label: 'Shift timing', value: d.shiftTiming || (d.shiftName ? 'Library hours' : '-') },
+                { label: 'Seat', value: d.seatNumber || '-' },
                 { label: 'Valid from', value: d.startDate ? formatDate(d.startDate) : '-' },
                 { label: 'Valid till', value: d.endDate ? formatDate(d.endDate) : '-' },
                 { label: 'Status', value: <StatusBadge status={d.status} /> },

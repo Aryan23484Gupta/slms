@@ -6,6 +6,7 @@ import { durationLabel, formatCurrency, formatDate, todayKey } from '../utils/fo
 import { PAYMENT_METHODS } from '../utils/constants.js';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea } from './ui/index.js';
 import StudentPicker from './StudentPicker.jsx';
+import ShiftPicker from './ShiftPicker.jsx';
 
 const MODE_COPY = {
   assign: { title: 'Assign membership', action: 'Assign plan', endpoint: '/memberships/assign', note: 'Starts on the chosen date.' },
@@ -96,26 +97,37 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
   const [confirming, setConfirming] = useState(false);
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   const isChange = mode === 'change';
+  const shiftList = useFetch(open ? '/shifts' : null);
+  const activeShifts = (shiftList.data?.shifts || []).filter((s) => s.status === 'active');
+  const shiftsEnabled = activeShifts.length > 0;
+  const [shiftChoice, setShiftChoice] = useState([]);
+  // Renew / change keep the current shift unless the librarian picks new ones.
+  const [pickShifts, setPickShifts] = useState(mode === 'assign');
+  const shiftIds = pickShifts ? shiftChoice.map((c) => c.shiftId).join(',') : '';
 
   useEffect(() => {
     if (open) {
       setForm(blank());
       setErrors({});
       setConfirming(false);
+      setShiftChoice([]);
+      setPickShifts(mode === 'assign');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, student?._id]);
 
   const plan = activePlans.find((p) => p._id === form.planId);
-  const preview = useFetch(open && isChange && form.planId && student?._id ? '/memberships/change-plan/preview' : null, { studentId: student?._id, planId: form.planId });
+  const preview = useFetch(open && isChange && form.planId && student?._id ? '/memberships/change-plan/preview' : null, { studentId: student?._id, planId: form.planId, shiftIds: shiftIds || undefined });
   const quote = isChange && form.planId && !preview.error && !preview.loading && String(preview.data?.next?.planId) === form.planId ? preview.data : null;
+  const shiftQuote = useFetch(open && !isChange && form.planId && shiftIds ? '/shifts/quote' : null, { planId: form.planId, shiftIds });
+  const shiftTotal = shiftIds && shiftQuote.data && !shiftQuote.loading ? shiftQuote.data.total : null;
   useEffect(() => {
     if (!plan) return;
-    if (!isChange) setForm((f) => ({ ...f, amount: String(plan.price) }));
+    if (!isChange) setForm((f) => ({ ...f, amount: String(shiftTotal ?? plan.price) }));
     else if (quote) setForm((f) => ({ ...f, amount: String(quote.payable) }));
-  }, [plan?._id, quote]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [plan?._id, quote, shiftTotal]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const needsSeat = plan?.seatType === 'fixed' && mode !== 'renew';
+  const needsSeat = plan?.seatType === 'fixed' && mode !== 'renew' && !shiftIds;
   const seats = useFetch(open && needsSeat ? '/seats' : null, { status: 'available' });
 
   const submit = async (e) => {
@@ -139,6 +151,7 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
         seatId: needsSeat && form.seatId ? form.seatId : undefined,
         startDate: mode === 'assign' ? form.startDate : undefined,
         reason: isChange && form.reason.trim() ? form.reason.trim() : undefined,
+        shifts: pickShifts && shiftChoice.length ? shiftChoice : undefined,
       };
       const { data } = await api.post(copy.endpoint, body);
       toast.success(data.message);
@@ -215,6 +228,38 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
           required
         />
         {mode === 'assign' && <Input label="Start date" type="date" min={todayKey()} value={form.startDate} onChange={(e) => set('startDate', e.target.value)} error={errors.startDate} />}
+        {shiftsEnabled && (
+          <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+            {mode !== 'assign' && (
+              <Checkbox
+                label={mode === 'renew' ? 'Choose a different shift for the renewal' : 'Change the shift as well'}
+                description="Otherwise the student keeps the current shift and seat (when still free)."
+                checked={pickShifts}
+                onChange={(e) => {
+                  setPickShifts(e.target.checked);
+                  setShiftChoice([]);
+                }}
+              />
+            )}
+            {pickShifts && (
+              <>
+                <ShiftPicker
+                  shifts={activeShifts}
+                  allowMultiple={shiftList.data?.settings?.allowMultipleShifts}
+                  value={shiftChoice}
+                  onChange={setShiftChoice}
+                  priceKey="price"
+                  seatUrl={(id) => `/shifts/${id}/seats`}
+                  seatParams={{ from: mode === 'assign' && form.startDate >= todayKey() ? form.startDate : undefined, planId: form.planId || undefined }}
+                />
+                <p className="text-xs text-slate-500">
+                  Shift prices are per 30 days and scale with the plan length.{mode === 'assign' ? ' Leave the shift empty for a whole-day membership.' : ''}
+                  {shiftTotal != null ? ` Shift price for this plan: ${formatCurrency(shiftTotal)}.` : ''}
+                </p>
+              </>
+            )}
+          </div>
+        )}
         {needsSeat && (
           <Select
             label="Reserve seat"

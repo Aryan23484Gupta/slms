@@ -8,6 +8,7 @@ import {
   BookOpenCheck,
   Building2,
   CalendarCheck,
+  CalendarClock,
   Clock,
   CreditCard,
   IdCard,
@@ -46,6 +47,7 @@ const Students = page(() => import('../pages/librarian/Students.jsx'));
 const StudentProfile = page(() => import('../pages/librarian/StudentProfile.jsx'));
 const AttendanceDesk = page(() => import('../pages/librarian/Attendance.jsx'));
 const Seats = page(() => import('../pages/librarian/Seats.jsx'));
+const Shifts = page(() => import('../pages/librarian/Shifts.jsx'));
 const Memberships = page(() => import('../pages/librarian/Memberships.jsx'));
 const Payments = page(() => import('../pages/librarian/Payments.jsx'));
 const PaymentVerification = page(() => import('../pages/librarian/PaymentVerification.jsx'));
@@ -72,6 +74,7 @@ const LIBRARIAN_NAV = [
   { to: '/librarian/attendance', label: 'Entry & Exit', icon: ScanLine },
   { to: '/librarian/students', label: 'Students', icon: Users },
   { to: '/librarian/seats', label: 'Seats', icon: Armchair },
+  { to: '/librarian/shifts', label: 'Shift Management', icon: CalendarClock },
   { to: '/librarian/memberships', label: 'Memberships', icon: IdCard },
   { to: '/librarian/payments', label: 'Payments', icon: CreditCard, end: true },
   { to: '/librarian/payments/verification', label: 'Payment verification', icon: ShieldCheck },
@@ -145,6 +148,7 @@ export default function AppRoutes() {
           <Route path="students" element={<Students />} />
           <Route path="students/:id" element={<StudentProfile />} />
           <Route path="seats" element={<Seats />} />
+          <Route path="shifts" element={<Shifts />} />
           <Route path="memberships" element={<Memberships />} />
           <Route path="payments" element={<Payments />} />
           <Route path="payments/verification" element={<PaymentVerification />} />

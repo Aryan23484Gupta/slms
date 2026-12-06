@@ -12,7 +12,7 @@ export default function StudentDashboard() {
   const qr = useFetch('/me/qr');
   if (error && !d) return <ErrorState message={error} onRetry={refetch} />;
   const m = d?.membership || {};
-  const live = ['active', 'upcoming'].includes(m.status);
+  const live = ['active', 'upcoming', 'suspended'].includes(m.status);
 
   return (
     <>
@@ -67,6 +67,54 @@ export default function StudentDashboard() {
 
       <div className="mt-5 grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
+          {m.shifts?.length > 0 && (
+            <Card
+              title="My shift"
+              actions={
+                <Link to="/student/membership" className="text-xs font-medium text-primary hover:underline">
+                  Request shift change
+                </Link>
+              }
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                {m.shifts.map((s) => (
+                  <div key={s.shift} className="rounded-lg border border-slate-200 p-3">
+                    <p className="font-semibold text-slate-900">{s.name}</p>
+                    <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600">
+                      <Clock className="size-4 text-slate-400" aria-hidden /> {formatClock(s.startTime)} - {formatClock(s.endTime)}
+                    </p>
+                    <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600">
+                      <Armchair className="size-4 text-slate-400" aria-hidden /> {s.seatNumber ? `Seat ${s.seatNumber}` : 'Seat to be assigned'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                <div>
+                  <p className="text-xs text-slate-500">Status</p>
+                  <StatusBadge status={m.status} />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Price</p>
+                  <p className="font-medium text-slate-900">{m.amount != null ? formatCurrency(m.amount) : '-'}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Start</p>
+                  <p className="font-medium text-slate-900">{formatDate(m.startDate)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Expiry</p>
+                  <p className="font-medium text-slate-900">{formatDate(m.endDate)}</p>
+                </div>
+              </div>
+              {m.status === 'suspended' && <Alert tone="error" className="mt-3">Your membership is suspended{m.suspendReason ? `: ${m.suspendReason}` : ''}. Please contact the library.</Alert>}
+              {d.shiftRequest?.status === 'pending' && (
+                <p className="mt-3 text-xs text-slate-500">
+                  Shift change to {d.shiftRequest.toShiftName} requested - waiting for the librarian.
+                </p>
+              )}
+            </Card>
+          )}
           <Card title="Today">
             {d ? (
               <div className="grid gap-4 sm:grid-cols-3">

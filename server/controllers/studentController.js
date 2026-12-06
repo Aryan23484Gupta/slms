@@ -12,6 +12,7 @@ import { studentAttendanceSummary } from '../services/stats.js';
 import { sendTableExport } from '../services/documents.js';
 import { deleteUpload, fileUrl } from '../middleware/upload.js';
 import { listMembershipEvents } from '../services/membershipEvents.js';
+import { parseShiftChoice } from '../services/shifts.js';
 import { idCardData, idCardPdf, memberNoFromCode, membershipCode, renderIdCardPng, rotateCardToken } from '../services/idCard.js';
 
 const SORTS = { name: 'name', memberNo: 'memberNo', joined: 'createdAt', expiry: 'membership.endDate' };
@@ -203,6 +204,7 @@ export async function createStudent(req, res) {
       payment: { method: b.paymentMethod || 'cash', status: b.paymentStatus || 'paid', reference: b.paymentReference },
       actor: req.user,
       seatId: b.seatId,
+      shiftChoice: parseShiftChoice(b),
     });
   }
 

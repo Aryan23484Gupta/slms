@@ -20,5 +20,9 @@ router.post('/change-plan', validate(v.changePlanRules), memberships.changePlan)
 router.get('/:id/reactivation', validate([idParam()]), memberships.getReactivation);
 router.post('/:id/reactivate', validate([idParam(), ...v.reactivateRules]), memberships.reactivate);
 router.post('/:id/cancel', validate([idParam(), ...v.cancelMembershipRules]), memberships.cancel);
+router.put('/:id/shifts', validate([idParam(), ...v.changeShiftsRules]), memberships.changeShifts);
+router.post('/:id/extend', validate([idParam(), ...v.extendMembershipRules]), memberships.extend);
+router.post('/:id/suspend', validate([idParam(), ...v.suspendMembershipRules]), memberships.suspend);
+router.post('/:id/resume', validate([idParam(), ...v.resumeMembershipRules]), memberships.resume);
 
 export default router;

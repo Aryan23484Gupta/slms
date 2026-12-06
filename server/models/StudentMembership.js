@@ -2,7 +2,22 @@ import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
-export const MEMBERSHIP_RECORD_STATUSES = ['pending', 'upcoming', 'active', 'expired', 'cancelled'];
+export const MEMBERSHIP_RECORD_STATUSES = ['pending', 'upcoming', 'active', 'suspended', 'expired', 'cancelled'];
+
+// Shifts the membership covers (snapshot of name/timing/price when booked) and the seat booked in each.
+const membershipShiftSchema = new Schema(
+  {
+    shift: { type: Schema.Types.ObjectId, ref: 'Shift', required: true },
+    name: String,
+    startTime: String,
+    endTime: String,
+    price: Number, // 30-day price of the shift when booked
+    amount: Number, // this shift's share of the membership amount
+    seat: { type: Schema.Types.ObjectId, ref: 'Seat' },
+    seatNumber: String,
+  },
+  { _id: false },
+);
 
 const studentMembershipSchema = new Schema(
   {
@@ -25,6 +40,11 @@ const studentMembershipSchema = new Schema(
     payment: { type: Schema.Types.ObjectId, ref: 'Payment' },
     amount: { type: Number, default: 0, min: 0 },
     seat: { type: Schema.Types.ObjectId, ref: 'Seat' },
+    // Shift-wise membership. Empty for memberships created before shifts existed (whole-day access).
+    shifts: { type: [membershipShiftSchema], default: [] },
+    suspendedAt: Date,
+    suspendedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    suspendReason: { type: String, trim: true, maxlength: 300 },
     requestedBy: { type: String, enum: ['librarian', 'student'], default: 'librarian' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     notes: { type: String, trim: true, maxlength: 500 },
@@ -58,6 +78,7 @@ studentMembershipSchema.index({ library: 1, status: 1, endDate: 1 });
 studentMembershipSchema.index({ status: 1, endDate: 1 });
 studentMembershipSchema.index({ status: 1, startDate: 1 });
 studentMembershipSchema.index({ student: 1, endDate: -1 });
+studentMembershipSchema.index({ library: 1, 'shifts.shift': 1, status: 1, endDate: 1 });
 
 studentMembershipSchema.set('toJSON', { versionKey: false });
 

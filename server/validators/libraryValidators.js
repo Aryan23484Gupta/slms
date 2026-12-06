@@ -36,12 +36,13 @@ export const updateLibraryRules = [
   booleanField('notifyStudents'),
   body('settings').optional().isObject(),
   body('settings.defaultSeatType').optional().isIn(['flexible', 'fixed']),
-  ...['autoAllocateSeat', 'requireSeatForEntry', 'requireActiveMembership', 'restrictToOpeningHours', 'allowStudentSignup', 'notifyEmail', 'notifySms'].map(
+  ...['allowMultipleShifts', 'enforceShiftTimings', 'autoAllocateSeat', 'requireSeatForEntry', 'requireActiveMembership', 'restrictToOpeningHours', 'allowStudentSignup', 'notifyEmail', 'notifySms'].map(
     (k) => body(`settings.${k}`).optional().isBoolean().toBoolean(),
   ),
   body('settings.gracePeriodDays').optional().isInt({ min: 0, max: 30 }).withMessage('Grace period must be 0-30 days').toInt(),
   body('settings.maxSessionHours').optional().isInt({ min: 1, max: 24 }).withMessage('Maximum session length must be 1-24 hours').toInt(),
   body('settings.expiryReminderDays').optional().isInt({ min: 0, max: 30 }).withMessage('Reminder days must be 0-30').toInt(),
+  body('settings.shiftEntryGraceMinutes').optional().isInt({ min: 0, max: 120 }).withMessage('Shift entry allowance must be 0-120 minutes').toInt(),
   body('settings.planChangePolicy').optional().isIn(['prorated', 'full_price']).withMessage('Plan change pricing must be prorated or full_price'),
   body('paymentSettings').optional().isObject(),
   ...['acceptCash', 'acceptUpi', 'acceptOnline', 'requireUpiScreenshot'].map((k) => body(`paymentSettings.${k}`).optional().isBoolean().toBoolean()),

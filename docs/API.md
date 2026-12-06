@@ -120,7 +120,7 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 | GET | `/memberships/plans` | All plans with `activeMembers` |
 | POST | `/memberships/plans` | **Library owner only.** `{ name, durationDays (1-1095), price, description?, benefits? (≤ 15 strings, ≤ 120 chars each), seatType (flexible\|fixed), accessRules?{ fullDay, startTime, endTime, notes }, validFrom?, validUntil?, status? }` |
 | PUT | `/memberships/plans/:id` | **Library owner only.** Same fields (partial). Existing memberships keep their plan snapshot. |
-| GET | `/memberships` | Query: `status` (active\|expiring\|expired\|upcoming\|pending\|cancelled), `student`, `plan`, `search`. *export* |
+| GET | `/memberships` | Query: `status` (active\|expiring\|expired\|upcoming\|pending\|suspended\|cancelled), `student`, `plan`, `shift`, `search` (name, membership ID, mobile). *export* |
 | POST | `/memberships/assign` | `{ studentId, planId, startDate?, amount?, paymentMethod?, paymentStatus?, paymentReference?, seatId?, notes? }` (409 `HAS_ACTIVE` if already active) |
 | POST | `/memberships/renew` | `{ studentId, planId?, amount?, payment... }` — starts the day after the current plan ends |
 | GET | `/memberships/change-plan/preview?studentId=&planId=` | Quote without changing anything: `{ current { planName, price, netPaid, totalDays, remainingDays }, next { planId, planName, price, durationDays }, credit, payable, difference, policy (prorated\|full_price) }`. Prorated: credit = net paid × remaining days ÷ total days, payable = max(0, new price − credit). |
@@ -128,6 +128,38 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 | POST | `/memberships/:id/cancel` | `{ reason }` (**required**, 3-300 chars) — also declines pending requests; releases fixed seats; notifies the student; recorded in history and audit log |
 | GET | `/memberships/:id/reactivation` | Options for an expired or librarian-cancelled membership: `resume` (remaining days from today, no charge) and/or `renew` (full plan period, plan price) |
 | POST | `/memberships/:id/reactivate` | `{ mode: resume\|renew, reason?, amount?, paymentMethod?, paymentStatus?, paymentReference? }` — 409 if the student already has an active plan or is removed |
+
+## Shifts — `/shifts` (Librarian)
+
+A shift is a daily time window (`startTime`/`endTime` in `HH:mm`, library time zone; an end before the start means an overnight shift) with its own capacity and price **per 30 days** (a plan of N days costs `round(price × N / 30)`, several shifts are added up). A seat can be booked by different students in shifts that do not overlap; bookings are `SeatReservation` documents per (membership, shift) and are made under a per-library lock, so two requests can never take the same seat or the last place. Libraries with no shifts keep the old whole-day behaviour; existing memberships without `shifts` are whole-day memberships.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/shifts` | `{ shifts[] (with today's availability: enrolled, capacityLeft, seatsTotal, seatsBooked, seatsAvailable, isAvailable, members{active,upcoming,pending,suspended}, today{present,inside}), settings { allowMultipleShifts, enforceShiftTimings, shiftEntryGraceMinutes }, pendingRequests }` |
+| POST | `/shifts` | **Library owner only.** `{ name (unique per library), startTime, endTime, capacity (1-10000), price, description?, seats?[] (empty = every seat), status?: active\|inactive, sortOrder? }`. 409 `DUPLICATE_SHIFT` |
+| PUT | `/shifts/:id` | **Owner only.** Partial. Capacity below current bookings → 409 `CAPACITY_TOO_LOW`; new timing that overlaps another shift of a student holding this one → 409 `TIMING_CONFLICT`. Name/timing changes are copied to enrolled memberships and students are notified; price changes apply to new enrollments/renewals. |
+| PATCH | `/shifts/:id/status` | **Owner only.** `{ status: active\|inactive }` — inactive shifts keep their students but cannot be chosen for new enrollments or moves. |
+| DELETE | `/shifts/:id` | **Owner only.** 409 `SHIFT_IN_USE` (any membership ever used it) or `SHIFT_HAS_REQUESTS`; deactivate instead. |
+| GET | `/shifts/:id/students` | Current memberships in the shift: student (with membership ID), seat, plan, dates, status, payment |
+| GET | `/shifts/:id/seats` | Seat map for `from`/`to` (default next 30 days) or `?membershipId=` (that membership's remaining period, excluding its own bookings): `state` available\|booked\|reserved\|maintenance, `bookedByName` |
+| GET | `/shifts/quote?planId=&shiftIds=a,b` | `{ total, parts[], durationDays }` |
+| GET | `/shifts/stats` | Query `from`, `to`, `shift`, `status` (active\|upcoming\|pending\|suspended\|expired\|all). `{ totals { shifts, activeShifts, enrolledStudents, activeMemberships, capacity, occupiedSeats, availableSeats, todayAttendance, pendingRequests, revenue }, shifts[] (per shift: memberships by status, enrolledStudents, matching, utilization, todayPresent, revenue) }`. Revenue splits each payment across the membership's shifts by price share. |
+| GET | `/shifts/requests` | Shift change requests. `status` pending (default)\|approved\|rejected\|cancelled\|all; pending ones include live `availability` of the requested shift. |
+| POST | `/shifts/requests/:id/approve` | `{ seatId?, note? }` — moves the membership to the requested shift (old seat released, new seat booked until the membership ends). The request is claimed first, so a double click or two librarians cannot apply it twice (409 `REQUEST_HANDLED`); if the move fails (e.g. `SHIFT_FULL`, `SEAT_UNAVAILABLE`) it goes back to pending. |
+| POST | `/shifts/requests/:id/reject` | `{ reason }` (required) — student notified |
+
+Membership shift fields: `assign`, `renew`, `change-plan` and `POST /students` accept `shifts: [{ shiftId, seatId? }]` (renew/change-plan keep the current shifts when omitted; `change-plan/preview` takes `shiftIds`). Booking errors: `SHIFT_INACTIVE`, `SINGLE_SHIFT_ONLY` (library does not allow combined shifts), `SHIFTS_OVERLAP`, `SHIFT_FULL` (409), `SEAT_UNAVAILABLE` (409), `SEAT_NOT_IN_SHIFT`.
+
+| Method | Path | Notes |
+|---|---|---|
+| PUT | `/memberships/:id/shifts` | `{ shifts: [{ shiftId, seatId? }], reason?, amount?, paymentMethod?, paymentStatus? }` — assign or change shift and/or seat from today; optional charge for the difference |
+| POST | `/memberships/:id/extend` | `{ days (1-1095), reason?, amount?, payment... }` — same shifts and seats; 409 if a seat is taken in the extra days or the extension would overlap the next membership (`OVERLAPS_NEXT`) |
+| POST | `/memberships/:id/suspend` | `{ reason }` (required) — status `suspended`: entry refused with 403 `MEMBERSHIP_SUSPENDED`, ID card verifies as suspended, bookings kept |
+| POST | `/memberships/:id/resume` | `{ reason? }` |
+
+Attendance: `POST /attendance/check-in` and `/attendance/scan-qr` accept `shiftId?`; without it the shift running now is used (with `shiftEntryGraceMinutes` early entry). Errors `NOT_IN_SHIFT`, `OUTSIDE_SHIFT_HOURS` (only when `enforceShiftTimings` is on). One attendance record per student, shift and day: re-entry reopens it (`visits`, accumulated `durationMinutes`), so there are no duplicate check-ins. `GET /attendance/shifts?date=&shift=&search=` returns `{ date, shifts[]: { shift, enrolled, present, inside, absent, rows[] } }` (*export*). `GET /attendance` also accepts `shift`.
+
+Student: `GET /me/shifts?planId=` (active shifts with `planPrice` and availability for the period the next membership would cover), `GET /me/shifts/:id/seats?planId=` or `?purpose=change`, `GET /me/membership/quote?planId=&shiftIds=`, `GET /me/membership/upi?planId=&shiftIds=` (amount = shift price), `POST /me/membership/request` with `shifts` (JSON string when multipart) — required (`SHIFT_REQUIRED`) when the library has active shifts; the UTR amount must equal the shift price. Seats are held while the request is pending and re-booked for the final dates when the librarian verifies the payment. `GET /me/shift-requests`, `POST /me/shift-requests { toShiftId, fromShiftId? (when holding several), seatId?, reason }` (one pending request at a time, 409 `REQUEST_PENDING`), `DELETE /me/shift-requests/:id`.
 
 ## Payments — `/payments`
 

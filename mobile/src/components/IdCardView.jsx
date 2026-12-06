@@ -13,6 +13,7 @@ const STATUS_HELP = {
   expired: 'The membership has expired. The card verifies as expired until it is renewed.',
   cancelled: 'The membership is cancelled. The card verifies as cancelled.',
   inactive: 'There is no active membership right now, so the card verifies as inactive.',
+  suspended: 'The membership is suspended. The card verifies as suspended until the library resumes it.',
 };
 
 /**
@@ -90,6 +91,9 @@ export function IdCardView({ basePath, allowRegenerate = false }) {
             { label: 'Membership ID', value: d.membershipId },
             { label: 'Status', value: <StatusBadge status={d.status} /> },
             d.planName ? { label: 'Plan', value: d.planName } : null,
+            d.shiftName ? { label: 'Shift', value: d.shiftName } : null,
+            d.shiftTiming ? { label: 'Shift timing', value: d.shiftTiming } : null,
+            d.seatNumber ? { label: 'Seat', value: d.seatNumber } : null,
             { label: 'Valid from', value: d.startDate ? formatDate(d.startDate) : '-' },
             { label: 'Valid till', value: d.endDate ? formatDate(d.endDate) : '-' },
           ]}

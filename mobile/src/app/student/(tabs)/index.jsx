@@ -7,6 +7,7 @@ import { colors } from '../../../theme';
 import { formatClock, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime, plural } from '../../../lib/format';
 import { ArmchairIcon, CalendarCheckIcon, ClockIcon, CreditCardIcon, IdCardIcon, MegaphoneIcon, QrCodeIcon, TriangleAlertIcon } from '../../../components/icons';
 import { OfflineBanner } from '../../../components/OfflineBanner';
+import { shiftTime } from '../../../components/ShiftPicker';
 import { AppText, Badge, Banner, Button, Card, EmptyState, ErrorState, Screen, Skeleton, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 export default function StudentHome() {
@@ -19,7 +20,8 @@ export default function StudentHome() {
   }, [library?.name, navigation]);
 
   const m = d?.membership || user?.membership || {};
-  const live = ['active', 'upcoming'].includes(m.status);
+  const live = ['active', 'upcoming', 'suspended'].includes(m.status);
+  const shifts = d?.membership?.shifts || m.shifts || [];
 
   return (
     <Screen tabs onRefresh={offline ? undefined : refresh} refreshing={refreshing}>
@@ -50,6 +52,7 @@ export default function StudentHome() {
           }
         />
       ) : null}
+      {m.status === 'suspended' ? <Banner tone="danger" title="Membership suspended" message={`${d?.membership?.suspendReason ? `Reason: ${d.membership.suspendReason}. ` : ''}You cannot check in until the library resumes it.`} /> : null}
       {d?.payments?.pendingCount > 0 && m.status !== 'pending' ? (
         <Banner tone="warning" title={`Payment due: ${formatCurrency(d.payments.pendingAmount)}`} message="Pay at the desk, or by UPI if the library accepts it." action={<Button size="sm" variant="secondary" onPress={() => router.push('/student/payments')}>View payments</Button>} />
       ) : null}
@@ -80,6 +83,37 @@ export default function StudentHome() {
           onPress={() => router.push('/student/payments')}
         />
       </StatGrid>
+
+      {live && shifts.length ? (
+        <Card title={shifts.length > 1 ? 'My shifts' : 'My shift'} action={<StatusBadge status={m.status} />}>
+          {shifts.map((x, i) => (
+            <View key={String(x.shift)} style={[styles.shiftRow, i > 0 && styles.divided]}>
+              <ClockIcon color={colors.primary} size={18} />
+              <View style={styles.flex}>
+                <AppText variant="subheading">{x.name}</AppText>
+                <AppText variant="small">{shiftTime(x)}</AppText>
+              </View>
+              <View style={styles.seatRow}>
+                <ArmchairIcon color={colors.faint} size={16} />
+                <AppText variant="subheading">{x.seatNumber || 'Any seat'}</AppText>
+              </View>
+            </View>
+          ))}
+          <AppText variant="tiny" style={styles.shiftMeta}>
+            {d?.membership?.amount != null ? `${formatCurrency(d.membership.amount)} · ` : ''}
+            {m.startDate ? `${formatDate(m.startDate)} - ` : ''}
+            {formatDate(m.endDate)}
+          </AppText>
+          {d?.shiftRequest?.status === 'pending' ? (
+            <AppText variant="small" style={styles.shiftMeta}>
+              Shift change to {d.shiftRequest.toShiftName} is waiting for the librarian.
+            </AppText>
+          ) : null}
+          <Button size="sm" variant="ghost" onPress={() => router.push('/student/membership')} style={styles.shiftMeta}>
+            Change shift
+          </Button>
+        </Card>
+      ) : null}
 
       <Card title="Today">
         {d ? (
@@ -147,4 +181,6 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', gap: 10, paddingVertical: 10 },
   divided: { borderTopWidth: 1, borderTopColor: colors.divider },
   compactEmpty: { paddingVertical: 12 },
+  shiftRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  shiftMeta: { marginTop: 6 },
 });

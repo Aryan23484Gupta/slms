@@ -2,7 +2,9 @@ import { Announcement, Attendance, Library, MembershipPlan, Notification, Paymen
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination, sendPaginated, sendSuccess, setContentDisposition } from '../utils/http.js';
 import { addDaysKey, addMonthsKey, dateKey, keysInRange, minutesBetween, monthStartKey, resolveRange, weekStartKey } from '../utils/dates.js';
-import { cancelMembership, createMembershipRequest, effectiveStatus, isRemoved, studentPaymentOptions } from '../services/memberships.js';
+import { cancelMembership, createMembershipRequest, effectiveStatus, isRemoved, quoteMembership, studentPaymentOptions } from '../services/memberships.js';
+import { libraryHasShifts, parseShiftChoice, shiftTimeText } from '../services/shifts.js';
+import { ShiftChangeRequest } from '../models/index.js';
 import { assertUtrSubmission, submitUtr, upiPaymentDetails, upiPlanDetails } from '../services/upiPayments.js';
 import { idCardData, idCardPdf, renderIdCardPng } from '../services/idCard.js';
 import { listMembershipEvents } from '../services/membershipEvents.js';
@@ -52,7 +54,11 @@ export async function dashboard(req, res) {
       ...summary,
       daysLeft: msLeft !== null && msLeft > 0 ? Math.ceil(msLeft / 86_400_000) : 0,
       accessRules: current?.planSnapshot?.accessRules,
+      amount: current?.amount ?? null,
+      shifts: (current?.shifts || []).map((s) => ({ shift: s.shift, name: s.name, startTime: s.startTime, endTime: s.endTime, timeText: shiftTimeText(s), seatNumber: s.seatNumber || null })),
+      suspendReason: current?.status === 'suspended' ? current.suspendReason : undefined,
     },
+    shiftRequest: await ShiftChangeRequest.findOne({ student: student._id }).sort({ createdAt: -1 }).select('toShiftName fromShiftName status reason reviewNote createdAt').lean(),
     today: {
       date: today,
       isInside: Boolean(open),
@@ -98,7 +104,7 @@ export async function myMembership(req, res) {
   const rows = history.map((m) => ({ ...m, status: effectiveStatus(m, now) }));
   return sendSuccess(res, {
     summary: student.toObject().membership,
-    current: rows.find((m) => m.status === 'active') || null,
+    current: rows.find((m) => ['active', 'suspended'].includes(m.status)) || null,
     upcoming: rows.filter((m) => m.status === 'upcoming'),
     pendingRequest: rows.find((m) => m.status === 'pending') || null,
     history: rows,
@@ -109,7 +115,18 @@ export async function myMembership(req, res) {
     enrollment: { status: student.enrollment?.status || 'active', removedAt: student.enrollment?.removedAt, reason: student.enrollment?.removalReason },
     cancelled: rows.filter((m) => m.status === 'cancelled').map((m) => ({ _id: m._id, planName: m.planSnapshot?.name, cancelledAt: m.cancelledAt, reason: m.cancelReason, type: m.cancelType })),
     policy: req.library.settings?.membershipPolicy || '',
+    shiftsEnabled: await libraryHasShifts(req.library._id),
+    allowMultipleShifts: Boolean(req.library.settings?.allowMultipleShifts),
+    shiftRequests: await ShiftChangeRequest.find({ student: student._id }).sort({ createdAt: -1 }).limit(10).select('-reviewedBy').lean(),
   });
+}
+
+/** Final price of a plan with the selected shifts (?planId&shiftIds=a,b). */
+export async function myMembershipQuote(req, res) {
+  const plan = await MembershipPlan.findOne({ _id: req.query.planId, ...purchasablePlanFilter(req.library._id) });
+  if (!plan) throw ApiError.badRequest('This plan is not available');
+  const quote = await quoteMembership(req.library, plan, parseShiftChoice({ shiftIds: req.query.shiftIds || '' }));
+  return sendSuccess(res, { planId: plan._id, planName: plan.name, durationDays: plan.durationDays, price: quote.price, parts: quote.parts });
 }
 
 /** Library UPI ID, payee, exact plan amount, UPI link and QR, shown in the request form before sending it. */
@@ -117,7 +134,8 @@ export async function myPlanUpiDetails(req, res) {
   const plan = await MembershipPlan.findOne({ _id: req.query.planId, ...purchasablePlanFilter(req.library._id) });
   if (!plan) throw ApiError.badRequest('This plan is not available');
   if (!studentPaymentOptions(req.library).upi) throw ApiError.badRequest('This library does not accept UPI payments right now.', { code: 'UPI_NOT_CONFIGURED' });
-  return sendSuccess(res, await upiPlanDetails(req.library, req.user, plan));
+  const quote = await quoteMembership(req.library, plan, parseShiftChoice({ shiftIds: req.query.shiftIds || '' }));
+  return sendSuccess(res, await upiPlanDetails(req.library, req.user, plan, quote.price));
 }
 
 /**
@@ -129,7 +147,10 @@ export async function requestMembership(req, res) {
   const plan = await MembershipPlan.findOne({ _id: req.body.planId, ...purchasablePlanFilter(req.library._id) });
   if (!plan) throw ApiError.badRequest('This plan is not available');
   const method = req.body.method;
-  const withUtr = method === 'upi' && plan.price > 0;
+  const shiftChoice = parseShiftChoice(req.body);
+  // The price comes from the server (plan + selected shifts), never from the client.
+  const { price } = await quoteMembership(req.library, plan, shiftChoice);
+  const withUtr = method === 'upi' && price > 0;
   const screenshot = req.file ? privateFileKey('payments', req.file) : undefined;
   let utrInput;
   if (withUtr) {
@@ -137,9 +158,9 @@ export async function requestMembership(req, res) {
     if (await StudentMembership.exists({ student: req.user._id, status: 'pending' })) {
       throw ApiError.conflict('You already have a pending membership request. Cancel it before creating another.', { code: 'REQUEST_PENDING' });
     }
-    utrInput = await assertUtrSubmission({ library: req.library, utr: req.body.utr, amount: req.body.amount, expected: plan.price, screenshot });
+    utrInput = await assertUtrSubmission({ library: req.library, utr: req.body.utr, amount: req.body.amount, expected: price, screenshot });
   }
-  const result = await createMembershipRequest({ library: req.library, student: req.user, plan, method, utrIncluded: withUtr });
+  const result = await createMembershipRequest({ library: req.library, student: req.user, plan, method, utrIncluded: withUtr, shiftChoice });
   if (!withUtr) {
     const message = method === 'upi' ? 'Request sent. The librarian will confirm it.' : 'Request sent. Pay at the library desk to activate your membership.';
     return sendSuccess(res, result, message, 201);
@@ -294,6 +315,7 @@ export async function mySeat(req, res) {
     checkIn: open?.checkIn || null,
     current: occupied,
     reserved,
+    shifts: (req.user.membership?.shifts || []).filter(() => ['active', 'upcoming', 'suspended', 'pending'].includes(req.user.membership?.status)).map((s) => ({ name: s.name, timeText: shiftTimeText(s), seatNumber: s.seatNumber || null })),
     seatType: req.user.membership?.seatType || req.library.settings?.defaultSeatType,
     librarySeats: req.library.seatSummary,
   });

@@ -7,6 +7,8 @@ import { useFetch } from '../../hooks/useFetch.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { Alert, Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, KeyValue, Modal, PageHeader, PageLoader, StatusBadge } from '../../components/ui/index.js';
 import { UpiPayPanel, UtrForm } from '../../components/UpiPayment.jsx';
+import ShiftPicker, { shiftTime } from '../../components/ShiftPicker.jsx';
+import { ShiftChangeCard } from './ShiftChange.jsx';
 import { capitalize, durationLabel, formatClock, formatCurrency, formatDate, formatDateTime, paymentDisplayStatus } from '../../utils/format.js';
 
 const accessText = (p) => (p?.accessRules?.fullDay === false ? `${formatClock(p.accessRules.startTime)} - ${formatClock(p.accessRules.endTime)}` : 'Full day');
@@ -37,11 +39,20 @@ function EnrollDialog({ plan, data, onClose, onChanged }) {
   const firstMethod = options.cash ? 'cash' : options.upi ? 'upi' : options.online ? 'online' : '';
   const [method, setMethod] = useState(firstMethod);
   const [busy, setBusy] = useState(false);
-  const upiWithUtr = Boolean(plan) && method === 'upi' && plan.price > 0;
-  const upi = useFetch(upiWithUtr ? '/me/membership/upi' : null, upiWithUtr ? { planId: plan._id } : undefined, { keepPrevious: false });
+  const [choice, setChoice] = useState([]);
+  const shiftsMode = Boolean(data.shiftsEnabled);
+  const shiftOptions = useFetch(plan && shiftsMode ? '/me/shifts' : null, plan ? { planId: plan._id } : undefined, { keepPrevious: false });
+  const shiftList = shiftOptions.data?.shifts || [];
+  const needShift = shiftsMode && choice.length === 0;
+  // Price shown to the student; the server recalculates it from the plan and the shifts.
+  const price = plan ? (shiftsMode ? choice.reduce((sum, c) => sum + (shiftList.find((s) => s._id === c.shiftId)?.planPrice || 0), 0) : plan.price) : 0;
+  const shiftIds = choice.map((c) => c.shiftId).join(',');
+  const upiWithUtr = Boolean(plan) && method === 'upi' && !needShift && price > 0;
+  const upi = useFetch(upiWithUtr ? '/me/membership/upi' : null, upiWithUtr ? { planId: plan._id, shiftIds: shiftIds || undefined } : undefined, { keepPrevious: false });
 
   const close = () => {
     setMethod(firstMethod);
+    setChoice([]);
     onClose();
   };
 
@@ -53,7 +64,7 @@ function EnrollDialog({ plan, data, onClose, onChanged }) {
         toast.success(result.message || 'Payment successful');
         close();
       } else {
-        const { data: res } = await api.post('/me/membership/request', { planId: plan._id, method });
+        const { data: res } = await api.post('/me/membership/request', { planId: plan._id, method, ...(shiftsMode ? { shifts: choice } : {}) });
         toast.success(res.message);
         onChanged();
         close();
@@ -79,8 +90,8 @@ function EnrollDialog({ plan, data, onClose, onChanged }) {
             Cancel
           </Button>
           {!upiWithUtr && (
-            <Button onClick={sendRequest} loading={busy} disabled={!method}>
-              {method === 'online' ? `Pay ${formatCurrency(plan?.price)}` : 'Send request'}
+            <Button onClick={sendRequest} loading={busy} disabled={!method || needShift}>
+              {method === 'online' ? `Pay ${formatCurrency(price)}` : 'Send request'}
             </Button>
           )}
         </>
@@ -97,8 +108,9 @@ function EnrollDialog({ plan, data, onClose, onChanged }) {
                   {durationLabel(plan.durationDays)} · {accessText(plan)} · {plan.seatType === 'fixed' ? 'Fixed seat' : 'Any free seat'}
                 </p>
               </div>
-              <p className="text-2xl font-semibold text-slate-900">{formatCurrency(plan.price)}</p>
+              <p className="text-2xl font-semibold text-slate-900">{shiftsMode && needShift ? '—' : formatCurrency(price)}</p>
             </div>
+            {shiftsMode && <p className="mt-1 text-xs text-slate-500">The price depends on the shift(s) you choose.</p>}
             {(plan.benefits?.length > 0 || plan.description) && (
               <div className="mt-3 border-t border-slate-100 pt-3">
                 {plan.description && <p className="text-sm text-slate-600">{plan.description}</p>}
@@ -115,13 +127,48 @@ function EnrollDialog({ plan, data, onClose, onChanged }) {
             )}
             {data.current && <p className="mt-3 text-xs text-slate-500">This plan will start right after your current plan ends ({formatDate(data.current.endDate)}).</p>}
           </div>
+          {shiftsMode && (
+            <div className="space-y-3">
+              {shiftOptions.loading && !shiftOptions.data && <PageLoader label="Loading shifts..." />}
+              {shiftOptions.error && <Alert tone="error">{shiftOptions.error}</Alert>}
+              {shiftOptions.data && (
+                <ShiftPicker
+                  shifts={shiftList}
+                  allowMultiple={shiftOptions.data.allowMultipleShifts}
+                  value={choice}
+                  onChange={setChoice}
+                  seatUrl={(id) => `/me/shifts/${id}/seats`}
+                  seatParams={{ planId: plan._id }}
+                />
+              )}
+              {choice.length > 0 && (
+                <div className="rounded-lg bg-slate-50 p-3 text-sm">
+                  {choice.map((c) => {
+                    const s = shiftList.find((x) => x._id === c.shiftId);
+                    return s ? (
+                      <p key={c.shiftId} className="flex justify-between gap-2 text-slate-600">
+                        <span>
+                          {s.name} · {shiftTime(s)}
+                        </span>
+                        <span>{formatCurrency(s.planPrice)}</span>
+                      </p>
+                    ) : null;
+                  })}
+                  <p className="mt-1 flex justify-between border-t border-slate-200 pt-1 font-semibold text-slate-900">
+                    <span>Total for {durationLabel(plan.durationDays)}</span>
+                    <span>{formatCurrency(price)}</span>
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
           <fieldset className="space-y-2">
             <legend className="label">Payment method</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {options.cash && <MethodOption value="cash" selected={method === 'cash'} onSelect={setMethod} icon={Banknote} title="Cash" description="Send the request now and pay at the library desk. The librarian confirms it." />}
               {options.upi && <MethodOption value="upi" selected={method === 'upi'} onSelect={setMethod} icon={Smartphone} title="UPI" description="Pay the library's UPI ID, then enter the UTR and amount here. The librarian verifies it." />}
             </div>
-            {options.online && plan.price > 0 && (
+            {options.online && price > 0 && !shiftsMode && (
               <MethodOption value="online" selected={method === 'online'} onSelect={setMethod} icon={CreditCard} title="Pay online (Razorpay)" description="Cards, UPI and net banking. The plan starts as soon as the payment gateway verifies it." />
             )}
             {!options.upi && !options.cash && !options.online && <Alert tone="warning">This library has not set up any payment method yet. Please contact the library.</Alert>}
@@ -136,10 +183,10 @@ function EnrollDialog({ plan, data, onClose, onChanged }) {
                   <div className="border-t border-slate-100 pt-5">
                     <h3 className="mb-3 text-sm font-semibold text-slate-900">After paying, enter the UTR and amount to send your request</h3>
                     <UtrForm
-                      amount={plan.price}
+                      amount={price}
                       requireScreenshot={upi.data.requireScreenshot}
                       endpoint="/me/membership/request"
-                      extraFields={{ planId: plan._id, method: 'upi' }}
+                      extraFields={{ planId: plan._id, method: 'upi', ...(shiftsMode ? { shifts: JSON.stringify(choice) } : {}) }}
                       submitLabel="Send request"
                       onSubmitted={() => {
                         onChanged();
@@ -303,8 +350,17 @@ export default function StudentMembership() {
                   { label: 'Status', value: <StatusBadge status={current.status} /> },
                   { label: 'Valid from', value: formatDate(current.startDate) },
                   { label: 'Valid till (expiry)', value: formatDate(current.endDate) },
-                  { label: 'Seat', value: current.planSnapshot?.seatType === 'fixed' ? 'Fixed (reserved) seat' : 'Any free seat' },
-                  { label: 'Access', value: accessText(current.planSnapshot) },
+                  ...(current.shifts?.length
+                    ? [
+                        { label: 'Shift', value: current.shifts.map((s) => s.name).join(' + ') },
+                        { label: 'Shift timing', value: current.shifts.map((s) => `${formatClock(s.startTime)} - ${formatClock(s.endTime)}`).join(', ') },
+                        { label: 'Seat', value: current.shifts.map((s) => (s.seatNumber ? `${s.seatNumber}${current.shifts.length > 1 ? ` (${s.name})` : ''}` : 'To be assigned')).join(', ') },
+                        { label: 'Membership price', value: formatCurrency(current.amount) },
+                      ]
+                    : [
+                        { label: 'Seat', value: current.planSnapshot?.seatType === 'fixed' ? 'Fixed (reserved) seat' : 'Any free seat' },
+                        { label: 'Access', value: accessText(current.planSnapshot) },
+                      ]),
                 ]}
               />
               {d.upcoming.length > 0 && (
@@ -330,6 +386,8 @@ export default function StudentMembership() {
           )}
         </Card>
       </div>
+
+      {(current || d.upcoming.length > 0) && d.shiftsEnabled && <ShiftChangeCard data={d} onChanged={refetch} />}
 
       <Card title="Available plans" className="mt-5" description={current ? 'Buying a plan now books it to start right after your current plan ends.' : undefined}>
         {d.plans.length ? (
@@ -373,6 +431,7 @@ export default function StudentMembership() {
         <DataTable
           columns={[
             { key: 'plan', header: 'Plan', render: (m) => m.planSnapshot?.name },
+            { key: 'shift', header: 'Shift / seat', render: (m) => (m.shifts?.length ? m.shifts.map((s) => `${s.name}${s.seatNumber ? ` (${s.seatNumber})` : ''}`).join(', ') : 'Full day') },
             { key: 'type', header: 'Type', render: (m) => capitalize(m.type) },
             { key: 'period', header: 'Period', render: (m) => (m.status === 'pending' ? 'On activation' : `${formatDate(m.startDate)} - ${formatDate(m.endDate)}`) },
             { key: 'amount', header: 'Amount', render: (m) => formatCurrency(m.amount) },

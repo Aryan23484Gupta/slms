@@ -4,6 +4,7 @@ import { sendSuccess } from '../utils/http.js';
 import { cardStatus, isCardToken, membershipCode } from '../services/idCard.js';
 import { formatDate } from '../utils/dates.js';
 import { audit } from '../services/audit.js';
+import { shiftTimeText } from '../services/shifts.js';
 
 /**
  * ID-card verification (the target of the QR code on every card). Only a signed-in librarian can use
@@ -34,6 +35,7 @@ export async function verifyCard(req, res) {
     studentName: student.name,
     membershipId: membershipCode(library, student),
     planName: status === 'active' ? m.planName || null : null,
+    shifts: status === 'active' ? (m.shifts || []).map((x) => ({ name: x.name, timeText: shiftTimeText(x), seatNumber: x.seatNumber || null })) : [],
     expiryDate: m.endDate || null,
     expiryDateText: m.endDate ? formatDate(m.endDate, library.timezone) : null,
     checkedAt: now,

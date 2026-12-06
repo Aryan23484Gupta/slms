@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import api, { getErrorMessage } from '../../../api/client';
@@ -13,6 +13,8 @@ import { CheckIcon, CreditCardIcon, HistoryIcon, IdCardIcon, QrCodeIcon, WalletI
 import { PlanRow } from '../../../components/LibraryInfo';
 import { RazorpayCheckout } from '../../../components/RazorpayCheckout';
 import { UpiPayPanel, UtrForm } from '../../../components/UpiPayment';
+import { ShiftPicker, shiftTime } from '../../../components/ShiftPicker';
+import { ShiftChangeCard } from '../../../components/ShiftChange';
 import { AppText, Banner, Button, Card, EmptyState, ErrorState, KeyValue, Loading, Screen, Sheet, StatusBadge } from '../../../components/ui';
 
 const access = (snap) => (snap?.accessRules?.fullDay === false ? `${formatClock(snap.accessRules.startTime)} - ${formatClock(snap.accessRules.endTime)}` : 'Full day');
@@ -34,14 +36,24 @@ function MethodOption({ selected, onPress, icon: Icon, title, description }) {
 function EnrollSheet({ plan, data, onClose, onChanged, online }) {
   const toast = useToast();
   const options = data.paymentOptions || {};
-  const first = options.cash ? 'cash' : options.upi ? 'upi' : options.online && plan?.price > 0 ? 'online' : '';
+  // Libraries with shifts: the student picks a shift (and seat); the price comes from the shift.
+  const shiftsMode = Boolean(data.shiftsEnabled);
+  const shiftOptions = useFetch(plan && shiftsMode ? '/me/shifts' : null, plan ? { planId: plan._id } : null);
+  const [choice, setChoice] = useState([]);
+  useEffect(() => setChoice([]), [plan?._id]);
+  const chosen = (shiftOptions.data?.shifts || []).filter((s) => choice.some((c) => c.shiftId === s._id));
+  const price = shiftsMode ? chosen.reduce((sum, s) => sum + (s.planPrice || 0), 0) : plan?.price || 0;
+  const ready = !shiftsMode || choice.length > 0;
+  const shiftIds = choice.map((c) => c.shiftId).join(',');
+  const first = options.cash ? 'cash' : options.upi ? 'upi' : options.online && price > 0 && !shiftsMode ? 'online' : '';
   const [method, setMethod] = useState(first);
   const [busy, setBusy] = useState(false);
-  const upiWithUtr = Boolean(plan) && method === 'upi' && plan.price > 0;
-  const upi = useFetch(upiWithUtr ? '/me/membership/upi' : null, upiWithUtr ? { planId: plan._id } : null);
+  const upiWithUtr = Boolean(plan) && ready && method === 'upi' && price > 0;
+  const upi = useFetch(upiWithUtr ? '/me/membership/upi' : null, upiWithUtr ? { planId: plan._id, ...(shiftIds ? { shiftIds } : {}) } : null);
 
   const close = () => {
     setMethod(first);
+    setChoice([]);
     onClose();
   };
 
@@ -54,7 +66,7 @@ function EnrollSheet({ plan, data, onClose, onChanged, online }) {
     }
     setBusy(true);
     try {
-      const { data: res } = await api.post('/me/membership/request', { planId: plan._id, method });
+      const { data: res } = await api.post('/me/membership/request', { planId: plan._id, method, ...(shiftsMode ? { shifts: choice } : {}) });
       toast.success(res.message);
       onChanged();
       close();
@@ -70,11 +82,11 @@ function EnrollSheet({ plan, data, onClose, onChanged, online }) {
       visible={Boolean(plan)}
       onClose={close}
       title={plan?.name || ''}
-      subtitle={plan ? `${data.library?.name || ''} · ${formatCurrency(plan.price)}` : ''}
+      subtitle={plan ? `${data.library?.name || ''} · ${shiftsMode && !ready ? 'choose a shift' : formatCurrency(price)}` : ''}
       footer={
         upiWithUtr ? null : (
-          <Button onPress={go} loading={busy || online.busy} disabled={!method}>
-            {method === 'online' ? `Pay ${formatCurrency(plan?.price)}` : 'Send request'}
+          <Button onPress={go} loading={busy || online.busy} disabled={!method || !ready}>
+            {method === 'online' ? `Pay ${formatCurrency(price)}` : 'Send request'}
           </Button>
         )
       }
@@ -96,10 +108,36 @@ function EnrollSheet({ plan, data, onClose, onChanged, online }) {
             ))}
             {data.current ? <AppText variant="tiny">Starts right after your current plan ends ({formatDate(data.current.endDate)}).</AppText> : null}
           </View>
+          {shiftsMode ? (
+            shiftOptions.loading && !shiftOptions.data ? (
+              <Loading label="Loading shifts" />
+            ) : shiftOptions.error && !shiftOptions.data ? (
+              <ErrorState message={shiftOptions.error} onRetry={shiftOptions.refresh} />
+            ) : (
+              <>
+                <ShiftPicker
+                  shifts={shiftOptions.data?.shifts || []}
+                  allowMultiple={shiftOptions.data?.allowMultipleShifts}
+                  value={choice}
+                  onChange={setChoice}
+                  seatUrl={(id) => `/me/shifts/${id}/seats`}
+                  seatParams={{ planId: plan._id }}
+                />
+                {ready ? (
+                  <View style={styles.total}>
+                    <AppText variant="subheading" style={styles.flex}>
+                      Total for {durationLabel(plan.durationDays)}
+                    </AppText>
+                    <AppText variant="heading">{formatCurrency(price)}</AppText>
+                  </View>
+                ) : null}
+              </>
+            )
+          ) : null}
           <AppText variant="label">Payment method</AppText>
           {options.cash ? <MethodOption selected={method === 'cash'} onPress={() => setMethod('cash')} icon={WalletIcon} title="Cash" description="Send the request and pay at the library desk. The librarian confirms it." /> : null}
           {options.upi ? <MethodOption selected={method === 'upi'} onPress={() => setMethod('upi')} icon={QrCodeIcon} title="UPI" description="Pay the library's UPI ID, then enter the UTR and amount here. The librarian verifies it." /> : null}
-          {options.online && plan.price > 0 ? <MethodOption selected={method === 'online'} onPress={() => setMethod('online')} icon={CreditCardIcon} title="Pay online" description="Cards, UPI and net banking through Razorpay. The plan starts once the gateway verifies the payment." /> : null}
+          {options.online && price > 0 && !shiftsMode ? <MethodOption selected={method === 'online'} onPress={() => setMethod('online')} icon={CreditCardIcon} title="Pay online" description="Cards, UPI and net banking through Razorpay. The plan starts once the gateway verifies the payment." /> : null}
           {!first ? <Banner tone="warning" message="This library has not set up a payment method yet. Please contact the library." /> : null}
           {upiWithUtr ? (
             <>
@@ -110,10 +148,10 @@ function EnrollSheet({ plan, data, onClose, onChanged, online }) {
                   <UpiPayPanel upi={upi.data} />
                   <AppText variant="label">After paying, enter the UTR and amount to send your request</AppText>
                   <UtrForm
-                    amount={plan.price}
+                    amount={price}
                     requireScreenshot={upi.data.requireScreenshot}
                     endpoint="/me/membership/request"
-                    extraFields={{ planId: plan._id, method: 'upi' }}
+                    extraFields={{ planId: plan._id, method: 'upi', ...(shiftsMode ? { shifts: JSON.stringify(choice) } : {}) }}
                     submitLabel="Send request"
                     onSubmitted={() => {
                       onChanged();
@@ -210,10 +248,20 @@ export default function StudentMembership() {
                 { label: 'Status', value: <StatusBadge status={current.status} /> },
                 { label: 'Valid from', value: formatDate(current.startDate) },
                 { label: 'Valid till (expiry)', value: formatDate(current.endDate) },
-                { label: 'Seat', value: current.planSnapshot?.seatType === 'fixed' ? 'Fixed (reserved) seat' : 'Any free seat' },
-                { label: 'Entry', value: access(current.planSnapshot) },
+                ...(current.shifts?.length
+                  ? [
+                      { label: current.shifts.length > 1 ? 'Shifts' : 'Shift', value: current.shifts.map((x) => x.name).join(' + ') },
+                      { label: 'Timing', value: current.shifts.map((x) => shiftTime(x)).join('\n') },
+                      { label: 'Seat', value: current.shifts.map((x) => (x.seatNumber ? `${x.seatNumber}${current.shifts.length > 1 ? ` (${x.name})` : ''}` : 'Any free seat')).join('\n') },
+                      { label: 'Price paid', value: formatCurrency(current.amount) },
+                    ]
+                  : [
+                      { label: 'Seat', value: current.planSnapshot?.seatType === 'fixed' ? 'Fixed (reserved) seat' : 'Any free seat' },
+                      { label: 'Entry', value: access(current.planSnapshot) },
+                    ]),
               ]}
             />
+            {current.status === 'suspended' ? <Banner tone="danger" style={styles.gapTop} title="Membership suspended" message={`${current.suspendReason ? `Reason: ${current.suspendReason}. ` : ''}You cannot check in until the library resumes it.`} /> : null}
             {d.upcoming.length ? (
               <Banner tone="success" style={styles.gapTop} title="Renewal booked" message={d.upcoming.map((u) => `${u.planSnapshot.name}: ${formatDate(u.startDate)} to ${formatDate(u.endDate)}`).join('\n')} />
             ) : null}
@@ -227,6 +275,8 @@ export default function StudentMembership() {
           />
         )}
       </Card>
+
+      {(current || d.upcoming.length > 0) && d.shiftsEnabled && !removed ? <ShiftChangeCard data={d} onChanged={refetch} /> : null}
 
       {pending ? (
         <Card title="Membership request" action={<StatusBadge status={payStatus} />}>
@@ -306,6 +356,7 @@ export default function StudentMembership() {
                   {capitalize(m.type)} · {m.status === 'pending' ? 'Starts on activation' : `${formatDate(m.startDate)} - ${formatDate(m.endDate)}`}
                 </AppText>
                 <AppText variant="small">{formatCurrency(m.amount)}</AppText>
+                {m.shifts?.length ? <AppText variant="tiny">{m.shifts.map((x) => `${x.name}${x.seatNumber ? ` · seat ${x.seatNumber}` : ''}`).join(', ')}</AppText> : null}
                 {m.status === 'cancelled' && m.cancelReason ? <AppText variant="tiny">Cancelled: {m.cancelReason}</AppText> : null}
               </View>
               <View style={styles.historyBadges}>
@@ -336,6 +387,7 @@ const styles = StyleSheet.create({
   history: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   historyBadges: { alignItems: 'flex-end', gap: 6 },
   summary: { gap: 6, padding: 14, borderRadius: radius.lg, backgroundColor: colors.divider },
+  total: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: radius.lg, backgroundColor: colors.primarySoft },
   benefit: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   method: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
   methodOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
