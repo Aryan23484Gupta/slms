@@ -15,7 +15,7 @@ One app for **students** and **librarians**, built with **React Native + Expo (S
 | Payments with PDF receipts (share/save), seat, library info, notifications | Confirm pending cash/UPI payments, send reminders, share receipts, share the library's join code |
 | Profile with photo, notification preferences, change password | Same profile, notifications and password screens |
 
-Seats, reports and exports, announcements, general library settings (address, hours, facilities) and platform admin stay on the **web dashboard**. The app links to it.
+The app now works on its own, without the web dashboard. Librarians can also **register a new library**, manage **seats** (layout, add, assign, release, maintenance), see **memberships** with filters, send **announcements**, open **reports** (attendance, study hours, revenue, seat occupancy, memberships) with **PDF / Excel export**, and edit **hours & holidays**, **seating & entry rules**, **membership & notification policies**, **facilities & rules** and the **activity log**. Fixed-seat plans can reserve a chosen seat when assigned. **Platform admins** sign in from the welcome screen ("Platform admin sign in") to approve, reject, suspend or reactivate libraries. **Password reset** finishes in the app: tap the emailed link on the phone (`smartlibrary://reset-password?token=...`) or paste it under *Reset password → I have the link*.
 
 ## Run it on your phone (development)
 
@@ -111,11 +111,12 @@ mobile/
 ├── src/
 │   ├── app/             screens (Expo Router)
 │   │   ├── index.jsx                    welcome: student or librarian
-│   │   ├── (auth)/                      find library, library details, sign in/up, forgot password
+│   │   ├── (auth)/                      find library, library details, sign in/up, register library, admin sign in, forgot/reset password
 │   │   ├── student/(tabs)/              Home, My QR, Attendance, Membership, More
 │   │   ├── student/                     payments, id-card, history, seat, library, notifications, profile, password
 │   │   ├── librarian/(tabs)/            Home, Scan, Inside, Students, More
-│   │   └── librarian/                   student/[id], id-card/[id], verify (ID card check), verification, requests, plans, settings, payments, notifications, profile, password
+│   │   ├── librarian/                   student/[id], id-card/[id], verify (ID card check), verification, requests, plans, settings, seats, memberships, reports, announcements, hours, rules, facilities, activity, payments, notifications, profile, password
+│   │   └── admin/                       library approvals (tabs), library/[id] review, notifications, profile, password
 │   ├── components/      UI kit, charts, QR drawing, scanner result, sheets (UPI/UTR, change plan, reactivate, reason), ID card, timeline, Razorpay checkout
 │   ├── context/         auth (secure token storage, offline profile), toasts, confirm dialogs
 │   ├── hooks/           data fetching, paging, unread count, online payment

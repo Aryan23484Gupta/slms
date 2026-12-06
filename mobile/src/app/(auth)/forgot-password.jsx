@@ -39,8 +39,15 @@ export default function ForgotPassword() {
         <EmptyState
           icon={MailIcon}
           title="Check your email"
-          message={`${sent} Open the link in the email to choose a new password, then sign in here.`}
-          action={<Button onPress={() => router.back()}>Back to sign in</Button>}
+          message={`${sent} Tap the link in the email on this phone, or copy it and choose "I have the link".`}
+          action={
+            <View style={styles.form}>
+              <Button onPress={() => router.replace('/reset-password')}>I have the link</Button>
+              <Button variant="secondary" onPress={() => router.back()}>
+                Back to sign in
+              </Button>
+            </View>
+          }
         />
       </Screen>
     );
@@ -48,7 +55,7 @@ export default function ForgotPassword() {
 
   return (
     <Screen keyboard>
-      <AppText>Enter the email address on your {role === 'librarian' ? 'librarian' : 'student'} account. We'll send you a link to set a new password.</AppText>
+      <AppText>Enter the email address on your {role === 'librarian' ? 'librarian' : role === 'admin' ? 'admin' : 'student'} account. We'll send you a link to set a new password.</AppText>
       {role === 'student' && !library ? <Banner tone="warning" message="Choose your library first, then open Forgot password from its sign-in screen." /> : null}
       {message ? <Banner tone="danger" message={message} /> : null}
       <View style={styles.form}>

@@ -17,7 +17,7 @@ const STATUSES = [
 
 /**
  * Assign a first plan, or renew (the new plan starts the day after the current one ends).
- * Plan changes (upgrade/downgrade) use ChangePlanSheet; fixed-seat choices stay on the web dashboard.
+ * Plan changes (upgrade/downgrade) use ChangePlanSheet. Fixed-seat plans can reserve a chosen seat.
  */
 export function AssignPlanSheet({ visible, onClose, student, onDone }) {
   const toast = useToast();
@@ -35,8 +35,16 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
   const [method, setMethod] = useState('cash');
   const [status, setStatus] = useState('paid');
   const [reference, setReference] = useState('');
+  const [seatId, setSeatId] = useState('');
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+  const plan = options.find((o) => String(o.value) === String(planId))?.plan;
+  const needsSeat = plan?.seatType === 'fixed' && !renewing;
+  const seats = useFetch(visible && needsSeat ? '/seats' : null, { status: 'available' });
+  const seatOptions = useMemo(
+    () => [{ value: '', label: 'Pick automatically (first free seat)' }, ...(seats.data?.seats || []).map((s) => ({ value: s._id, label: s.number, hint: `${s.floor} / ${s.room}` }))],
+    [seats.data],
+  );
 
   useEffect(() => {
     if (!visible) return;
@@ -46,6 +54,7 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
     setMethod('cash');
     setStatus('paid');
     setReference('');
+    setSeatId('');
     setErrors({});
   }, [visible, options, student?.membership?.plan]);
 
@@ -61,7 +70,7 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
     }
     setBusy(true);
     try {
-      const body = { studentId: student._id, planId, amount: Number(amount || 0), paymentMethod: method, paymentStatus: status, ...(reference.trim() ? { paymentReference: reference.trim() } : {}) };
+      const body = { studentId: student._id, planId, amount: Number(amount || 0), paymentMethod: method, paymentStatus: status, ...(reference.trim() ? { paymentReference: reference.trim() } : {}), ...(needsSeat && seatId ? { seatId } : {}) };
       const { data } = await api.post(renewing ? '/memberships/renew' : '/memberships/assign', body);
       toast.success(data.message || (renewing ? 'Renewal booked' : 'Plan assigned'));
       onDone?.();
@@ -89,6 +98,7 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
       {renewing ? <Banner tone="info" message="The new plan starts the day after the current plan ends." /> : null}
       {plans && !options.length ? <Banner tone="warning" message="There are no active plans. Create one under More → Membership plans first." /> : null}
       <SelectField label="Plan" value={planId} options={options} onChange={choosePlan} error={errors.planId} placeholder="Choose a plan" loading={!plans} />
+      {needsSeat ? <SelectField label="Reserve seat" value={seatId} options={seatOptions} onChange={setSeatId} searchable loading={seats.loading && !seats.data} error={errors.seatId} hint="Fixed-seat plans reserve one seat for the whole membership." /> : null}
       <TextField label="Amount (₹)" value={amount} onChangeText={(v) => setAmount(v.replace(/[^\d.]/g, ''))} keyboardType="decimal-pad" error={errors.amount} />
       <View style={styles.group}>
         <AppText variant="label">Payment</AppText>

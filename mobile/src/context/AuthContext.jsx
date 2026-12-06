@@ -4,9 +4,9 @@ import { KEYS, storage } from '../lib/storage';
 
 const AuthContext = createContext(null);
 
-/** The mobile app is for students and librarians; platform admins use the web dashboard. */
-export const SUPPORTED_ROLES = ['student', 'librarian'];
-export const homeFor = (role) => (role === 'librarian' ? '/librarian' : role === 'student' ? '/student' : '/');
+/** Every role works in the app: students, librarians and platform admins. */
+export const SUPPORTED_ROLES = ['student', 'librarian', 'admin'];
+export const homeFor = (role) => (role === 'librarian' ? '/librarian' : role === 'student' ? '/student' : role === 'admin' ? '/admin' : '/');
 
 // A small copy of the profile lets the app open offline (students can still show their QR code).
 function slimProfile(user, library) {

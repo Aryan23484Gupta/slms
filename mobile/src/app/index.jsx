@@ -1,8 +1,8 @@
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius } from '../theme';
-import { APP_NAME, WEB_URL } from '../config';
+import { APP_NAME } from '../config';
 import { BookOpenIcon, ChevronRightIcon, ScanLineIcon, UserRoundIcon } from '../components/icons';
 import { AppText } from '../components/ui';
 
@@ -39,16 +39,21 @@ export default function Welcome() {
         <Choice icon={ScanLineIcon} title="I run a library" text="Scan students in and out, see who's inside and confirm payments." onPress={() => router.push('/librarian-login')} />
       </View>
 
-      {WEB_URL ? (
-        <Pressable onPress={() => Linking.openURL(`${WEB_URL}/librarian/signup`)} accessibilityRole="link" style={styles.footer} hitSlop={8}>
+      <View style={styles.footer}>
+        <Pressable onPress={() => router.push('/librarian-signup')} accessibilityRole="link" hitSlop={8}>
           <AppText variant="small" align="center">
             New library?{' '}
             <AppText variant="small" weight="600" color={colors.primary}>
-              Register it on the web
+              Register it
             </AppText>
           </AppText>
         </Pressable>
-      ) : null}
+        <Pressable onPress={() => router.push('/admin-login')} accessibilityRole="link" hitSlop={8}>
+          <AppText variant="tiny" align="center">
+            Platform admin sign in
+          </AppText>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -64,5 +69,5 @@ const styles = StyleSheet.create({
   choice: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: 16 },
   pressed: { backgroundColor: colors.divider },
   choiceIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  footer: { paddingVertical: 16, alignItems: 'center' },
+  footer: { paddingVertical: 16, alignItems: 'center', gap: 12 },
 });

@@ -42,7 +42,7 @@ export function PushManager() {
     listenForNotificationTaps((data) => {
       if (data?.notificationId) api.patch(`/notifications/${data.notificationId}/read`).catch(() => {});
       const route = appRouteFor(data?.link, role);
-      router.push(route || (role === 'librarian' ? '/librarian/notifications' : '/student/notifications'));
+      router.push(route || `/${role === 'librarian' || role === 'admin' ? role : 'student'}/notifications`);
     }).then((unsubscribe) => {
       if (active) stop = unsubscribe;
       else unsubscribe();

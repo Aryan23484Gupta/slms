@@ -1,7 +1,7 @@
 // Pure helpers shared by the app's screens. Run: npm test (in mobile/)
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayDiff, durationLabel, formatClock, formatCurrency, formatDayKey, formatMinutes, initials, plural, todayKey, currentWeekday } from '../src/lib/format.js';
+import { dayDiff, durationLabel, formatClock, formatCurrency, formatDayKey, formatMinutes, initials, plural, rangeFor, todayKey, currentWeekday } from '../src/lib/format.js';
 
 describe('formatting', () => {
   test('minutes become hours and minutes', () => {
@@ -50,5 +50,19 @@ describe('India calendar days (UTC+05:30)', () => {
   test('weekday is a number from 0 to 6', () => {
     const d = currentWeekday();
     assert.ok(Number.isInteger(d) && d >= 0 && d <= 6);
+  });
+});
+
+describe('report date ranges', () => {
+  // 2026-12-06 10:00 IST
+  const now = Date.parse('2026-12-06T04:30:00Z');
+  test('rolling presets include today', () => {
+    assert.deepEqual(rangeFor('7d', now), { from: '2026-11-30', to: '2026-12-06' });
+    assert.deepEqual(rangeFor('30d', now), { from: '2026-11-07', to: '2026-12-06' });
+  });
+  test('calendar months', () => {
+    assert.deepEqual(rangeFor('month', now), { from: '2026-12-01', to: '2026-12-06' });
+    assert.deepEqual(rangeFor('lastMonth', now), { from: '2026-11-01', to: '2026-11-30' });
+    assert.deepEqual(rangeFor('lastMonth', Date.parse('2026-01-10T06:00:00Z')), { from: '2025-12-01', to: '2025-12-31' });
   });
 });

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appRouteFor, createScanGate } from '../src/lib/links.js';
+import { appRouteFor, createScanGate, tokenFromResetLink } from '../src/lib/links.js';
 
 describe('notification links open the right screen', () => {
   test('student links', () => {
@@ -14,8 +14,27 @@ describe('notification links open the right screen', () => {
     assert.equal(appRouteFor('/librarian/memberships?tab=requests', 'librarian'), '/librarian/requests');
     assert.equal(appRouteFor('/librarian/payments/verification', 'librarian'), '/librarian/verification');
     assert.equal(appRouteFor('/librarian/students/0123456789abcdef01234567', 'librarian'), '/librarian/student/0123456789abcdef01234567');
-    assert.equal(appRouteFor('/librarian/reports', 'librarian'), null);
+    assert.equal(appRouteFor('/librarian/memberships?tab=expiring', 'librarian'), '/librarian/memberships?status=expiring');
+    assert.equal(appRouteFor('/librarian/memberships', 'librarian'), '/librarian/memberships');
+    assert.equal(appRouteFor('/librarian/reports', 'librarian'), '/librarian/reports');
+    assert.equal(appRouteFor('/librarian/seats', 'librarian'), '/librarian/seats');
+    assert.equal(appRouteFor('/librarian/unknown', 'librarian'), null);
     assert.equal(appRouteFor(null, 'librarian'), null);
+  });
+});
+
+describe('admin links and password reset links', () => {
+  test('admin links', () => {
+    assert.equal(appRouteFor('/admin/libraries', 'admin'), '/admin');
+    assert.equal(appRouteFor('/admin/libraries', 'librarian'), null);
+  });
+
+  test('reset token from a pasted link or a bare token', () => {
+    const token = 'a'.repeat(64);
+    assert.equal(tokenFromResetLink(`https://library.example.com/reset-password?token=${token}`), token);
+    assert.equal(tokenFromResetLink(`  ${token}  `), token);
+    assert.equal(tokenFromResetLink('https://library.example.com/reset-password'), '');
+    assert.equal(tokenFromResetLink('hello'), '');
   });
 });
 

@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import api, { getErrorMessage, getFieldErrors } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme';
-import { WEB_URL } from '../../config';
 import { ScanLineIcon } from '../../components/icons';
 import { AppText, Banner, Button, PasswordField, Screen, TextField } from '../../components/ui';
 
@@ -75,16 +74,14 @@ export default function LibrarianLogin() {
           Sign in
         </Button>
       </View>
-      {WEB_URL ? (
-        <Pressable onPress={() => Linking.openURL(`${WEB_URL}/librarian/signup`)} accessibilityRole="link" style={styles.register}>
-          <AppText variant="small" align="center">
-            New library?{' '}
-            <AppText variant="small" weight="600" color={colors.primary}>
-              Register it on the web
-            </AppText>
+      <Pressable onPress={() => router.push('/librarian-signup')} accessibilityRole="link" style={styles.register}>
+        <AppText variant="small" align="center">
+          New library?{' '}
+          <AppText variant="small" weight="600" color={colors.primary}>
+            Register it here
           </AppText>
-        </Pressable>
-      ) : null}
+        </AppText>
+      </Pressable>
     </Screen>
   );
 }

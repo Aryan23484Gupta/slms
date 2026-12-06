@@ -32,13 +32,19 @@ function RootNavigator() {
           <Stack.Screen name="(auth)/student-login" options={{ headerShown: true, title: 'Student sign in' }} />
           <Stack.Screen name="(auth)/student-signup" options={{ headerShown: true, title: 'Join library' }} />
           <Stack.Screen name="(auth)/librarian-login" options={{ headerShown: true, title: 'Librarian sign in' }} />
+          <Stack.Screen name="(auth)/librarian-signup" options={{ headerShown: true, title: 'Register your library' }} />
+          <Stack.Screen name="(auth)/admin-login" options={{ headerShown: true, title: 'Admin sign in' }} />
           <Stack.Screen name="(auth)/forgot-password" options={{ headerShown: true, title: 'Reset password' }} />
+          <Stack.Screen name="(auth)/reset-password" options={{ headerShown: true, title: 'New password' }} />
         </Stack.Protected>
         <Stack.Protected guard={role === 'student'} redirectTo="/">
           <Stack.Screen name="student" />
         </Stack.Protected>
         <Stack.Protected guard={role === 'librarian'} redirectTo="/">
           <Stack.Screen name="librarian" />
+        </Stack.Protected>
+        <Stack.Protected guard={role === 'admin'} redirectTo="/">
+          <Stack.Screen name="admin" />
         </Stack.Protected>
       </Stack>
       <PushManager />

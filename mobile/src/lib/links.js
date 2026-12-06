@@ -18,21 +18,37 @@ const LIBRARIAN_ROUTES = [
   ['/librarian/dashboard', '/librarian'],
   ['/librarian/payments', '/librarian/payments'],
   ['/librarian/payments/verification', '/librarian/verification'],
-  ['/librarian/memberships', '/librarian/requests'],
   ['/librarian/attendance', '/librarian/inside'],
   ['/librarian/students', '/librarian/students'],
   ['/librarian/notifications', '/librarian/notifications'],
+  ['/librarian/seats', '/librarian/seats'],
+  ['/librarian/reports', '/librarian/reports'],
+  ['/librarian/announcements', '/librarian/announcements'],
+  ['/librarian/settings', '/librarian/settings'],
+  ['/librarian/verify', '/librarian/verify'],
 ];
 
-/** Returns the app route for a notification link, or null when the screen exists only on the web. */
+const ADMIN_ROUTES = [
+  ['/admin/libraries', '/admin'],
+  ['/admin/notifications', '/admin/notifications'],
+  ['/admin/account', '/admin/profile'],
+];
+
+/** Returns the app route for a notification link, or null when it has no matching screen. */
 export function appRouteFor(link, role) {
   if (!link || typeof link !== 'string') return null;
   const path = link.split(/[?#]/)[0].replace(/\/+$/, '');
   if (role === 'librarian') {
     const student = path.match(/^\/librarian\/students\/([a-f\d]{24})$/i);
     if (student) return `/librarian/student/${student[1]}`;
+    if (path === '/librarian/memberships') {
+      const tab = link.match(/[?&]tab=([\w-]+)/)?.[1];
+      if (tab === 'requests') return '/librarian/requests';
+      if (tab === 'plans') return '/librarian/plans';
+      return tab === 'expiring' ? '/librarian/memberships?status=expiring' : '/librarian/memberships';
+    }
   }
-  const table = role === 'student' ? STUDENT_ROUTES : role === 'librarian' ? LIBRARIAN_ROUTES : [];
+  const table = role === 'student' ? STUDENT_ROUTES : role === 'librarian' ? LIBRARIAN_ROUTES : role === 'admin' ? ADMIN_ROUTES : [];
   const hit = table.find(([prefix]) => path === prefix);
   return hit ? hit[1] : null;
 }
@@ -46,4 +62,12 @@ export function createScanGate(windowMs = 5000, now = () => Date.now()) {
     last = { code, at: t };
     return true;
   };
+}
+
+/** Pulls the token out of a pasted password-reset link (".../reset-password?token=...") or a bare token. */
+export function tokenFromResetLink(value) {
+  const text = String(value || '').trim();
+  const match = text.match(/[?&]token=([A-Za-z0-9_-]+)/);
+  if (match) return match[1];
+  return /^[A-Za-z0-9_-]{20,}$/.test(text) ? text : '';
 }

@@ -111,6 +111,18 @@ module.exports = () => ({
       },
     ],
     ['expo-notifications', { color: BRAND }],
+    // Smaller APK: 64-bit ARM only (every Android phone from about 2019 on), R8 minify + resource shrinking.
+    [
+      'expo-build-properties',
+      {
+        android: {
+          buildArchs: ['arm64-v8a'],
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+          enablePngCrunchInReleaseBuilds: true,
+        },
+      },
+    ],
   ],
 
   extra: {

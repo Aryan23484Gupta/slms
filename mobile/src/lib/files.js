@@ -82,3 +82,33 @@ export async function shareIdCard(basePath, format, name) {
   }
   return uri;
 }
+
+const EXPORT_TYPES = {
+  pdf: { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' },
+  xlsx: { mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', UTI: 'org.openxmlformats.spreadsheetml.sheet' },
+};
+
+/**
+ * Downloads a report or list export (PDF or Excel) with the same filters as the screen and opens
+ * the share sheet, from where it can be saved to Files, printed or sent.
+ */
+export async function shareExport(path, params, filename, format) {
+  const clean = Object.fromEntries(Object.entries({ ...params, format }).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+  delete clean.page;
+  delete clean.limit;
+  const name = `${safeName(filename)}.${format}`;
+  const uri = await downloadToCache(path, name, { params: clean });
+  if (Platform.OS === 'web') {
+    const a = globalThis.document?.createElement('a');
+    if (a) {
+      a.href = uri;
+      a.download = name;
+      a.click();
+    }
+    return uri;
+  }
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(uri, { ...EXPORT_TYPES[format], dialogTitle: filename });
+  }
+  return uri;
+}

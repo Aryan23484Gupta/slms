@@ -4,7 +4,6 @@ import { router, useNavigation } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
 import { useFetch } from '../../../hooks/useFetch';
 import { colors } from '../../../theme';
-import { WEB_URL } from '../../../config';
 import { formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus } from '../../../lib/format';
 import { ArmchairIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UsersIcon, WalletIcon } from '../../../components/icons';
 import { BarChart } from '../../../components/BarChart';
@@ -57,8 +56,8 @@ export default function LibrarianHome() {
         <Banner
           tone="info"
           title="Finish setting up your library"
-          message={!d.setup.planCount ? 'Add membership plans (More → Plans) and seats (web dashboard) so students can join.' : 'Add a description and facilities so students can find you.'}
-          action={WEB_URL ? <Button size="sm" variant="secondary" onPress={() => Linking.openURL(`${WEB_URL}/librarian/dashboard`)}>Open web dashboard</Button> : null}
+          message={!d.setup.planCount ? 'Add membership plans and seats so students can join.' : 'Add a description and facilities so students can find you.'}
+          action={<Button size="sm" variant="secondary" onPress={() => router.push(!d.setup.planCount ? '/librarian/plans' : '/librarian/facilities')}>{!d.setup.planCount ? 'Add plans' : 'Add facilities'}</Button>}
         />
       ) : null}
 

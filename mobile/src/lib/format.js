@@ -178,3 +178,25 @@ export function tokenFromScan(value) {
   const match = text.match(/\/verify\/([A-Za-z0-9_-]{32})(?:[/?#]|$)/);
   return match ? match[1] : null;
 }
+
+/** Date-range presets for reports, as India calendar-day keys (YYYY-MM-DD). */
+export const RANGE_PRESETS = [
+  { value: '7d', label: '7 days' },
+  { value: '30d', label: '30 days' },
+  { value: 'month', label: 'This month' },
+  { value: 'lastMonth', label: 'Last month' },
+  { value: '90d', label: '90 days' },
+];
+
+export function rangeFor(preset, now = Date.now()) {
+  const today = istKey(now);
+  const days = { '7d': 7, '30d': 30, '90d': 90 }[preset];
+  if (days) return { from: istKey(now - (days - 1) * 86_400_000), to: today };
+  const monthStart = `${today.slice(0, 8)}01`;
+  if (preset === 'month') return { from: monthStart, to: today };
+  if (preset === 'lastMonth') {
+    const lastDay = new Date(Date.parse(`${monthStart}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    return { from: `${lastDay.slice(0, 8)}01`, to: lastDay };
+  }
+  return rangeFor('30d', now);
+}

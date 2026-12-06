@@ -1,11 +1,11 @@
-import { Linking, Share, StyleSheet, View } from 'react-native';
+import { Share, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
 import { useConfirm } from '../../../context/ConfirmContext';
 import { useUnreadCount } from '../../../hooks/useUnreadCount';
 import { APP_NAME, WEB_URL } from '../../../config';
 import { colors } from '../../../theme';
-import { BellIcon, CreditCardIcon, ExternalLinkIcon, HourglassIcon, KeyRoundIcon, LayersIcon, LogOutIcon, SettingsIcon, Share2Icon, ShieldCheckIcon, UserRoundIcon } from '../../../components/icons';
+import { ActivityIcon, ArmchairIcon, BadgeCheckIcon, BellIcon, CalendarClockIcon, ChartColumnIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, KeyRoundIcon, LayersIcon, ListChecksIcon, LogOutIcon, MegaphoneIcon, ScrollTextIcon, SettingsIcon, Share2Icon, ShieldCheckIcon, UserRoundIcon } from '../../../components/icons';
 import { LibraryLogo } from '../../../components/LibraryCard';
 import { AppText, Badge, Button, Card, Divider, ListItem, Screen, StatusBadge } from '../../../components/ui';
 
@@ -43,6 +43,7 @@ export default function LibrarianMore() {
           </Button>
         ) : null}
       </Card>
+      <AppText variant="label">Daily work</AppText>
       <Card flush>
         <ListItem icon={ShieldCheckIcon} iconTone="amber" title="Payment verification" subtitle="Approve or reject UPI payments (UTR)" onPress={() => router.push('/librarian/verification')} />
         <Divider />
@@ -50,19 +51,33 @@ export default function LibrarianMore() {
         <Divider />
         <ListItem icon={CreditCardIcon} iconTone="green" title="Payments" subtitle="Confirm cash payments, receipts" onPress={() => router.push('/librarian/payments')} />
         <Divider />
-        <ListItem icon={LayersIcon} iconTone="blue" title="Membership plans" subtitle="Prices, durations, benefits" onPress={() => router.push('/librarian/plans')} />
+        <ListItem icon={IdCardIcon} iconTone="blue" title="Memberships" subtitle="Active, expiring, expired, export" onPress={() => router.push('/librarian/memberships')} />
         <Divider />
-        <ListItem icon={SettingsIcon} iconTone="gray" title="Library settings" subtitle="Profile, logo, UPI ID, payment methods" onPress={() => router.push('/librarian/settings')} />
+        <ListItem icon={ArmchairIcon} iconTone="amber" title="Seats" subtitle="Layout, assign, release, maintenance" onPress={() => router.push('/librarian/seats')} />
         <Divider />
-        <ListItem icon={ShieldCheckIcon} iconTone="green" title="Verify an ID card" onPress={() => router.push('/librarian/verify')} />
+        <ListItem icon={BadgeCheckIcon} iconTone="green" title="Verify an ID card" onPress={() => router.push('/librarian/verify')} />
+        <Divider />
+        <ListItem icon={MegaphoneIcon} iconTone="red" title="Announcements" subtitle="Send notices to all students" onPress={() => router.push('/librarian/announcements')} />
+        <Divider />
+        <ListItem icon={ChartColumnIcon} iconTone="violet" title="Reports" subtitle="Attendance, revenue, occupancy, PDF/Excel" onPress={() => router.push('/librarian/reports')} />
         <Divider />
         <ListItem icon={BellIcon} iconTone="violet" title="Notifications" right={unread ? <Badge tone="red">{unread}</Badge> : null} onPress={() => router.push('/librarian/notifications')} />
-        {WEB_URL ? (
-          <>
-            <Divider />
-            <ListItem icon={ExternalLinkIcon} iconTone="blue" title="Open web dashboard" subtitle="Seats, reports, announcements" onPress={() => Linking.openURL(`${WEB_URL}/librarian/dashboard`)} />
-          </>
-        ) : null}
+      </Card>
+      <AppText variant="label">Library setup</AppText>
+      <Card flush>
+        <ListItem icon={LayersIcon} iconTone="blue" title="Membership plans" subtitle="Prices, durations, benefits" onPress={() => router.push('/librarian/plans')} />
+        <Divider />
+        <ListItem icon={SettingsIcon} iconTone="gray" title="Library profile & payments" subtitle="Profile, logo, UPI ID, payment methods" onPress={() => router.push('/librarian/settings')} />
+        <Divider />
+        <ListItem icon={CalendarClockIcon} iconTone="blue" title="Hours & holidays" onPress={() => router.push('/librarian/hours')} />
+        <Divider />
+        <ListItem icon={DoorOpenIcon} iconTone="green" title="Seating & entry rules" onPress={() => router.push({ pathname: '/librarian/rules', params: { section: 'seating' } })} />
+        <Divider />
+        <ListItem icon={ListChecksIcon} iconTone="amber" title="Membership & notification policies" onPress={() => router.push({ pathname: '/librarian/rules', params: { section: 'policies' } })} />
+        <Divider />
+        <ListItem icon={ScrollTextIcon} iconTone="violet" title="Facilities & rules" onPress={() => router.push('/librarian/facilities')} />
+        <Divider />
+        <ListItem icon={ActivityIcon} iconTone="gray" title="Activity log" onPress={() => router.push('/librarian/activity')} />
       </Card>
       <Card flush>
         <ListItem icon={UserRoundIcon} title="Profile" subtitle={user?.email} onPress={() => router.push('/librarian/profile')} />

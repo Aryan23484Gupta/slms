@@ -11,6 +11,14 @@ export default function LibrarianStack() {
       <Stack.Screen name="requests" options={{ title: 'Membership requests' }} />
       <Stack.Screen name="plans" options={{ title: 'Membership plans' }} />
       <Stack.Screen name="settings" options={{ title: 'Library settings' }} />
+      <Stack.Screen name="seats" options={{ title: 'Seats' }} />
+      <Stack.Screen name="memberships" options={{ title: 'Memberships' }} />
+      <Stack.Screen name="reports" options={{ title: 'Reports' }} />
+      <Stack.Screen name="announcements" options={{ title: 'Announcements' }} />
+      <Stack.Screen name="hours" options={{ title: 'Hours & holidays' }} />
+      <Stack.Screen name="rules" options={{ title: 'Seating & entry' }} />
+      <Stack.Screen name="facilities" options={{ title: 'Facilities & rules' }} />
+      <Stack.Screen name="activity" options={{ title: 'Activity log' }} />
       <Stack.Screen name="id-card/[id]" options={{ title: 'ID card' }} />
       <Stack.Screen name="verify/index" options={{ title: 'Verify ID card' }} />
       <Stack.Screen name="verify/[token]" options={{ title: 'Card verification' }} />
