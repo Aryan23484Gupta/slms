@@ -8,7 +8,7 @@ import { Seat, User } from '../models/index.js';
 import { shiftTimeText } from './shifts.js';
 import { config } from '../config/env.js';
 import { formatDate } from '../utils/dates.js';
-import { publicUploadPath } from '../middleware/upload.js';
+import { readImage } from './storage.js';
 
 /*
  * Student ID cards are rendered on the server so the website and the Android app download exactly the
@@ -149,10 +149,10 @@ const STATUS_STYLE = {
 };
 
 async function loadUploadImage(url) {
-  const file = publicUploadPath(url);
-  if (!file) return null;
+  const data = await readImage(url); // local /uploads file or Supabase Storage object
+  if (!data) return null;
   try {
-    return await loadImage(await fs.promises.readFile(file));
+    return await loadImage(data);
   } catch {
     return null;
   }

@@ -15,7 +15,9 @@ const userSchema = new Schema(
     password: { type: String, required: true, select: false },
     // Librarians manage exactly one library; student accounts are library-specific.
     library: { type: Schema.Types.ObjectId, ref: 'Library' },
+    // Profile photo: public URL (Supabase Storage, or /uploads/... for older/local files) and its storage path.
     avatar: { type: String },
+    avatarPath: { type: String },
 
     // Student profile
     studentId: { type: String, trim: true, maxlength: 50 },
@@ -106,6 +108,7 @@ userSchema.set('toJSON', {
     delete ret.qrVersion;
     delete ret.pushTokens;
     delete ret.cardToken;
+    delete ret.avatarPath;
     if (ret.role !== 'student') {
       delete ret.membership;
       delete ret.memberNo;

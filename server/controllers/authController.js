@@ -9,7 +9,7 @@ import { isEmailEnabled, renderEmail, sendEmail } from '../services/email.js';
 import { notify, notifyLibrarians } from '../services/notifications.js';
 import { registerLibraryWithOwner, toPublicLibrary } from '../services/libraries.js';
 import { isPushEnabled, removePushToken, savePushToken } from '../services/push.js';
-import { deleteUpload, fileUrl } from '../middleware/upload.js';
+import { avatarKindFor, deleteImage, keepRequestImages, storeRequestImage } from '../services/storage.js';
 
 // Compared against when an account doesn't exist so response timing doesn't reveal valid emails.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-1', 4);
@@ -40,7 +40,9 @@ async function issueSession(res, user, message, status = 200) {
 }
 
 export async function librarianSignup(req, res) {
-  const { user, library } = await registerLibraryWithOwner(req.body, { logoUrl: req.file ? fileUrl('libraries', req.file) : undefined });
+  const logo = await storeRequestImage(req, 'libraryLogo');
+  const { user, library } = await registerLibraryWithOwner(req.body, { logoUrl: logo?.url, logoPath: logo?.path });
+  keepRequestImages(req);
   await audit(req, 'librarian.signup', { actor: user, library: library._id, entityType: 'Library', entityId: library._id });
   await notify({
     library,
@@ -94,6 +96,7 @@ export async function studentSignup(req, res) {
   if (mobileTaken) throw ApiError.conflict('This mobile number is already registered with this library. Please log in instead.', { code: 'DUPLICATE' });
 
   const memberNo = await Counter.next(`member:${library._id}`);
+  const photo = await storeRequestImage(req, 'studentAvatar');
   const user = await User.create({
     role: 'student',
     name: b.name,
@@ -104,8 +107,10 @@ export async function studentSignup(req, res) {
     studentId: b.studentId || undefined,
     college: b.college || undefined,
     memberNo,
-    avatar: req.file ? fileUrl('avatars', req.file) : undefined,
+    avatar: photo?.url,
+    avatarPath: photo?.path,
   });
+  keepRequestImages(req);
   await audit(req, 'student.signup', { actor: user, library: library._id, entityType: 'User', entityId: user._id });
   await notify({
     library,
@@ -220,13 +225,32 @@ export async function updateMe(req, res) {
   return sendSuccess(res, { user }, 'Profile updated');
 }
 
+/** PUT /auth/me/avatar - the signed-in user (student, librarian or admin) replaces their own photo. */
 export async function updateMyAvatar(req, res) {
   if (!req.file) throw ApiError.badRequest('Choose an image to upload');
-  const previous = req.user.avatar;
-  req.user.avatar = fileUrl('avatars', req.file);
-  await req.user.save();
-  deleteUpload(previous);
-  return sendSuccess(res, { user: req.user }, 'Profile photo updated');
+  const user = req.user;
+  const previous = { url: user.avatar, path: user.avatarPath };
+  const stored = await storeRequestImage(req, avatarKindFor(user.role));
+  user.avatar = stored.url;
+  user.avatarPath = stored.path;
+  await user.save(); // if this fails the new image is deleted and the old one stays
+  keepRequestImages(req);
+  await deleteImage(previous);
+  await audit(req, 'profile.photo_updated', { entityType: 'User', entityId: user._id });
+  return sendSuccess(res, { user }, 'Profile photo updated');
+}
+
+/** DELETE /auth/me/avatar - removes the signed-in user's own photo (apps fall back to initials). */
+export async function removeMyAvatar(req, res) {
+  const user = req.user;
+  if (!user.avatar) return sendSuccess(res, { user }, 'No profile photo to remove');
+  const previous = { url: user.avatar, path: user.avatarPath };
+  user.avatar = undefined;
+  user.avatarPath = undefined;
+  await user.save();
+  await deleteImage(previous);
+  await audit(req, 'profile.photo_removed', { entityType: 'User', entityId: user._id });
+  return sendSuccess(res, { user }, 'Profile photo removed');
 }
 
 export async function changePassword(req, res) {

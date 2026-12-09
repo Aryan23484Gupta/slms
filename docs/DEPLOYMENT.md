@@ -24,6 +24,9 @@ APP_TIMEZONE=Asia/Kolkata
 TRUST_PROXY=1                                  # behind Nginx / a load balancer
 ADMIN_EMAIL=you@example.com
 ADMIN_PASSWORD=<a strong password>
+SUPABASE_URL=https://<project-ref>.supabase.co     # profile photos + library logos (docs/SUPABASE_STORAGE.md)
+SUPABASE_SERVICE_ROLE_KEY=<secret key, server only>
+SUPABASE_BUCKET_NAME=slms-media
 ```
 
 Generate each secret with:
@@ -154,7 +157,7 @@ Keep `TRUST_PROXY=1` so rate limits and audit logs see real client IPs.
 
 - For this monorepo on Render, use the repository root as Root Directory. Build: `npm install --prefix server && npm ci --prefix client && npm run build --prefix client`. Start: `npm --prefix server start`. Health check: `/api/health`.
 - Set the section 1 variables, plus `CORS_ORIGINS=https://library.example.com` (the exact frontend origin) and `CLIENT_URL=https://library.example.com`. Leave `SERVE_CLIENT=false`.
-- **Uploads need persistent storage.** Logos, library photos and profile photos are saved under `UPLOAD_DIR`. Container platforms wipe the filesystem on every deploy, so attach a persistent disk or volume (Render Disk, Railway Volume) and point `UPLOAD_DIR` at it, for example `/data/uploads`. Moving uploads to object storage (S3, Cloudflare R2) would need a small change in `server/middleware/upload.js`.
+- **Profile photos and library logos go to Supabase Storage** when `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set (see [SUPABASE_STORAGE.md](SUPABASE_STORAGE.md)), so they survive deploys. Library gallery photos and UPI screenshots are still saved under `UPLOAD_DIR` / `PRIVATE_UPLOAD_DIR`; container platforms wipe the filesystem on every deploy, so attach a persistent disk or volume (Render Disk, Railway Volume) for those if you use them. The API needs Node.js 22+.
 
 **Frontend (Vercel, Netlify or Cloudflare Pages):**
 
@@ -216,5 +219,6 @@ Native apps send no `Origin` header, so `CORS_ORIGINS` needs no change for them.
 - [ ] `PRIVATE_UPLOAD_DIR` is persistent, backed up, outside any public folder, and `server/private-uploads/` is git-ignored
 - [ ] Each library owner has saved their UPI ID, and one real UPI payment has been submitted and approved end to end
 - [ ] `server/.env` is not in git (`.gitignore` already excludes it) and is readable only by the app user
+- [ ] Supabase bucket `slms-media` is public with no storage policies, `SUPABASE_*` set on the API only, and `/api/health` shows `"storage":"supabase"`
 - [ ] Uptime monitor on `/api/health`
 - [ ] Mobile: release build points to the HTTPS API, own package name / bundle ID, tested on a real phone (camera scan, offline QR, receipt sharing); push tested on a store or development build if enabled

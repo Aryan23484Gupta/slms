@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Image, Linking, StyleSheet, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import api, { getErrorCode, getErrorMessage } from '../../../api/client';
 import { useConfirm } from '../../../context/ConfirmContext';
@@ -16,6 +16,7 @@ import { ReactivateSheet } from '../../../components/ReactivateSheet';
 import { ReasonSheet } from '../../../components/ReasonSheet';
 import { MembershipShiftActions } from '../../../components/MembershipShiftSheets';
 import { shiftTime } from '../../../components/ShiftPicker';
+import { ImageUploadSheet } from '../../../components/ImageUploadSheet';
 import { AppText, Avatar, Badge, Banner, Button, Card, Dialog, Divider, ErrorState, KeyValue, ListItem, Loading, Screen, Sheet, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 function ContactButton({ icon: Icon, label, onPress }) {
@@ -42,6 +43,7 @@ export default function StudentProfile() {
   const [showHistory, setShowHistory] = useState(false);
   const [qr, setQr] = useState(null);
   const [tempPassword, setTempPassword] = useState(null);
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   useEffect(() => {
     if (d?.student?.name) navigation.setOptions({ title: d.student.name });
@@ -119,7 +121,20 @@ export default function StudentProfile() {
     <Screen onRefresh={refresh} refreshing={refreshing}>
       <Card>
         <View style={styles.identity}>
-          <Avatar uri={s.avatar} name={s.name} size={60} />
+          <Pressable onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel="Change student photo" hitSlop={6}>
+            <Avatar uri={s.avatar} name={s.name} size={60} />
+          </Pressable>
+          <ImageUploadSheet
+            visible={photoOpen}
+            onClose={() => setPhotoOpen(false)}
+            title={`Photo of ${s.name}`}
+            uploadUrl={`/students/${s._id}/avatar`}
+            removeUrl={`/students/${s._id}/avatar`}
+            field="avatar"
+            currentUri={s.avatar}
+            name={s.name}
+            onDone={() => refetch()}
+          />
           <View style={styles.flex}>
             <AppText variant="heading">{s.name}</AppText>
             <AppText variant="small">

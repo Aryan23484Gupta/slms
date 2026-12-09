@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import { Avatar, Button, Card, Input, PageHeader, PasswordInput, Toggle } from '../../components/ui/index.js';
 import { passwordProblem } from '../../utils/validation.js';
+import ImageUploadDialog from '../../components/ImageUploadDialog.jsx';
 
 export function ProfileForm() {
   const { user, updateUser } = useAuth();
@@ -13,6 +14,7 @@ export function ProfileForm() {
   const [form, setForm] = useState({});
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   useEffect(() => {
     setForm({ name: user.name, email: user.email, mobile: user.mobile, college: user.college || '', studentId: user.studentId || '', notificationPrefs: { email: user.notificationPrefs?.email !== false, sms: user.notificationPrefs?.sms !== false } });
@@ -35,31 +37,27 @@ export function ProfileForm() {
     }
   };
 
-  const uploadPhoto = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const body = new FormData();
-    body.append('avatar', file);
-    try {
-      const { data } = await api.put('/auth/me/avatar', body);
-      updateUser(data.data.user);
-      toast.success(data.message);
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    }
-  };
 
   return (
     <Card title="Profile">
       <form onSubmit={save} className="space-y-4">
         <div className="flex items-center gap-4">
           <Avatar src={user.avatar} name={user.name} size="lg" />
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-            <Camera className="size-4" /> Change photo
-            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={uploadPhoto} />
-          </label>
+          <Button variant="secondary" size="sm" icon={Camera} onClick={() => setPhotoOpen(true)}>
+            {user.avatar ? 'Change photo' : 'Add photo'}
+          </Button>
         </div>
+        <ImageUploadDialog
+          open={photoOpen}
+          onClose={() => setPhotoOpen(false)}
+          title="Profile photo"
+          uploadUrl="/auth/me/avatar"
+          removeUrl="/auth/me/avatar"
+          field="avatar"
+          currentUrl={user.avatar}
+          name={user.name}
+          onDone={(data) => data?.user && updateUser({ ...data.user, avatar: data.user.avatar || null })}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="Full name" value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} required />
           <Input label="Mobile number" value={form.mobile || ''} onChange={(e) => setForm({ ...form, mobile: e.target.value })} error={errors.mobile} required />

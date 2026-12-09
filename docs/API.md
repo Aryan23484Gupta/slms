@@ -29,7 +29,8 @@ Roles: **Public**, **Admin**, **Librarian** (`L`), **Student** (`S`).
 | POST | `/auth/reset-password` | Public | `{ token, password, confirmPassword }` — signs out all devices |
 | GET | `/auth/me` | Any | `{ user, library }` |
 | PUT | `/auth/me` | Any | `{ name?, email?, mobile?, college?, studentId?, notificationPrefs?: { email, sms, push } }` |
-| PUT | `/auth/me/avatar` | Any | multipart `avatar` (JPG/PNG/WEBP ≤ 2 MB) |
+| PUT | `/auth/me/avatar` | Any | multipart `avatar` (JPG/JPEG/PNG/WEBP ≤ 2 MB). Own photo only; stored in Supabase Storage `profiles/students/` or `profiles/librarians/`, old photo deleted. Returns `{ user }` |
+| DELETE | `/auth/me/avatar` | Any | Removes the signed-in user's photo (apps show initials). Returns `{ user }` |
 | PUT | `/auth/change-password` | Any | `{ currentPassword, newPassword, confirmPassword }` → new `token` (other sessions revoked) |
 | POST | `/auth/push-token` | Any | Mobile app: `{ token: "ExponentPushToken[...]", platform?: android\|ios }` links this phone to the account for push notifications (a phone belongs to one account at a time; up to 5 phones per account) → `{ pushEnabled }` |
 | DELETE | `/auth/push-token` | Any | `{ token }` — unlink a phone |
@@ -55,7 +56,8 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 | GET | `/libraries/:idOrCode/seats` | Public | `{ summary, seats: [{ number, floor, room, status }] }` — never personal data |
 | GET | `/libraries/mine` | L | Full library including settings and status |
 | PUT | `/libraries/:id` | L (**owner only**) | Any of `name, description, address, stateId, cityId, pincode, contactNumber, email, facilities[], rules[], is24x7, schedule[7 × {day, isOpen, open, close}], notifyStudents, settings{ defaultSeatType, autoAllocateSeat, requireSeatForEntry, requireActiveMembership, restrictToOpeningHours, allowStudentSignup, gracePeriodDays, maxSessionHours, expiryReminderDays, membershipPolicy, entryRules, notifyEmail, notifySms, planChangePolicy (prorated\|full_price) }, paymentSettings{ acceptCash, acceptUpi, acceptOnline, upiId (validated `name@bank`), upiPayeeName, requireUpiScreenshot, upiInstructions }`. The public library endpoints expose only which methods are enabled (`payments { cash, upi, online }`), never the UPI ID. A rejected library is resubmitted (back to `pending`) on save. |
-| PUT | `/libraries/mine/logo` | L (owner) | multipart `logo` |
+| PUT | `/libraries/mine/logo` | L (owner) | multipart `logo` (JPG/JPEG/PNG/WEBP ≤ 2 MB), stored in Supabase Storage `libraries/logos/`, old logo deleted. Returns `{ logo }` |
+| DELETE | `/libraries/mine/logo` | L (owner) | Removes the logo. Returns `{ logo: null }` |
 | POST | `/libraries/mine/images` | L (owner) | multipart `images` (up to 6 per request, 8 total) |
 | DELETE | `/libraries/mine/images` | L (owner) | `{ url }` |
 | POST | `/libraries` | Admin | Same multipart fields as librarian signup; creates an **approved** library + librarian (onboarding) |
@@ -83,7 +85,8 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 | GET | `/students/:id/qr` | `{ qr (PNG data URL), name, memberNo }` |
 | POST | `/students/:id/qr/regenerate` | Revokes previously printed QR codes |
 | POST | `/students/:id/reset-password` | Returns a temporary password once |
-| PUT | `/students/:id/avatar` | multipart `avatar` |
+| PUT | `/students/:id/avatar` | multipart `avatar` (≤ 2 MB), students of the librarian's own library |
+| DELETE | `/students/:id/avatar` | Removes the student's photo |
 | POST | `/students/:id/remove` | `{ reason }` (3-300 chars, required). Sets `enrollment.status = removed`, cancels open memberships (`cancelType: removal`), declines pending requests, checks the student out and signs them out. **No record is deleted**; payments, attendance and history stay. Notifies the student; audited. Check-in afterwards → 403 `STUDENT_REMOVED`. |
 | POST | `/students/:id/restore` | `{ reason? }` — re-enrols a removed student (memberships are not restarted; use reactivate/assign) |
 | GET | `/students/:id/history` | Membership events (applied, activated, plan_changed, cancelled, reactivated, payment_*, student_removed/restored) with actor, reason and details |

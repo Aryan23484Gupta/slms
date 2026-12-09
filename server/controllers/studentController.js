@@ -10,7 +10,7 @@ import { checkOut } from '../services/attendance.js';
 import { buildQrPayload, qrDataUrl } from '../services/qr.js';
 import { studentAttendanceSummary } from '../services/stats.js';
 import { sendTableExport } from '../services/documents.js';
-import { deleteUpload, fileUrl } from '../middleware/upload.js';
+import { deleteImage, keepRequestImages, storeRequestImage } from '../services/storage.js';
 import { listMembershipEvents } from '../services/membershipEvents.js';
 import { parseShiftChoice } from '../services/shifts.js';
 import { idCardData, idCardPdf, memberNoFromCode, membershipCode, renderIdCardPng, rotateCardToken } from '../services/idCard.js';
@@ -281,7 +281,7 @@ export async function deleteStudent(req, res) {
   }
   await Seat.updateMany({ library: req.libraryId, reservedFor: student._id }, { $unset: { reservedFor: 1, reservedMembership: 1, reservedUntil: 1 }, $set: { status: 'available' } });
   await User.deleteOne({ _id: student._id });
-  deleteUpload(student.avatar);
+  await deleteImage({ url: student.avatar, path: student.avatarPath });
   await audit(req, 'student.delete', { entityType: 'User', entityId: student._id, details: { name: student.name, memberNo: student.memberNo } });
   return sendSuccess(res, null, 'Student deleted');
 }
@@ -309,14 +309,33 @@ export async function resetStudentPassword(req, res) {
   return sendSuccess(res, { tempPassword }, 'Temporary password generated. Share it with the student privately.');
 }
 
+/** PUT /students/:id/avatar - a librarian sets the photo of a student of their own library. */
 export async function uploadStudentAvatar(req, res) {
   if (!req.file) throw ApiError.badRequest('Choose an image to upload');
-  const student = await findLibraryStudent(req.libraryId, req.params.id);
-  const previous = student.avatar;
-  student.avatar = fileUrl('avatars', req.file);
+  const student = await findLibraryStudent(req.libraryId, req.params.id); // 404 for other libraries' students
+  const previous = { url: student.avatar, path: student.avatarPath };
+  const stored = await storeRequestImage(req, 'studentAvatar');
+  student.avatar = stored.url;
+  student.avatarPath = stored.path;
   await student.save();
-  deleteUpload(previous);
+  keepRequestImages(req);
+  await deleteImage(previous);
+  await audit(req, 'student.photo_updated', { entityType: 'User', entityId: student._id });
   return sendSuccess(res, studentView(student, req.library), 'Photo updated');
+}
+
+/** DELETE /students/:id/avatar - a librarian removes the photo of a student of their own library. */
+export async function removeStudentAvatar(req, res) {
+  const student = await findLibraryStudent(req.libraryId, req.params.id);
+  if (student.avatar) {
+    const previous = { url: student.avatar, path: student.avatarPath };
+    student.avatar = undefined;
+    student.avatarPath = undefined;
+    await student.save();
+    await deleteImage(previous);
+    await audit(req, 'student.photo_removed', { entityType: 'User', entityId: student._id });
+  }
+  return sendSuccess(res, studentView(student, req.library), 'Photo removed');
 }
 
 /** Lightweight lookup used by pickers (check-in desk, seat assignment, payments). */

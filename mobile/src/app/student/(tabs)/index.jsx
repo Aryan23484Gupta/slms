@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
 import { useFetch } from '../../../hooks/useFetch';
@@ -7,10 +7,12 @@ import { colors } from '../../../theme';
 import { formatClock, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime, plural } from '../../../lib/format';
 import { ArmchairIcon, CalendarCheckIcon, ClockIcon, CreditCardIcon, IdCardIcon, MegaphoneIcon, QrCodeIcon, TriangleAlertIcon } from '../../../components/icons';
 import { shiftTime } from '../../../components/ShiftPicker';
-import { AppText, Badge, Banner, Button, Card, EmptyState, ErrorState, Screen, Skeleton, Stat, StatGrid, StatusBadge } from '../../../components/ui';
+import { ImageUploadSheet } from '../../../components/ImageUploadSheet';
+import { AppText, Avatar, Badge, Banner, Button, Card, EmptyState, ErrorState, Screen, Skeleton, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 export default function StudentHome() {
-  const { user, library, offline } = useAuth();
+  const { user, library, offline, updateUser } = useAuth();
+  const [photoOpen, setPhotoOpen] = useState(false);
   const navigation = useNavigation();
   const { data: d, error, refresh, refreshing } = useFetch('/me/dashboard', null, { refetchOnFocus: true });
 
@@ -24,10 +26,26 @@ export default function StudentHome() {
 
   return (
     <Screen tabs onRefresh={refresh} refreshing={refreshing}>
-      <View>
-        <AppText variant="title">Hi, {user?.name?.split(' ')[0] || 'there'}</AppText>
-        <AppText variant="small">Member no. {user?.memberNo ?? '-'}</AppText>
+      <View style={styles.hello}>
+        <Pressable onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={user?.avatar ? 'Change profile photo' : 'Add a profile photo'} hitSlop={6}>
+          <Avatar uri={user?.avatar} name={user?.name} size={52} />
+        </Pressable>
+        <View style={styles.helloText}>
+          <AppText variant="title">Hi, {user?.name?.split(' ')[0] || 'there'}</AppText>
+          <AppText variant="small">Member no. {user?.memberNo ?? '-'}</AppText>
+        </View>
       </View>
+      <ImageUploadSheet
+        visible={photoOpen}
+        onClose={() => setPhotoOpen(false)}
+        title="Profile photo"
+        uploadUrl="/auth/me/avatar"
+        removeUrl="/auth/me/avatar"
+        field="avatar"
+        currentUri={user?.avatar}
+        name={user?.name}
+        onDone={(data) => updateUser({ avatar: data?.user?.avatar || null })}
+      />
 
       {error && !d ? <ErrorState message={error} onRetry={refresh} /> : null}
 
@@ -172,6 +190,8 @@ export default function StudentHome() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  hello: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  helloText: { flex: 1 },
   today: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   todayCell: { minWidth: 96, flexGrow: 1, gap: 6 },
   seatRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

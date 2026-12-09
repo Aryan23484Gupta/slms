@@ -33,7 +33,8 @@ This inventory was checked against the Express route declarations in `server/rou
 | POST | `/auth/logout` | Sign out; can revoke all sessions or unlink a push token | Bearer: any | W, A |
 | GET | `/auth/me` | Read the signed-in account and library | Bearer: any | W, A |
 | PUT | `/auth/me` | Update account profile fields | Bearer: any | W, A |
-| PUT | `/auth/me/avatar` | Upload the signed-in user's avatar | Bearer: any | W, A |
+| PUT | `/auth/me/avatar` | Upload or replace the signed-in user's photo (Supabase Storage) | Bearer: any | W, A |
+| DELETE | `/auth/me/avatar` | Remove the signed-in user's photo | Bearer: any | W, A |
 | PUT | `/auth/change-password` | Change the signed-in user's password | Bearer: any | W, A |
 | POST | `/auth/push-token` | Register a device push token | Bearer: any | A |
 | DELETE | `/auth/push-token` | Remove a device push token | Bearer: any | A |
@@ -47,7 +48,8 @@ This inventory was checked against the Express route declarations in `server/rou
 | GET | `/locations/cities/:stateId` | List districts/cities for a state; optional `search` | Public | W, A |
 | GET | `/libraries` | Discover and filter approved libraries; supports location, text, PIN, features, price, sort and pagination filters | Public | W, A |
 | GET | `/libraries/mine` | Read the current librarian's library | Bearer: librarian | W |
-| PUT | `/libraries/mine/logo` | Replace the current library logo | Bearer: librarian (library owner) | W, A |
+| PUT | `/libraries/mine/logo` | Upload or replace the library logo (Supabase Storage) | Bearer: librarian (library owner) | W, A |
+| DELETE | `/libraries/mine/logo` | Remove the library logo | Bearer: librarian (library owner) | W, A |
 | POST | `/libraries/mine/images` | Add library images | Bearer: librarian (library owner) | W, A |
 | DELETE | `/libraries/mine/images` | Remove a library image by URL | Bearer: librarian (library owner) | W, A |
 | POST | `/libraries` | Admin creates a library and librarian account | Bearer: admin | W |
@@ -78,7 +80,8 @@ This inventory was checked against the Express route declarations in `server/rou
 | GET | `/students/:id/qr` | Read a student's signed QR code | Bearer: librarian | W, A |
 | POST | `/students/:id/qr/regenerate` | Regenerate a student's QR code | Bearer: librarian | W, A |
 | POST | `/students/:id/reset-password` | Reset a student's password | Bearer: librarian | W, A |
-| PUT | `/students/:id/avatar` | Upload a student's avatar | Bearer: librarian | W |
+| PUT | `/students/:id/avatar` | Upload or replace a student's photo | Bearer: librarian | W, A |
+| DELETE | `/students/:id/avatar` | Remove a student's photo | Bearer: librarian | W, A |
 
 ## Student self-service
 

@@ -1,13 +1,16 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Armchair, CalendarCheck, Clock, CreditCard, IdCard, Megaphone, TriangleAlert } from 'lucide-react';
+import { Armchair, Camera, CalendarCheck, Clock, CreditCard, IdCard, Megaphone, TriangleAlert } from 'lucide-react';
 import { useFetch } from '../../hooks/useFetch.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import QrCodeCard from '../../components/QrCodeCard.jsx';
-import { Alert, Badge, Button, Card, EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../../components/ui/index.js';
+import ImageUploadDialog from '../../components/ImageUploadDialog.jsx';
+import { Alert, Avatar, Badge, Button, Card, EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../../components/ui/index.js';
 import { formatClock, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime } from '../../utils/format.js';
 
 export default function StudentDashboard() {
-  const { user, library } = useAuth();
+  const { user, library, updateUser } = useAuth();
+  const [photoOpen, setPhotoOpen] = useState(false);
   const { data: d, error, refetch } = useFetch('/me/dashboard');
   const qr = useFetch('/me/qr');
   if (error && !d) return <ErrorState message={error} onRetry={refetch} />;
@@ -17,13 +20,34 @@ export default function StudentDashboard() {
   return (
     <>
       <PageHeader
-        title={`Welcome, ${user?.name?.split(' ')[0] || 'Student'}`}
+        title={
+          <span className="flex items-center gap-3">
+            <button type="button" onClick={() => setPhotoOpen(true)} className="group relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-primary" aria-label={user?.avatar ? 'Change profile photo' : 'Add a profile photo'} title={user?.avatar ? 'Change profile photo' : 'Add a profile photo'}>
+              <Avatar src={user?.avatar} name={user?.name} size="md" />
+              <span className="absolute -right-1 -bottom-1 rounded-full border border-slate-200 bg-white p-0.5 text-slate-500 shadow-sm group-hover:text-primary">
+                <Camera className="size-3" aria-hidden />
+              </span>
+            </button>
+            <span className="min-w-0">{`Welcome, ${user?.name?.split(' ')[0] || 'Student'}`}</span>
+          </span>
+        }
         description={library ? `${library.name} · Member no. ${user?.memberNo}` : undefined}
         actions={
           <Button as={Link} to="/student/id-card" variant="secondary" icon={IdCard}>
             View ID card
           </Button>
         }
+      />
+      <ImageUploadDialog
+        open={photoOpen}
+        onClose={() => setPhotoOpen(false)}
+        title="Profile photo"
+        uploadUrl="/auth/me/avatar"
+        removeUrl="/auth/me/avatar"
+        field="avatar"
+        currentUrl={user?.avatar}
+        name={user?.name}
+        onDone={(data) => data?.user && updateUser({ ...data.user, avatar: data.user.avatar || null })}
       />
       {d?.student?.enrollment === 'removed' && (
         <Alert tone="error" className="mb-5" title="You have been removed from this library">

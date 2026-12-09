@@ -5,6 +5,7 @@ import { startScheduler, stopScheduler } from './services/scheduler.js';
 import { startKeepAlive, stopKeepAlive } from './services/keepAlive.js';
 import { City, Country, State } from './models/index.js';
 import { seedLocations } from './seeders/seed.js';
+import { checkStorage } from './services/storage.js';
 
 async function main() {
   assertConfig();
@@ -28,6 +29,7 @@ async function main() {
   });
   startScheduler();
   startKeepAlive();
+  checkStorage(); // logs whether Supabase Storage is reachable; never blocks startup
 
   const shutdown = async (signal) => {
     console.log(`${signal} received, shutting down...`);

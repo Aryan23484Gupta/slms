@@ -17,11 +17,12 @@ import { publicConfig } from '../controllers/communicationController.js';
 import { verifyCard } from '../controllers/verifyController.js';
 import { librarianOnly } from '../middleware/auth.js';
 import { verifyLimiter } from '../middleware/rateLimiters.js';
+import { storageDriver } from '../services/storage.js';
 
 const router = Router();
 
 router.get('/health', (req, res) =>
-  res.json({ success: true, status: 'ok', database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', time: new Date() }),
+  res.json({ success: true, status: 'ok', database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', storage: storageDriver(), time: new Date() }),
 );
 router.get('/config', publicConfig);
 // ID card check: signed-in librarians only, and only for students of their own library.

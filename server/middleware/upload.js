@@ -58,6 +58,41 @@ export function uploadImages(folder, field, maxCount = 1) {
   return [maxCount > 1 ? upload.array(field, maxCount) : upload.single(field), verifyFiles];
 }
 
+/* ----- Profile photos and library logos (kept in memory, then saved by services/storage.js) ----- */
+
+/** Hard limit for profile photos and logos, whatever MAX_UPLOAD_MB says. */
+export const MEDIA_MAX_BYTES = 2 * 1024 * 1024;
+const MEDIA_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
+
+const mediaFilter = (req, file, cb) => {
+  const ext = path.extname(String(file.originalname || '')).toLowerCase();
+  if (MIME_EXT[file.mimetype] && MEDIA_EXTENSIONS.includes(ext)) cb(null, true);
+  else cb(ApiError.badRequest('Only JPG, JPEG, PNG or WEBP images are allowed'));
+};
+
+function verifyMemoryFile(req, res, next) {
+  if (!req.file) return next();
+  const buf = req.file.buffer;
+  const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const isPng = buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const isWebp = buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP';
+  if (!isJpeg && !isPng && !isWebp) throw ApiError.badRequest('The uploaded file is not a valid image');
+  next();
+}
+
+/**
+ * Single image field for a profile photo or library logo. The file stays in memory (max 2 MB) and is
+ * only written to storage by the controller, after the request has been authorised and validated.
+ */
+export function uploadMedia(field) {
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    fileFilter: mediaFilter,
+    limits: { fileSize: MEDIA_MAX_BYTES, files: 1, fields: 40, parts: 45 },
+  });
+  return [upload.single(field), verifyMemoryFile];
+}
+
 export const fileUrl = (folder, file) => `/uploads/${folder}/${file.filename}`;
 
 /** Key of a privately stored file (e.g. "payments/123-abc.jpg"); resolve it with privateFilePath(). */
@@ -89,5 +124,5 @@ export function deleteUpload(url) {
 /** Called by the error handler so failed requests don't leave orphaned files behind. */
 export function removeUploadedFiles(req) {
   const files = req.files || (req.file ? [req.file] : []);
-  for (const file of files) fs.promises.unlink(file.path).catch(() => {});
+  for (const file of files) if (file.path) fs.promises.unlink(file.path).catch(() => {});
 }

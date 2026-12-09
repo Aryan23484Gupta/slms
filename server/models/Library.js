@@ -45,7 +45,8 @@ const librarySchema = new Schema(
     pincode: { type: String, required: true, match: /^[1-9]\d{5}$/ },
     contactNumber: { type: String, required: true, trim: true },
     email: { type: String, trim: true, lowercase: true },
-    logo: String,
+    logo: String, // public URL of the logo (Supabase Storage, or /uploads/... for older/local files)
+    logoPath: String, // storage path of the logo, used to delete it when replaced
     images: { type: [String], default: [] },
     owner: { type: Schema.Types.ObjectId, ref: 'User' },
 

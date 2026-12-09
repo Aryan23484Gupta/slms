@@ -19,7 +19,7 @@ export async function resolveLocation(stateId, cityId) {
 }
 
 /** Creates a library and its librarian account together (used by signup and admin onboarding). */
-export async function registerLibraryWithOwner(input, { logoUrl, status = 'pending', actor } = {}) {
+export async function registerLibraryWithOwner(input, { logoUrl, logoPath, status = 'pending', actor } = {}) {
   const { state, city } = await resolveLocation(input.stateId, input.cityId);
   const [emailTaken, mobileTaken] = await Promise.all([
     User.exists({ role: 'librarian', email: input.email }),
@@ -43,6 +43,7 @@ export async function registerLibraryWithOwner(input, { logoUrl, status = 'pendi
     contactNumber: input.libraryContact,
     email: input.email,
     logo: logoUrl,
+    logoPath,
     owner: ownerId,
     status,
     statusUpdatedAt: now,

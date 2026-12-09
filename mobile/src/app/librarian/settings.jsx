@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import api, { appendImage, getErrorMessage, getFieldErrors } from '../../api/client';
+import api, { getErrorMessage, getFieldErrors } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useFetch, usePublicConfig } from '../../hooks/useFetch';
 import { colors } from '../../theme';
-import { pickPhoto } from '../../components/PhotoPicker';
+import { ImageUploadSheet } from '../../components/ImageUploadSheet';
 import { LibraryLogo } from '../../components/LibraryCard';
 import { AppText, Banner, Button, Card, ErrorState, Loading, Screen, Segmented, SelectField, TextField, Toggle } from '../../components/ui';
 
@@ -39,10 +39,9 @@ function useSave(onSaved) {
 }
 
 function ProfileCard({ library, onSaved, readOnly }) {
-  const toast = useToast();
   const { save, busy, errors } = useSave(onSaved);
   const [form, setForm] = useState({});
-  const [uploading, setUploading] = useState(false);
+  const [logoOpen, setLogoOpen] = useState(false);
   const states = useFetch('/locations/states');
   const cities = useFetch(form.stateId ? `/locations/cities/${form.stateId}` : null);
   useEffect(() => {
@@ -61,31 +60,34 @@ function ProfileCard({ library, onSaved, readOnly }) {
   const stateOptions = useMemo(() => (states.data || []).map((s) => ({ value: s._id, label: s.name, keywords: (s.aliases || []).join(' ') })), [states.data]);
   const cityOptions = useMemo(() => (cities.data || []).map((c) => ({ value: c._id, label: c.name })), [cities.data]);
 
-  const changeLogo = async () => {
-    const asset = await pickPhoto(toast);
-    if (!asset) return;
-    setUploading(true);
-    try {
-      const body = new FormData();
-      appendImage(body, 'logo', asset);
-      const { data } = await api.put('/libraries/mine/logo', body);
-      toast.success(data.message);
-      onSaved({ logo: data.data.logo });
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setUploading(false);
-    }
-  };
 
   return (
     <Card title="Library profile" subtitle="Shown to students in the app, on your public page and on ID cards">
       <View style={styles.logoRow}>
         <LibraryLogo library={library} size={56} />
-        <Button size="sm" variant="secondary" onPress={changeLogo} loading={uploading} disabled={readOnly}>
-          Change logo
-        </Button>
+        {readOnly ? (
+          <AppText variant="small" style={styles.flexText}>
+            Only the library owner can change the logo.
+          </AppText>
+        ) : (
+          <Button size="sm" variant="secondary" onPress={() => setLogoOpen(true)}>
+            {library.logo ? 'Change logo' : 'Add logo'}
+          </Button>
+        )}
       </View>
+      <ImageUploadSheet
+        visible={logoOpen}
+        onClose={() => setLogoOpen(false)}
+        title="Library logo"
+        subtitle="Shown to students, on your public page and on ID cards."
+        uploadUrl="/libraries/mine/logo"
+        removeUrl="/libraries/mine/logo"
+        field="logo"
+        shape="square"
+        keepTransparency
+        currentUri={library.logo}
+        onDone={(data) => onSaved({ logo: data?.logo || null })}
+      />
       <View style={styles.form}>
         <TextField label="Library name" required value={form.name} onChangeText={set('name')} error={errors.name} editable={!readOnly} maxLength={120} />
         <TextField label="About" value={form.description} onChangeText={set('description')} error={errors.description} editable={!readOnly} multiline maxLength={2000} />
@@ -200,4 +202,5 @@ export default function LibrarySettings() {
 const styles = StyleSheet.create({
   form: { gap: 12 },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 12 },
+  flexText: { flex: 1 },
 });

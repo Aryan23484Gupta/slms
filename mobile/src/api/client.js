@@ -63,3 +63,33 @@ export function appendImage(form, field, asset) {
 }
 
 export default api;
+
+const isRetryable = (error) => !error?.response && (error?.code === 'ECONNABORTED' || error?.code === 'ERR_NETWORK' || error?.message === 'Network Error');
+
+/**
+ * Uploads a picked image (profile photo, library logo) as multipart/form-data through the API.
+ * The API stores it in Supabase Storage; the app never talks to Supabase directly.
+ * Slow connections get a long timeout and one automatic retry on network errors.
+ */
+export async function uploadImage(url, field, asset, { onProgress, method = 'put' } = {}) {
+  const send = () => {
+    const body = new FormData();
+    appendImage(body, field, asset);
+    return api.request({
+      url,
+      method,
+      data: body,
+      timeout: 120000,
+      onUploadProgress: (e) => {
+        if (onProgress && e.total) onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+      },
+    });
+  };
+  try {
+    return (await send()).data;
+  } catch (error) {
+    if (!isRetryable(error)) throw error;
+    onProgress?.(0);
+    return (await send()).data;
+  }
+}

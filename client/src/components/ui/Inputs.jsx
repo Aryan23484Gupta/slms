@@ -4,6 +4,7 @@ import Button from './Button.jsx';
 import { downloadFile, getErrorMessage } from '../../services/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { monthStartKey, previousMonthRange, todayKey } from '../../utils/format.js';
+import { prepareImage } from '../../utils/images.js';
 
 const PRESETS = [
   { key: 'today', label: 'Today', range: () => ({ from: todayKey(), to: todayKey() }) },
@@ -76,14 +77,19 @@ export function ImageInput({ label = 'Image', value, onChange, existingUrl, hint
   const preview = useMemo(() => (value ? URL.createObjectURL(value) : existingUrl || null), [value, existingUrl]);
   useEffect(() => () => value && URL.revokeObjectURL(preview), [value, preview]);
 
-  const pick = (e) => {
+  const pick = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return setLocalError('Choose a JPG, PNG or WEBP image');
-    if (file.size > MAX_MB * 1024 * 1024) return setLocalError(`Image must be smaller than ${MAX_MB} MB`);
-    setLocalError('');
-    onChange(file);
+    try {
+      // Large phone photos are resized in the browser so they fit the 2 MB upload limit.
+      const ready = file.size > MAX_MB * 1024 * 1024 ? await prepareImage(file, { keepTransparency: file.type === 'image/png' }) : file;
+      setLocalError('');
+      onChange(ready);
+    } catch (err) {
+      setLocalError(err.message || `Image must be smaller than ${MAX_MB} MB`);
+    }
   };
 
   return (

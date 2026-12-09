@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import api, { appendImage, getErrorMessage, getFieldErrors } from '../../api/client';
+import api, { getErrorMessage, getFieldErrors } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { usePublicConfig } from '../../hooks/useFetch';
 import { isEmail, isMobile, normalizeMobile, required, runChecks } from '../../lib/validation';
 import { pushSupported } from '../../lib/push';
 import { colors } from '../../theme';
-import { pickPhoto } from '../PhotoPicker';
+import { ImageUploadSheet } from '../ImageUploadSheet';
 import { AppText, Avatar, Button, Card, Divider, Screen, TextField, Toggle } from '../ui';
 
 const RULES = {
@@ -25,7 +25,7 @@ export function ProfileScreen() {
   const [prefs, setPrefs] = useState({ email: user?.notificationPrefs?.email !== false, sms: user?.notificationPrefs?.sms !== false, push: user?.notificationPrefs?.push !== false });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -48,33 +48,28 @@ export function ProfileScreen() {
     }
   };
 
-  const changePhoto = async () => {
-    const asset = await pickPhoto(toast);
-    if (!asset) return;
-    setUploading(true);
-    try {
-      const body = new FormData();
-      appendImage(body, 'avatar', asset);
-      const { data } = await api.put('/auth/me/avatar', body);
-      updateUser({ avatar: data.data?.user?.avatar ?? data.data?.avatar });
-      toast.success('Photo updated');
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setUploading(false);
-    }
-  };
 
   const showPush = Boolean(config?.integrations?.push) && pushSupported();
 
   return (
     <Screen keyboard>
-      <Pressable onPress={changePhoto} disabled={uploading} accessibilityRole="button" accessibilityLabel="Change profile photo" style={styles.photo}>
+      <Pressable onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={user?.avatar ? 'Change profile photo' : 'Add a profile photo'} style={styles.photo}>
         <Avatar uri={user?.avatar} name={user?.name} size={72} />
         <AppText variant="small" weight="600" color={colors.primary}>
-          {uploading ? 'Uploading…' : 'Change photo'}
+          {user?.avatar ? 'Change photo' : 'Add photo'}
         </AppText>
       </Pressable>
+      <ImageUploadSheet
+        visible={photoOpen}
+        onClose={() => setPhotoOpen(false)}
+        title="Profile photo"
+        uploadUrl="/auth/me/avatar"
+        removeUrl="/auth/me/avatar"
+        field="avatar"
+        currentUri={user?.avatar}
+        name={user?.name}
+        onDone={(data) => updateUser({ avatar: data?.user?.avatar || null })}
+      />
       <Card>
         <View style={styles.form}>
           <TextField label="Name" value={form.name} onChangeText={set('name')} error={errors.name} autoComplete="name" />

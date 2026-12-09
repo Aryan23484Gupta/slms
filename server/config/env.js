@@ -44,6 +44,15 @@ export const config = {
   // Payment screenshots: never served statically, only through authorised endpoints.
   privateUploadDir: path.resolve(root, env.PRIVATE_UPLOAD_DIR || 'private-uploads'),
   maxUploadMb: int(env.MAX_UPLOAD_MB, 2),
+  // Profile photos and library logos. "supabase" when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set,
+  // otherwise "local" (files under UPLOAD_DIR, fine for development and tests but wiped on every Render deploy).
+  storage: {
+    driver: (env.STORAGE_DRIVER || (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? 'supabase' : 'local')).toLowerCase(),
+    supabaseUrl: (env.SUPABASE_URL || '').trim().replace(/\/+$/, ''),
+    // Server-only secret. Never put it in client/ or mobile/ env files.
+    supabaseServiceRoleKey: (env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
+    bucket: (env.SUPABASE_BUCKET_NAME || 'slms-media').trim(),
+  },
   serveClient: bool(env.SERVE_CLIENT, false),
   clientDist: path.resolve(root, env.CLIENT_DIST || '../client/dist'),
   rateLimit: {
@@ -52,6 +61,7 @@ export const config = {
     authMax: int(env.RATE_LIMIT_AUTH_MAX, 30),
     apiMax: int(env.RATE_LIMIT_API_MAX, 600),
     verifyMax: int(env.RATE_LIMIT_VERIFY_MAX, 30),
+    uploadMax: int(env.RATE_LIMIT_UPLOAD_MAX, 30),
   },
   scheduler: {
     enabled: bool(env.ENABLE_SCHEDULER, nodeEnv !== 'test'),
@@ -95,6 +105,18 @@ export const config = {
   supportEmail: env.SUPPORT_EMAIL || 'support@smartlibrary.local',
 };
 
+/** "anon" for Supabase public keys (legacy anon JWT or sb_publishable_...), "service" for secret keys, else null. */
+function keyRole(key) {
+  if (key.startsWith('sb_publishable_')) return 'anon';
+  if (key.startsWith('sb_secret_')) return 'service';
+  try {
+    const payload = JSON.parse(Buffer.from(key.split('.')[1] || '', 'base64url').toString('utf8'));
+    return payload.role === 'anon' ? 'anon' : payload.role === 'service_role' ? 'service' : null;
+  } catch {
+    return null;
+  }
+}
+
 export function assertConfig() {
   const problems = [];
   if (!config.jwtSecret) problems.push('JWT_SECRET is required (copy server/.env.example to server/.env).');
@@ -106,6 +128,16 @@ export function assertConfig() {
     else if (placeholder(process.env.QR_SECRET)) problems.push('QR_SECRET still has the example value - generate a random secret.');
     else if (process.env.QR_SECRET === config.jwtSecret) problems.push('QR_SECRET must be different from JWT_SECRET.');
     if (!process.env.MONGODB_URI) problems.push('MONGODB_URI must be set in production.');
+  }
+  const st = config.storage;
+  if (!['local', 'supabase'].includes(st.driver)) problems.push('STORAGE_DRIVER must be "local" or "supabase".');
+  if (st.driver === 'supabase') {
+    if (!/^https:\/\/[^/]+$/i.test(st.supabaseUrl)) problems.push('SUPABASE_URL must look like https://<project-ref>.supabase.co');
+    if (!st.supabaseServiceRoleKey) problems.push('SUPABASE_SERVICE_ROLE_KEY is required when STORAGE_DRIVER=supabase.');
+    else if (keyRole(st.supabaseServiceRoleKey) === 'anon') problems.push('SUPABASE_SERVICE_ROLE_KEY is the public anon/publishable key. Use the service_role (secret) key.');
+    if (!/^[a-z0-9][a-z0-9._-]{1,62}$/i.test(st.bucket)) problems.push('SUPABASE_BUCKET_NAME is not a valid bucket name.');
+  } else if (config.isProd) {
+    console.warn('[storage] Supabase Storage is not configured: profile photos and logos are saved on local disk and are lost when the server restarts. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.');
   }
   if (problems.length) {
     throw new Error(`Invalid configuration:\n - ${problems.join('\n - ')}`);

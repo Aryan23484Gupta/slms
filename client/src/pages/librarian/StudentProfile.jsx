@@ -9,6 +9,7 @@ import { ColumnChart } from '../../components/charts/Charts.jsx';
 import { ConfirmPaymentDialog, MembershipDialog, RecordPaymentDialog, RefundDialog } from '../../components/BillingDialogs.jsx';
 import IdCardPanel from '../../components/IdCardPanel.jsx';
 import MembershipTimeline from '../../components/MembershipTimeline.jsx';
+import ImageUploadDialog from '../../components/ImageUploadDialog.jsx';
 import {
   Alert,
   Avatar,
@@ -397,6 +398,7 @@ export default function StudentProfile() {
   const [dialog, setDialog] = useState(null);
   const [busy, setBusy] = useState(false);
   const [tempPassword, setTempPassword] = useState('');
+  const [photoOpen, setPhotoOpen] = useState(false);
   const { data: p, loading, error, refetch } = useFetch(`/students/${id}`);
 
   if (loading && !p) return <PageLoader />;
@@ -422,14 +424,6 @@ export default function StudentProfile() {
     }
   };
 
-  const uploadPhoto = (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const body = new FormData();
-    body.append('avatar', file);
-    act(() => api.put(`/students/${id}/avatar`, body));
-  };
 
   const last30 = p.stats.last30Days;
   const byDay = new Map((last30.days || []).map((d) => [d.date, d.minutes]));
@@ -445,10 +439,20 @@ export default function StudentProfile() {
           <div className="flex items-start gap-4">
             <div className="relative">
               <Avatar src={s.avatar} name={s.name} size="lg" />
-              <label className="absolute -right-1 -bottom-1 cursor-pointer rounded-full border border-slate-200 bg-white p-1 text-slate-500 shadow-sm hover:text-primary" title="Change photo">
+              <button type="button" onClick={() => setPhotoOpen(true)} className="absolute -right-1 -bottom-1 cursor-pointer rounded-full border border-slate-200 bg-white p-1 text-slate-500 shadow-sm hover:text-primary" title="Change photo" aria-label="Change photo">
                 <Camera className="size-3.5" />
-                <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={uploadPhoto} />
-              </label>
+              </button>
+              <ImageUploadDialog
+                open={photoOpen}
+                onClose={() => setPhotoOpen(false)}
+                title={`Photo of ${s.name}`}
+                uploadUrl={`/students/${id}/avatar`}
+                removeUrl={`/students/${id}/avatar`}
+                field="avatar"
+                currentUrl={s.avatar}
+                name={s.name}
+                onDone={() => refetch()}
+              />
             </div>
             <div className="min-w-0">
               <h1 className="text-xl font-semibold text-slate-900">{s.name}</h1>

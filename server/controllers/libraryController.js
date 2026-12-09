@@ -13,6 +13,7 @@ import {
   toPublicLibrary,
 } from '../services/libraries.js';
 import { deleteUpload, fileUrl } from '../middleware/upload.js';
+import { deleteImage, keepRequestImages, storeRequestImage } from '../services/storage.js';
 
 const SETTINGS_KEYS = [
   'defaultSeatType',
@@ -206,15 +207,32 @@ export async function updateLibrary(req, res) {
   return sendSuccess(res, populated, resubmitted ? 'Library updated and resubmitted for approval' : 'Library settings saved');
 }
 
+/** PUT /libraries/mine/logo - owner only (requireLibraryOwner). */
 export async function uploadLogo(req, res) {
   if (!req.file) throw ApiError.badRequest('Choose a logo image to upload');
   const library = req.library;
-  const previous = library.logo;
-  library.logo = fileUrl('libraries', req.file);
-  await library.save();
-  deleteUpload(previous);
+  const previous = { url: library.logo, path: library.logoPath };
+  const stored = await storeRequestImage(req, 'libraryLogo');
+  library.logo = stored.url;
+  library.logoPath = stored.path;
+  await library.save(); // if this fails the new image is deleted and the old logo stays
+  keepRequestImages(req);
+  await deleteImage(previous);
   await audit(req, 'library.logo_updated', { entityType: 'Library', entityId: library._id });
   return sendSuccess(res, { logo: library.logo }, 'Logo updated');
+}
+
+/** DELETE /libraries/mine/logo - owner only. */
+export async function removeLogo(req, res) {
+  const library = req.library;
+  if (!library.logo) return sendSuccess(res, { logo: null }, 'No logo to remove');
+  const previous = { url: library.logo, path: library.logoPath };
+  library.logo = undefined;
+  library.logoPath = undefined;
+  await library.save();
+  await deleteImage(previous);
+  await audit(req, 'library.logo_removed', { entityType: 'Library', entityId: library._id });
+  return sendSuccess(res, { logo: null }, 'Logo removed');
 }
 
 export async function addImages(req, res) {
@@ -238,11 +256,14 @@ export async function removeImage(req, res) {
 
 /** Admin onboarding: creates an approved library together with its librarian account. */
 export async function createLibrary(req, res) {
+  const logo = await storeRequestImage(req, 'libraryLogo');
   const { user, library } = await registerLibraryWithOwner(req.body, {
-    logoUrl: req.file ? fileUrl('libraries', req.file) : undefined,
+    logoUrl: logo?.url,
+    logoPath: logo?.path,
     status: 'approved',
     actor: req.user,
   });
+  keepRequestImages(req);
   await audit(req, 'library.create', { library: library._id, entityType: 'Library', entityId: library._id, details: { owner: user._id } });
   return sendSuccess(res, { library, librarian: user }, 'Library created and approved', 201);
 }

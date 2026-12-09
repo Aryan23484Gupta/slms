@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { ApiError } from '../utils/ApiError.js';
 import { config } from '../config/env.js';
 import { removeUploadedFiles } from './upload.js';
+import { discardRequestImages } from '../services/storage.js';
 
 const DUPLICATE_MESSAGES = {
   email: 'An account with this email address already exists',
@@ -17,6 +18,9 @@ const DUPLICATE_MESSAGES = {
   cardToken: 'Please retry - ID card token conflict',
 };
 
+// Upload fields handled by uploadMedia() (2 MB limit).
+const MEDIA_FIELDS = new Set(['avatar', 'photo', 'logo']);
+
 export function notFound(req, res, next) {
   next(ApiError.notFound(`Route not found: ${req.method} ${req.originalUrl}`));
 }
@@ -24,6 +28,7 @@ export function notFound(req, res, next) {
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, next) {
   removeUploadedFiles(req);
+  discardRequestImages(req); // images already sent to storage by a request that then failed
 
   let status = err.status || err.statusCode || 500;
   let message = err.message || 'Something went wrong';
@@ -45,7 +50,8 @@ export function errorHandler(err, req, res, next) {
     code = field === 'utr' ? 'DUPLICATE_UTR' : 'DUPLICATE';
   } else if (err?.name === 'MulterError') {
     status = 400;
-    message = err.code === 'LIMIT_FILE_SIZE' ? `File is too large (max ${config.maxUploadMb} MB)` : `Upload error: ${err.message}`;
+    const maxMb = err.field && MEDIA_FIELDS.has(err.field) ? 2 : config.maxUploadMb;
+    message = err.code === 'LIMIT_FILE_SIZE' ? `File is too large (max ${maxMb} MB)` : err.code === 'LIMIT_UNEXPECTED_FILE' ? `Unexpected file field "${err.field}"` : `Upload error: ${err.message}`;
   } else if (err?.type === 'entity.parse.failed') {
     status = 400;
     message = 'Request body is not valid JSON';

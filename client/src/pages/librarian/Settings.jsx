@@ -8,6 +8,7 @@ import { useToast } from '../../context/ToastContext.jsx';
 import LocationSelector from '../../components/LocationSelector.jsx';
 import { Alert, Badge, Button, Card, Checkbox, DataTable, EmptyState, Input, PageHeader, PageLoader, Pagination, Select, Tabs, Textarea, Toggle } from '../../components/ui/index.js';
 import { PasswordForm, ProfileForm } from '../shared/Account.jsx';
+import ImageUploadDialog from '../../components/ImageUploadDialog.jsx';
 import { DEFAULT_FACILITIES } from '../../utils/constants.js';
 import { WEEKDAYS, formatDateTime } from '../../utils/format.js';
 
@@ -48,6 +49,9 @@ function ProfileTab({ library, onSaved }) {
   const { save, saving, errors } = useLibrarySave(library, onSaved);
   const [form, setForm] = useState({});
   const [uploading, setUploading] = useState(false);
+  const [logoOpen, setLogoOpen] = useState(false);
+  const { updateLibrary } = useAuth();
+  const canEditLogo = library.isOwner !== false;
   useEffect(() => {
     setForm({
       name: library.name,
@@ -118,11 +122,31 @@ function ProfileTab({ library, onSaved }) {
             <div className="flex size-20 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
               {library.logo ? <img src={assetUrl(library.logo)} alt="Library logo" className="size-full object-cover" /> : <ImagePlus className="size-6 text-slate-300" />}
             </div>
-            <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              {uploading ? 'Uploading...' : library.logo ? 'Replace logo' : 'Upload logo'}
-              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(e) => upload('/libraries/mine/logo', 'logo', e.target.files, 'put')} />
-            </label>
+            {canEditLogo ? (
+              <Button variant="secondary" size="sm" onClick={() => setLogoOpen(true)}>
+                {library.logo ? 'Replace logo' : 'Upload logo'}
+              </Button>
+            ) : (
+              <p className="text-sm text-slate-500">Only the library owner can change the logo.</p>
+            )}
           </div>
+          <ImageUploadDialog
+            open={logoOpen}
+            onClose={() => setLogoOpen(false)}
+            title="Library logo"
+            description="Shown on your public page, to students and on ID cards. JPG, PNG or WEBP, max 2 MB."
+            uploadUrl="/libraries/mine/logo"
+            removeUrl="/libraries/mine/logo"
+            field="logo"
+            shape="square"
+            keepTransparency
+            currentUrl={library.logo}
+            onDone={(data) => {
+              const logo = data?.logo || null;
+              onSaved({ ...library, logo });
+              updateLibrary({ logo });
+            }}
+          />
         </Card>
         <Card title="Photos" description={`${library.images?.length || 0} of 8 · shown on your public page`}>
           <div className="grid grid-cols-3 gap-2">
