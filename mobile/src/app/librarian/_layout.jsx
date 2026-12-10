@@ -7,6 +7,8 @@ export default function LibrarianStack() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
       <Stack.Screen name="student/[id]" options={{ title: 'Student' }} />
       <Stack.Screen name="payments" options={{ title: 'Payments' }} />
+      <Stack.Screen name="revenue/index" options={{ title: 'Total revenue' }} />
+      <Stack.Screen name="revenue/[id]" options={{ title: 'Student payments' }} />
       <Stack.Screen name="add-student" options={{ title: 'Add student' }} />
       <Stack.Screen name="verification" options={{ title: 'Payment verification' }} />
       <Stack.Screen name="requests" options={{ title: 'Membership requests' }} />

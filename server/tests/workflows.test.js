@@ -588,6 +588,35 @@ describe('Membership, UPI verification, removal and ID cards (MongoDB)', { skip:
     assert.ok(s.totalRevenue >= 1500 + 2100 + 500);
     assert.ok(Array.isArray(d.body.data.recentPayments) && d.body.data.recentPayments.length > 0);
     assert.ok(Array.isArray(d.body.data.recentStudents));
+    // The dashboard's recent lists are capped at 3.
+    assert.ok(d.body.data.recentPayments.length <= 3);
+    assert.ok(d.body.data.recentStudents.length <= 3);
+    assert.ok(d.body.data.recentActivity.length <= 3);
+  });
+
+  test('total revenue breaks down by student and matches the dashboard', async () => {
+    const d = await get('/reports/dashboard', { token: S.A.token });
+    const r = await get('/reports/revenue/students', { token: S.A.token });
+    assert.equal(r.status, 200);
+    assert.ok(r.body.data.items.length > 0);
+    assert.equal(r.body.data.total, d.body.data.stats.totalRevenue);
+    const sum = r.body.data.items.reduce((acc, row) => acc + row.total, 0);
+    assert.ok(Math.abs(sum - r.body.data.total) < 0.01);
+    for (let i = 1; i < r.body.data.items.length; i += 1) assert.ok(r.body.data.items[i - 1].total >= r.body.data.items[i].total);
+
+    const top = r.body.data.items[0];
+    const one = await get(`/reports/revenue/students/${top.student._id}`, { token: S.A.token });
+    assert.equal(one.status, 200);
+    assert.equal(String(one.body.data.student._id), String(top.student._id));
+    assert.equal(one.body.data.summary.total, top.total);
+    assert.equal(one.body.data.summary.received, top.payments);
+    assert.ok(one.body.data.payments.every((p) => p.amount >= 0));
+
+    // Another library's librarian cannot read this student's payments.
+    const other = await get(`/reports/revenue/students/${top.student._id}`, { token: S.B.token });
+    assert.equal(other.status, 404);
+    const missing = await get('/reports/revenue/students/000000000000000000000000', { token: S.A.token });
+    assert.equal(missing.status, 404);
   });
 
   test('plan benefits are validated server-side', async () => {

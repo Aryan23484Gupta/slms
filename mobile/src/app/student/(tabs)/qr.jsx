@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppState, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Brightness from 'expo-brightness';
 import api, { getErrorMessage } from '../../../api/client';
@@ -10,23 +10,61 @@ import { QrCode } from '../../../components/QrCode';
 import { SunIcon } from '../../../components/icons';
 import { AppText, Banner, Loading, Screen } from '../../../components/ui';
 
-/** Turns the screen to full brightness while the QR code is shown, then puts it back. */
+/**
+ * Turns the screen to full brightness while the QR tab is in view and puts it back as soon as the
+ * user leaves it (another tab, another screen, or the app goes to the background).
+ *
+ * Android: expo-brightness changes only this app's window. Setting the "previous" value back would
+ * pin the window at that level, so the phone's slider and auto-brightness would stop working until
+ * the app was closed. restoreSystemBrightnessAsync() removes the override instead.
+ * iOS: the change is system-wide, so the previous level is written back.
+ */
 function useFullBrightness() {
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS === 'web') return undefined;
       let previous = null;
-      let cancelled = false;
-      Brightness.getBrightnessAsync()
-        .then((value) => {
-          if (cancelled) return;
-          previous = value;
-          return Brightness.setBrightnessAsync(1);
-        })
-        .catch(() => {});
+      let raised = false;
+      let active = true;
+
+      const raise = async () => {
+        try {
+          if (Platform.OS === 'ios' && previous === null) previous = await Brightness.getBrightnessAsync();
+          if (!active) return;
+          await Brightness.setBrightnessAsync(1);
+          raised = true;
+          // The user may have left while the call was in flight: undo it straight away.
+          if (!active) await restore();
+        } catch {
+          /* brightness is a nice-to-have */
+        }
+      };
+      const restore = async () => {
+        if (!raised) return;
+        raised = false;
+        try {
+          if (Platform.OS === 'android') await Brightness.restoreSystemBrightnessAsync();
+          else if (previous !== null) {
+            await Brightness.setBrightnessAsync(previous);
+            previous = null; // read it again next time, in case the user changed it meanwhile
+          }
+        } catch {
+          /* ignore */
+        }
+      };
+
+      raise();
+      const sub = AppState.addEventListener('change', (state) => {
+        if (state === 'active') {
+          if (active) raise();
+        } else {
+          restore();
+        }
+      });
       return () => {
-        cancelled = true;
-        if (previous !== null) Brightness.setBrightnessAsync(previous).catch(() => {});
+        active = false;
+        sub.remove();
+        restore();
       };
     }, []),
   );

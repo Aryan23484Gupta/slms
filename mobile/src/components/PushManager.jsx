@@ -4,7 +4,8 @@ import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { loadPublicConfig } from '../hooks/useFetch';
 import { appRouteFor } from '../lib/links';
-import { listenForNotificationTaps, pushSupported, registerForPush } from '../lib/push';
+import { listenForNotificationTaps, listenForNotifications, pushSupported, registerForPush } from '../lib/push';
+import { refreshUnreadCount } from '../hooks/useUnreadCount';
 
 /** Registers the device for push notifications after sign-in and opens the right screen on tap. */
 export function PushManager() {
@@ -39,8 +40,14 @@ export function PushManager() {
     if (!role) return undefined;
     let stop = () => {};
     let active = true;
+    let stopReceive = () => {};
+    // A push that arrives while the app is open bumps the header bell right away.
+    listenForNotifications(refreshUnreadCount).then((unsubscribe) => {
+      if (active) stopReceive = unsubscribe;
+      else unsubscribe();
+    });
     listenForNotificationTaps((data) => {
-      if (data?.notificationId) api.patch(`/notifications/${data.notificationId}/read`).catch(() => {});
+      if (data?.notificationId) api.patch(`/notifications/${data.notificationId}/read`).then(refreshUnreadCount).catch(() => {});
       const route = appRouteFor(data?.link, role);
       router.push(route || `/${role === 'librarian' || role === 'admin' ? role : 'student'}/notifications`);
     }).then((unsubscribe) => {
@@ -50,6 +57,7 @@ export function PushManager() {
     return () => {
       active = false;
       stop();
+      stopReceive();
     };
   }, [role]);
 

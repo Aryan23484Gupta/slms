@@ -10,6 +10,10 @@ import { BarChart } from '../../../components/BarChart';
 import { LibraryStatusBanner } from '../../../components/LibraryStatusBanner';
 import { AppText, Avatar, Banner, Button, Card, EmptyState, ErrorState, IconButton, Screen, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
+/** The home screen's recent lists show only the latest few items. */
+const RECENT_LIMIT = 3;
+const recent = (list) => (list || []).slice(0, RECENT_LIMIT);
+
 export default function LibrarianHome() {
   const { library } = useAuth();
   const navigation = useNavigation();
@@ -74,7 +78,7 @@ export default function LibrarianHome() {
         <Stat label="Pending applications" icon={HourglassIcon} tone="amber" value={s ? String(s.pendingApplications) : '-'} hint={s ? `${s.cancelledMemberships} cancelled memberships` : undefined} onPress={() => router.push('/librarian/requests')} />
         <Stat label="To verify (UPI)" icon={ShieldCheckIcon} tone="amber" value={s ? String(s.pendingVerifications) : '-'} hint={s ? `${s.awaitingUtr} awaiting UTR` : undefined} onPress={() => router.push('/librarian/verification')} />
         <Stat label="Approved / rejected" icon={CircleCheckIcon} tone="green" value={s ? `${s.approvedPayments} / ${s.rejectedPayments}` : '-'} hint="UPI payments" onPress={() => router.push('/librarian/verification')} />
-        <Stat label="Total revenue" icon={WalletIcon} tone="green" value={s ? formatCurrency(s.totalRevenue) : '-'} hint="All time, after refunds" />
+        <Stat label="Total revenue" icon={WalletIcon} tone="green" value={s ? formatCurrency(s.totalRevenue) : '-'} hint="All time · tap for student-wise" onPress={() => router.push('/librarian/revenue')} />
         <Stat label="Cancelled" icon={CircleXIcon} tone="gray" value={s ? String(s.cancelledMemberships) : '-'} hint="Memberships" />
       </StatGrid>
       <Card title="Daily visitors" subtitle="Last 14 days">
@@ -111,7 +115,7 @@ export default function LibrarianHome() {
 
       <Card title="Recent payments" flush action={<Button size="sm" variant="ghost" onPress={() => router.push('/librarian/payments')}>All</Button>}>
         {d?.recentPayments?.length ? (
-          d.recentPayments.map((p, i) => (
+          recent(d.recentPayments).map((p, i) => (
             <View key={p._id} style={[styles.row, i > 0 && styles.divided]}>
               <Avatar uri={p.student?.avatar} name={p.student?.name} size={36} />
               <View style={styles.flex}>
@@ -133,9 +137,9 @@ export default function LibrarianHome() {
           <EmptyState title="No payments yet" style={styles.compact} />
         )}
       </Card>
-      <Card title="Recent registrations" flush>
+      <Card title="Recent registrations" flush action={<Button size="sm" variant="ghost" onPress={() => router.navigate({ pathname: '/librarian/students', params: { filter: 'all' } })}>All</Button>}>
         {d?.recentStudents?.length ? (
-          d.recentStudents.map((st, i) => (
+          recent(d.recentStudents).map((st, i) => (
             <View key={st._id} style={[styles.row, i > 0 && styles.divided]}>
               <Avatar uri={st.avatar} name={st.name} size={36} />
               <View style={styles.flex}>
@@ -153,7 +157,7 @@ export default function LibrarianHome() {
       </Card>
       <Card title="Recent activity" flush>
         {d?.recentActivity?.length ? (
-          d.recentActivity.map((a, i) => (
+          recent(d.recentActivity).map((a, i) => (
             <View key={`${a._id}-${a.type}`} style={[styles.row, i > 0 && styles.divided]}>
               <Avatar uri={a.student?.avatar} name={a.student?.name} size={36} />
               <View style={styles.flex}>

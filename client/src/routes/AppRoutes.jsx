@@ -50,6 +50,7 @@ const Seats = page(() => import('../pages/librarian/Seats.jsx'));
 const Shifts = page(() => import('../pages/librarian/Shifts.jsx'));
 const Memberships = page(() => import('../pages/librarian/Memberships.jsx'));
 const Payments = page(() => import('../pages/librarian/Payments.jsx'));
+const Revenue = page(() => import('../pages/librarian/Revenue.jsx'));
 const PaymentVerification = page(() => import('../pages/librarian/PaymentVerification.jsx'));
 const Reports = page(() => import('../pages/librarian/Reports.jsx'));
 const Announcements = page(() => import('../pages/librarian/Announcements.jsx'));
@@ -152,6 +153,7 @@ export default function AppRoutes() {
           <Route path="memberships" element={<Memberships />} />
           <Route path="payments" element={<Payments />} />
           <Route path="payments/verification" element={<PaymentVerification />} />
+          <Route path="revenue" element={<Revenue />} />
           <Route path="verify" element={<VerifyCard />} />
           <Route path="verify/:token" element={<VerifyCard />} />
           <Route path="reports" element={<Reports />} />

@@ -27,6 +27,10 @@ import { ColumnChart, SeatSegmentedBar } from '../../components/charts/Charts.js
 import { Alert, Avatar, Button, Card, EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../../components/ui/index.js';
 import { formatCompact, formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus } from '../../utils/format.js';
 
+/** The dashboard's recent lists show only the latest few items. */
+const RECENT_LIMIT = 3;
+const recent = (list) => (list || []).slice(0, RECENT_LIMIT);
+
 function SetupChecklist({ stats, setup }) {
   const steps = [
     { done: Boolean(setup?.profileComplete), label: 'Complete your library profile', to: '/librarian/settings' },
@@ -133,7 +137,7 @@ export default function LibrarianDashboard() {
         <StatCard to="/librarian/payments/verification" label="Pending verifications" value={s.pendingVerifications} icon={ShieldCheck} tone="amber" loading={!data} hint={data && s.awaitingUtr ? `${s.awaitingUtr} awaiting UTR` : undefined} />
         <StatCard label="Approved UPI payments" value={s.approvedPayments} icon={CheckCircle2} tone="green" loading={!data} />
         <StatCard label="Rejected UPI payments" value={s.rejectedPayments} icon={XCircle} tone="red" loading={!data} />
-        <StatCard label="Total revenue" value={formatCurrency(s.totalRevenue)} icon={IndianRupee} tone="green" loading={!data} hint="All time, after refunds" />
+        <StatCard to="/librarian/revenue" label="Total revenue" value={formatCurrency(s.totalRevenue)} icon={IndianRupee} tone="green" loading={!data} hint="All time · tap for student-wise" />
         <StatCard to="/librarian/students?enrollment=removed" label="Removed students" value={s.removedStudents} icon={UserMinus} tone="slate" loading={!data} />
       </div>
 
@@ -201,7 +205,7 @@ export default function LibrarianDashboard() {
         <Card title="Recent entry & exit" flush actions={<Link to="/librarian/attendance" className="text-xs font-medium text-primary hover:underline">Open desk</Link>}>
           {data?.recentActivity?.length ? (
             <ul className="divide-y divide-slate-100">
-              {data.recentActivity.map((a) => (
+              {recent(data.recentActivity).map((a) => (
                 <li key={`${a._id}-${a.type}`} className="flex items-center gap-3 px-5 py-2.5">
                   {a.type === 'check-in' ? <LogIn className="size-4 text-success" /> : <LogOut className="size-4 text-slate-400" />}
                   <div className="min-w-0 flex-1">
@@ -243,7 +247,7 @@ export default function LibrarianDashboard() {
         <Card title="Recent registrations" flush actions={<Link to="/librarian/students" className="text-xs font-medium text-primary hover:underline">All students</Link>}>
           {data?.recentStudents?.length ? (
             <ul className="divide-y divide-slate-100">
-              {data.recentStudents.map((st) => (
+              {recent(data.recentStudents).map((st) => (
                 <li key={st._id}>
                   <Link to={`/librarian/students/${st._id}`} className="flex items-center gap-3 px-5 py-2.5 hover:bg-slate-50">
                     <Avatar src={st.avatar} name={st.name} size="sm" />
@@ -275,7 +279,7 @@ export default function LibrarianDashboard() {
       <Card title="Recent payments" flush className="mt-5" actions={<Link to="/librarian/payments" className="text-xs font-medium text-primary hover:underline">All payments</Link>}>
         {data?.recentPayments?.length ? (
           <ul className="divide-y divide-slate-100">
-            {data.recentPayments.map((p) => (
+            {recent(data.recentPayments).map((p) => (
               <li key={p._id} className="flex items-center gap-3 px-5 py-2.5">
                 <Avatar src={p.student?.avatar} name={p.student?.name} size="sm" />
                 <div className="min-w-0 flex-1">

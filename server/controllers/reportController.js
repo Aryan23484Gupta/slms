@@ -1,4 +1,5 @@
 import { Attendance, Payment, REVENUE_STATUSES, Seat, StudentMembership, User } from '../models/index.js';
+import { ApiError } from '../utils/ApiError.js';
 import { getPagination, searchRegex, sendSuccess, toObjectId } from '../utils/http.js';
 import {
   DAY_MS,
@@ -39,6 +40,9 @@ async function revenueBetween(libraryId, start, end) {
 const monthLabel = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 
 // ---------------------------------------------------------------- Dashboard
+
+/** How many items the dashboard's "recent" lists (payments, registrations, entry/exit) show. */
+const DASHBOARD_RECENT = 3;
 
 export async function dashboard(req, res) {
   const library = req.library;
@@ -93,8 +97,8 @@ export async function dashboard(req, res) {
       { $match: { library: libId, status: { $in: REVENUE_STATUSES }, paidAt: { $gte: startOfDay(sixMonthsStart, tz) } } },
       { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$paidAt', timezone: tz } }, net: { $sum: NET }, count: { $sum: 1 } } },
     ]),
-    User.find({ library: libId, role: 'student' }).sort({ createdAt: -1 }).limit(6).select('name memberNo avatar createdAt membership').lean(),
-    Attendance.find({ library: libId }).sort({ updatedAt: -1 }).limit(10).populate('student', 'name memberNo avatar').lean(),
+    User.find({ library: libId, role: 'student' }).sort({ createdAt: -1 }).limit(DASHBOARD_RECENT).select('name memberNo avatar createdAt membership').lean(),
+    Attendance.find({ library: libId }).sort({ updatedAt: -1 }).limit(DASHBOARD_RECENT).populate('student', 'name memberNo avatar').lean(),
     StudentMembership.find({ library: libId, status: 'active', endDate: { $gte: now, $lte: new Date(now.getTime() + 7 * DAY_MS) } })
       .sort({ endDate: 1 })
       .limit(10)
@@ -116,7 +120,7 @@ export async function dashboard(req, res) {
     revenueBetween(libId, new Date(0), now),
     Payment.find({ library: libId, $or: [{ status: { $in: REVENUE_STATUSES } }, { 'verification.status': 'submitted' }] })
       .sort({ updatedAt: -1 })
-      .limit(8)
+      .limit(DASHBOARD_RECENT)
       .populate('student', 'name memberNo avatar')
       .select('student amount method status receiptNo paidAt createdAt updatedAt utr verification.status description')
       .lean(),
@@ -198,6 +202,66 @@ export async function dashboard(req, res) {
     upcomingExpirations: expiring,
     recentPayments,
   });
+}
+
+// ---------------------------------------------------------------- Revenue by student
+
+/**
+ * Total money received from each student (all time, net of refunds), the drill-down behind
+ * the dashboard's "Total revenue" card. Sums match stats.totalRevenue.
+ */
+export async function revenueByStudent(req, res) {
+  const libId = req.library._id;
+  const rows = await Payment.aggregate([
+    { $match: { library: libId, status: { $in: REVENUE_STATUSES } } },
+    {
+      $group: {
+        _id: '$student',
+        net: { $sum: NET },
+        gross: { $sum: '$amount' },
+        refunds: { $sum: { $ifNull: ['$refundedAmount', 0] } },
+        count: { $sum: 1 },
+        lastPaidAt: { $max: '$paidAt' },
+      },
+    },
+    { $sort: { net: -1, lastPaidAt: -1 } },
+  ]);
+  const students = await User.find({ _id: { $in: rows.map((r) => r._id) }, library: libId })
+    .select('name memberNo avatar mobile enrollment.status')
+    .lean();
+  const byId = new Map(students.map((u) => [String(u._id), u]));
+  const items = rows.map((r) => ({
+    student: byId.get(String(r._id)) || { _id: r._id, name: 'Deleted student' },
+    total: round2(r.net),
+    gross: round2(r.gross),
+    refunds: round2(r.refunds),
+    payments: r.count,
+    lastPaidAt: r.lastPaidAt,
+  }));
+  const total = round2(items.reduce((sum, r) => sum + r.total, 0));
+  return sendSuccess(res, { total, students: items.length, items });
+}
+
+/** Every payment of one student (any status), newest first, with the amount received so far. */
+export async function studentRevenue(req, res) {
+  const libId = req.library._id;
+  const studentId = toObjectId(req.params.id);
+  const student = await User.findOne({ _id: studentId, library: libId, role: 'student' }).select('name memberNo avatar mobile email enrollment.status membership').lean();
+  if (!student) throw ApiError.notFound('Student not found');
+  const payments = await Payment.find({ library: libId, student: studentId })
+    .sort({ paidAt: -1, createdAt: -1 })
+    .limit(500)
+    .select('amount refundedAmount method status purpose description receiptNo utr paidAt createdAt updatedAt verification.status')
+    .lean();
+  const received = payments.filter((p) => REVENUE_STATUSES.includes(p.status));
+  const summary = {
+    total: round2(received.reduce((sum, p) => sum + (p.amount || 0) - (p.refundedAmount || 0), 0)),
+    gross: round2(received.reduce((sum, p) => sum + (p.amount || 0), 0)),
+    refunds: round2(received.reduce((sum, p) => sum + (p.refundedAmount || 0), 0)),
+    received: received.length,
+    payments: payments.length,
+  };
+  return sendSuccess(res, { student, summary, payments });
 }
 
 // ---------------------------------------------------------------- Attendance & study hours

@@ -210,9 +210,11 @@ Student: `GET /me/shifts?planId=` (active shifts with `planPrice` and availabili
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/reports/dashboard` | Stats (now also `activeStudents, expiredStudents, cancelledMemberships, pendingApplications, pendingVerifications, pendingVerificationAmount, awaitingUtr, approvedPayments, rejectedPayments, totalRevenue, removedStudents`), `recentPayments`, 14-day attendance, 6-month visits and revenue, seat occupancy, recent activity, upcoming expirations |
+| GET | `/reports/dashboard` | Stats (now also `activeStudents, expiredStudents, cancelledMemberships, pendingApplications, pendingVerifications, pendingVerificationAmount, awaitingUtr, approvedPayments, rejectedPayments, totalRevenue, removedStudents`), the 3 latest `recentPayments`, `recentStudents` and `recentActivity`, 14-day attendance, 6-month visits and revenue, seat occupancy, recent activity, upcoming expirations |
 | GET | `/reports/attendance` | `view=summary` (with `period=day\|week\|month`), `view=students` (attendance %, hours; `sort`, `search`), `view=daily` (first entry, last exit, `lastExitNextDay`). *export* |
 | GET | `/reports/revenue` | `from, to, period (day\|month), method` → series, totals (gross/refunds/net), by method, top items, pending dues, payments list. *export* |
+| GET | `/reports/revenue/students` | Total revenue by student (all time, net of refunds): `{ total, students, items: [{ student, total, gross, refunds, payments, lastPaidAt }] }`, highest first. Behind the dashboard's Total revenue card |
+| GET | `/reports/revenue/students/:id` | One student's payments (any status, newest first) with `summary { total, gross, refunds, received, payments }` |
 | GET | `/reports/occupancy` | `from, to` (≤ 92 days) → current status, by area, daily peak & utilisation, hourly profile. *export* |
 | GET | `/reports/memberships` | Students by membership status, new memberships by type, active by plan |
 | GET | `/reports/students` | Totals and registrations per month |

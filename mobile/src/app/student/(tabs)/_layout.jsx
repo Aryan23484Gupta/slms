@@ -2,7 +2,8 @@ import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tabTheme } from '../../../theme';
 import { CalendarCheckIcon, EllipsisIcon, HouseIcon, IdCardIcon, QrCodeIcon } from '../../../components/icons';
-import { useUnreadCount } from '../../../hooks/useUnreadCount';
+import { refreshUnreadCount, useUnreadCount } from '../../../hooks/useUnreadCount';
+import { HeaderBell } from '../../../components/HeaderBell';
 
 const icon = (Icon) =>
   function TabIcon({ color, size }) {
@@ -12,8 +13,9 @@ const icon = (Icon) =>
 export default function StudentTabs() {
   const unread = useUnreadCount();
   const insets = useSafeAreaInsets();
+  // Bell at the top-right of every tab; the unread count is re-checked on each tab switch.
   return (
-    <Tabs screenOptions={tabTheme(insets.bottom)}>
+    <Tabs screenOptions={{ ...tabTheme(insets.bottom), headerRight: () => <HeaderBell role="student" /> }} screenListeners={{ focus: refreshUnreadCount }}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon(HouseIcon) }} />
       <Tabs.Screen name="qr" options={{ title: 'My QR', tabBarIcon: icon(QrCodeIcon) }} />
       <Tabs.Screen name="attendance" options={{ title: 'Attendance', tabBarIcon: icon(CalendarCheckIcon) }} />

@@ -54,3 +54,11 @@ export async function listenForNotificationTaps(onOpen) {
   const subscription = N.addNotificationResponseReceivedListener((response) => onOpen(response.notification.request.content.data || {}));
   return () => subscription.remove();
 }
+
+/** Calls `onReceive()` whenever a notification arrives while the app is open. */
+export async function listenForNotifications(onReceive) {
+  if (!pushSupported()) return () => {};
+  const N = await loadNotifications();
+  const subscription = N.addNotificationReceivedListener(() => onReceive());
+  return () => subscription.remove();
+}

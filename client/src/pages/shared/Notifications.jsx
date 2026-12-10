@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck } from 'lucide-react';
 import api, { getErrorMessage } from '../../services/api.js';
 import { useFetch } from '../../hooks/useFetch.js';
+import { notifyNotificationsChanged } from '../../components/NotificationBell.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import { Badge, Button, Card, EmptyState, PageHeader, Pagination, Tabs } from '../../components/ui/index.js';
 import { capitalize, formatDateTime } from '../../utils/format.js';
@@ -18,6 +19,7 @@ export default function Notifications() {
     if (!n.isRead) {
       await api.patch(`/notifications/${n._id}/read`).catch(() => {});
       setBody((b) => ({ ...b, unread: Math.max(0, (b.unread || 1) - 1), data: b.data.map((x) => (x._id === n._id ? { ...x, isRead: true } : x)) }));
+      notifyNotificationsChanged();
     }
     if (n.link) navigate(n.link);
   };
@@ -26,6 +28,7 @@ export default function Notifications() {
     try {
       const { data: res } = await api.patch('/notifications/read-all');
       toast.success(res.message);
+      notifyNotificationsChanged();
       refetch();
     } catch (err) {
       toast.error(getErrorMessage(err));
