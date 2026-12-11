@@ -5,6 +5,7 @@ import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
 import { useFetch } from '../../hooks/useFetch';
 import { formatCurrency, formatDate } from '../../lib/format';
+import { colors } from '../../theme';
 import { LockIcon, PlusIcon } from '../../components/icons';
 import { ReasonSheet } from '../../components/ReasonSheet';
 import { StudentSearchSheet } from '../../components/StudentSearchSheet';
@@ -275,6 +276,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
   badge: { marginTop: 4 },
-  number: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' },
+  number: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   form: { gap: 14 },
 });

@@ -6,7 +6,7 @@ import { AuthProvider, homeFor, useAuth } from '../context/AuthContext';
 import { ToastProvider } from '../context/ToastContext';
 import { ConfirmProvider } from '../context/ConfirmContext';
 import { PushManager } from '../components/PushManager';
-import { headerTheme } from '../theme';
+import { headerTheme, isDark } from '../theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -57,7 +57,7 @@ export default function RootLayout() {
     <ToastProvider>
       <ConfirmProvider>
         <AuthProvider>
-          <StatusBar style="dark" />
+          <StatusBar style={isDark ? 'light' : 'dark'} />
           <RootNavigator />
         </AuthProvider>
       </ConfirmProvider>

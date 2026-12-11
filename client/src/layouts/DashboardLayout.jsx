@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, LogOut, Menu, X } from 'lucide-react';
-import Logo from '../components/Logo.jsx';
+import { useEffect, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { LogOut, Mail, Menu, Moon, Phone, Sun, UserCog, X } from 'lucide-react';
+import { APP_NAME } from '../utils/constants.js';
+import { useTheme } from '../utils/theme.js';
 import NotificationBell from '../components/NotificationBell.jsx';
 import AnnouncementPopup from '../components/AnnouncementPopup.jsx';
 import { Alert, Avatar } from '../components/ui/index.js';
@@ -22,46 +23,61 @@ function LibraryStatusBanner({ library }) {
   );
 }
 
-function UserMenu({ profilePath }) {
-  const { user, signOut } = useAuth();
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  const navigate = useNavigate();
-  useEffect(() => {
-    const onDoc = (e) => !ref.current?.contains(e.target) && setOpen(false);
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, []);
-  const logout = async () => {
-    await signOut();
-    navigate('/', { replace: true });
-  };
+/** Avatar + name in the top bar; opens the profile/settings page. */
+function UserChip({ profilePath }) {
+  const { user } = useAuth();
+  const body = (
+    <>
+      <Avatar src={user?.avatar} name={user?.name} size="sm" />
+      <span className="max-w-28 truncate text-sm font-medium text-slate-700 sm:max-w-40">{user?.name}</span>
+    </>
+  );
+  if (!profilePath) return <div className="flex items-center gap-2 p-1 pr-2">{body}</div>;
   return (
-    <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-lg p-1 pr-2 hover:bg-slate-100" aria-expanded={open}>
-        <Avatar src={user?.avatar} name={user?.name} size="sm" />
-        <span className="hidden max-w-36 truncate text-sm font-medium text-slate-700 sm:block">{user?.name}</span>
-        <ChevronDown className="hidden size-4 text-slate-400 sm:block" />
-      </button>
-      {open && (
-        <div className="absolute right-0 z-40 mt-2 w-56 rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
-          <div className="border-b border-slate-100 px-4 py-2.5">
-            <p className="truncate text-sm font-medium text-slate-900">{user?.name}</p>
-            <p className="truncate text-xs text-slate-500">{user?.email}</p>
-          </div>
-          {profilePath && (
-            <Link to={profilePath} onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">
-              Profile & password
-            </Link>
-          )}
-          <button type="button" onClick={logout} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-danger hover:bg-red-50">
-            <LogOut className="size-4" /> Log out
-          </button>
-        </div>
-      )}
-    </div>
+    <Link to={profilePath} className="flex min-w-0 items-center gap-2 rounded-lg p-1 pr-2 hover:bg-slate-100" title="Profile & settings">
+      {body}
+    </Link>
   );
 }
+
+/**
+ * Picks the one nav item that best matches the current URL: same path (or a nested path under it,
+ * unless `end`), every query param the item sets must match, and the longest/most specific match wins.
+ * `match` lists extra parent paths that belong to the item (for example revenue under payments).
+ */
+function activeItemKey(nav, location) {
+  const here = new URLSearchParams(location.search);
+  let best = null;
+  let bestScore = -1;
+  nav.forEach((item) => {
+    const [path, query = ''] = item.to.split('?');
+    const paths = [path, ...(item.match || [])];
+    const pathHit = paths.find((p) => location.pathname === p || (!item.end && location.pathname.startsWith(`${p}/`)));
+    if (!pathHit) return;
+    const wanted = [...new URLSearchParams(query).entries()];
+    if (!wanted.every(([k, v]) => here.get(k) === v)) return;
+    const score = (pathHit === path ? 1000 : 0) + pathHit.length * 10 + wanted.length;
+    if (score > bestScore) {
+      best = item.to;
+      bestScore = score;
+    }
+  });
+  return best;
+}
+
+/** Sidebar colours. In dark mode the global dark palette (index.css) turns these dark. */
+const t = {
+  aside: 'bg-white text-slate-900 border-r border-slate-200',
+  ringOffset: 'ring-offset-white',
+  name: 'text-slate-900',
+  meta: 'text-slate-500',
+  faint: 'text-slate-400',
+  divider: 'border-slate-200',
+  close: 'text-slate-500 hover:bg-slate-100 hover:text-slate-800',
+  outline: 'border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50',
+  item: 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+  logout: 'text-slate-600 hover:bg-red-50 hover:text-danger',
+};
 
 /** Sidebar + top bar shell shared by the librarian, student and admin portals. */
 export default function DashboardLayout({ nav, notificationsPath, profilePath, showLibraryBanner = false }) {
@@ -69,7 +85,23 @@ export default function DashboardLayout({ nav, notificationsPath, profilePath, s
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  useEffect(() => setMobileOpen(false), [location.pathname]);
+  useEffect(() => setMobileOpen(false), [location.pathname, location.search]);
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const onKey = (e) => e.key === 'Escape' && setMobileOpen(false);
+    document.addEventListener('keydown', onKey);
+    // Stop the page behind the open drawer from scrolling on phones.
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [mobileOpen]);
+
+  const [theme, setTheme] = useTheme();
+  const activeKey = activeItemKey(nav, location);
+  const title = library?.name || APP_NAME;
 
   const logout = async () => {
     await signOut();
@@ -77,58 +109,107 @@ export default function DashboardLayout({ nav, notificationsPath, profilePath, s
   };
 
   return (
-    <div className="min-h-screen lg:pl-64">
+    <div className="min-h-screen overflow-x-hidden lg:pl-72">
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col ${t.aside} shadow-2xl transition-transform duration-300 ease-out lg:translate-x-0 lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
         aria-label="Main navigation"
       >
-        <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
-          <Logo to={homeFor(user?.role)} />
-          <button type="button" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(false)} aria-label="Close menu">
-            <X className="size-5" />
-          </button>
-        </div>
-        {library && (
-          <div className="border-b border-slate-100 px-5 py-3">
-            <p className="text-[11px] font-medium tracking-wide text-slate-400 uppercase">Library</p>
-            <p className="truncate text-sm font-medium text-slate-800" title={library.name}>
-              {library.name}
-            </p>
-            {library.libraryId && <p className="text-xs text-slate-400">{library.libraryId}</p>}
+        <button type="button" className={`absolute top-3 right-3 rounded-lg p-1.5 lg:hidden ${t.close}`} onClick={() => setMobileOpen(false)} aria-label="Close menu">
+          <X className="size-5" />
+        </button>
+        <div className={`border-b px-5 pt-6 pb-5 ${t.divider}`}>
+          <div className="flex items-center gap-3 pr-8">
+            <span className={`rounded-full ring-2 ring-primary/70 ring-offset-2 ${t.ringOffset}`}>
+              <Avatar src={user?.avatar} name={user?.name} size="md" />
+            </span>
+            <div className="min-w-0">
+              <p className={`truncate text-sm font-semibold ${t.name}`} title={user?.name}>
+                {user?.name}
+              </p>
+              {user?.email && (
+                <p className={`flex items-center gap-1.5 truncate text-xs ${t.meta}`} title={user.email}>
+                  <Mail className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{user.email}</span>
+                </p>
+              )}
+              {user?.mobile && (
+                <p className={`flex items-center gap-1.5 truncate text-xs ${t.meta}`}>
+                  <Phone className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{user.mobile}</span>
+                </p>
+              )}
+            </div>
           </div>
-        )}
-        <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-          {nav.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive ? 'bg-primary-soft text-primary' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`
-              }
-            >
-              <item.icon className="size-4.5 shrink-0" aria-hidden />
-              {item.label}
-            </NavLink>
-          ))}
+          {profilePath && (
+            <Link to={profilePath} className={`mt-4 flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${t.outline}`}>
+              <UserCog className="size-4" aria-hidden /> Profile & settings
+            </Link>
+          )}
+          {library && (
+            <p className={`mt-3 truncate text-[11px] ${t.faint}`} title={library.name}>
+              {library.name}
+              {library.libraryId ? ` · ${library.libraryId}` : ''}
+            </p>
+          )}
+        </div>
+        <nav className="flex-1 space-y-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4">
+          {nav.map((item) => {
+            const active = item.to === activeKey;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${active ? 'bg-primary text-white shadow-sm' : t.item}`}
+              >
+                <item.icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
         </nav>
-        <div className="border-t border-slate-100 p-3">
-          <button type="button" onClick={logout} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-red-50 hover:text-danger">
-            <LogOut className="size-4.5" /> Logout
+        <div className={`space-y-1 border-t p-3 ${t.divider}`}>
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5">
+            <span className={`text-xs font-medium ${t.meta}`}>Theme</span>
+            <div className={`flex rounded-lg border p-0.5 ${t.divider}`} role="radiogroup" aria-label="Theme">
+              {[
+                { key: 'light', label: 'Light', icon: Sun },
+                { key: 'dark', label: 'Dark', icon: Moon },
+              ].map((o) => (
+                <button
+                  key={o.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === o.key}
+                  onClick={() => setTheme(o.key)}
+                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${theme === o.key ? 'bg-primary text-white' : t.item}`}
+                >
+                  <o.icon className="size-3.5" aria-hidden /> {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button type="button" onClick={logout} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${t.logout}`}>
+            <LogOut className="size-5" strokeWidth={1.75} /> Logout
           </button>
         </div>
       </aside>
-      {mobileOpen && <div className="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" onClick={() => setMobileOpen(false)} aria-hidden />}
+      <div
+        className={`fixed inset-0 z-30 bg-slate-900/50 transition-opacity duration-300 lg:hidden ${mobileOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        onClick={() => setMobileOpen(false)}
+        aria-hidden
+      />
 
       <div className="flex min-h-screen flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:px-8">
-          <button type="button" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu">
-            <Menu className="size-5" />
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur sm:gap-3 sm:px-4 lg:px-8">
+          <button type="button" className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu" aria-expanded={mobileOpen}>
+            <Menu className="size-6" />
           </button>
-          <div className="min-w-0 flex-1 truncate text-sm text-slate-500 lg:hidden">{library?.name}</div>
-          <div className="hidden flex-1 lg:block" />
+          <Link to={homeFor(user?.role)} className="min-w-0 flex-1 truncate text-base font-semibold text-slate-900" title={title}>
+            {title}
+          </Link>
           <NotificationBell pagePath={notificationsPath} />
-          <UserMenu profilePath={profilePath} />
+          <UserChip profilePath={profilePath} />
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8">
           {showLibraryBanner && <LibraryStatusBanner library={library} />}

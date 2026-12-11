@@ -54,6 +54,6 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, borderWidth: 1.5, padding: 16, gap: 10 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   student: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  warning: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 8, backgroundColor: '#fffbeb' },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 8, backgroundColor: colors.warningSoft },
   actions: { flexDirection: 'row', gap: 10, marginTop: 4 },
 });

@@ -170,7 +170,7 @@ export function Toggle({ label, description, value, onValueChange, disabled }) {
         value={Boolean(value)}
         onValueChange={onValueChange}
         disabled={disabled}
-        trackColor={{ true: colors.primary, false: '#cbd5e1' }}
+        trackColor={{ true: colors.primary, false: colors.borderStrong }}
         thumbColor="#ffffff"
         accessibilityLabel={label}
       />
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   inputBox: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
     paddingHorizontal: 12,

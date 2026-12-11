@@ -1,44 +1,8 @@
-import { StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
-import { useAuth } from '../../../context/AuthContext';
-import { useConfirm } from '../../../context/ConfirmContext';
-import { APP_NAME } from '../../../config';
-import { colors } from '../../../theme';
-import { KeyRoundIcon, LogOutIcon, UserRoundIcon } from '../../../components/icons';
-import { AppText, Avatar, Card, Divider, ListItem, Screen } from '../../../components/ui';
+import { Redirect } from 'expo-router';
 
-export default function AdminMore() {
-  const { user, signOut } = useAuth();
-  const confirm = useConfirm();
-  const logout = async () => {
-    if (await confirm({ title: 'Sign out?', confirmLabel: 'Sign out', tone: 'danger' })) await signOut();
-  };
-  return (
-    <Screen tabs>
-      <Card>
-        <View style={styles.profile}>
-          <Avatar uri={user?.avatar} name={user?.name} size={52} />
-          <View style={styles.flex}>
-            <AppText variant="heading">{user?.name}</AppText>
-            <AppText variant="small">Platform admin · {user?.email}</AppText>
-          </View>
-        </View>
-      </Card>
-      <Card flush>
-        <ListItem icon={UserRoundIcon} title="Profile" onPress={() => router.push('/admin/profile')} />
-        <Divider />
-        <ListItem icon={KeyRoundIcon} title="Change password" onPress={() => router.push('/admin/password')} />
-        <Divider />
-        <ListItem icon={LogOutIcon} title="Sign out" danger chevron={false} onPress={logout} />
-      </Card>
-      <AppText variant="tiny" align="center" color={colors.faint}>
-        {APP_NAME} · version 1.0.0
-      </AppText>
-    </Screen>
-  );
+// The old "More" tab was replaced by the side drawer (menu icon in the header). This hidden
+// route only catches old links to /admin/more and sends them home. Safe to delete together with
+// the <Tabs.Screen name="more" /> line in (tabs)/_layout.jsx.
+export default function MoreRedirect() {
+  return <Redirect href="/admin" />;
 }
-
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  profile: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-});

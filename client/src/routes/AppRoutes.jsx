@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { Fragment, lazy, Suspense } from 'react';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import {
   BadgeCheck,
   Armchair,
@@ -11,13 +11,16 @@ import {
   CalendarClock,
   Clock,
   CreditCard,
+  DoorOpen,
+  Hourglass,
+  House,
   IdCard,
-  LayoutDashboard,
   Lock,
   Megaphone,
   ScanLine,
   Settings,
   ShieldCheck,
+  UserCheck,
   UserRound,
   Users,
 } from 'lucide-react';
@@ -73,25 +76,30 @@ const AdminLibraries = page(() => import('../pages/admin/Libraries.jsx'));
 const Notifications = page(() => import('../pages/shared/Notifications.jsx'));
 const Account = page(() => import('../pages/shared/Account.jsx'));
 
+// Sidebar order: daily work first, then the rest of the existing pages.
+// Free Locker is its own item (the existing lockers page), directly below Active Members.
 const LIBRARIAN_NAV = [
-  { to: '/librarian/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/librarian/attendance', label: 'Entry & Exit', icon: ScanLine },
+  { to: '/librarian/dashboard', label: 'Home', icon: House, end: true },
+  { to: '/librarian/attendance', label: 'Scan QR', icon: ScanLine },
+  { to: '/librarian/attendance?view=inside', label: 'Inside', icon: DoorOpen },
   { to: '/librarian/students', label: 'Students', icon: Users },
+  { to: '/librarian/students?membership=active', label: 'Active Members', icon: UserCheck },
+  { to: '/librarian/lockers', label: 'Free Locker', icon: Lock },
+  { to: '/librarian/memberships', label: 'Memberships & Payments', icon: IdCard },
+  { to: '/librarian/memberships?tab=requests', label: 'Pending Applications', icon: Hourglass },
+  { to: '/librarian/notifications', label: 'Notifications', icon: Bell },
+  { to: '/librarian/payments', label: 'Payments', icon: CreditCard, end: true, match: ['/librarian/revenue'] },
+  { to: '/librarian/payments/verification', label: 'Payment verification', icon: ShieldCheck },
   { to: '/librarian/seats', label: 'Seats', icon: Armchair },
   { to: '/librarian/shifts', label: 'Shift Management', icon: CalendarClock },
-  { to: '/librarian/lockers', label: 'Lockers', icon: Lock },
-  { to: '/librarian/memberships', label: 'Memberships', icon: IdCard },
-  { to: '/librarian/payments', label: 'Payments', icon: CreditCard, end: true },
-  { to: '/librarian/payments/verification', label: 'Payment verification', icon: ShieldCheck },
   { to: '/librarian/verify', label: 'Verify ID card', icon: BadgeCheck },
   { to: '/librarian/reports', label: 'Reports', icon: BarChart3 },
   { to: '/librarian/announcements', label: 'Announcements', icon: Megaphone },
-  { to: '/librarian/notifications', label: 'Notifications', icon: Bell },
   { to: '/librarian/settings', label: 'Settings', icon: Settings },
 ];
 
 const STUDENT_NAV = [
-  { to: '/student/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/student/dashboard', label: 'Home', icon: House },
   { to: '/student/profile', label: 'My Profile', icon: UserRound },
   { to: '/student/membership', label: 'My Membership', icon: IdCard },
   { to: '/student/id-card', label: 'ID card', icon: IdCard },
@@ -114,6 +122,15 @@ const ADMIN_NAV = [
 function VerifyRedirect() {
   const { token } = useParams();
   return <Navigate to={token ? `/librarian/verify/${token}` : '/librarian/verify'} replace />;
+}
+
+/**
+ * Students and Active Members are the same page with different filters. The page reads its filters
+ * from the URL once, so remount it when the query changes (sidebar click while already on the page).
+ */
+function RemountOnQuery({ children }) {
+  const { search } = useLocation();
+  return <Fragment key={search}>{children}</Fragment>;
 }
 
 export default function AppRoutes() {
@@ -151,7 +168,7 @@ export default function AppRoutes() {
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<LibrarianDashboard />} />
           <Route path="attendance" element={<AttendanceDesk />} />
-          <Route path="students" element={<Students />} />
+          <Route path="students" element={<RemountOnQuery><Students /></RemountOnQuery>} />
           <Route path="students/:id" element={<StudentProfile />} />
           <Route path="seats" element={<Seats />} />
           <Route path="shifts" element={<Shifts />} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, LogIn, LogOut, RefreshCw, TriangleAlert, UserCheck, XCircle } from 'lucide-react';
 import api, { getErrorCode, getErrorMessage } from '../../services/api.js';
 import { useFetch } from '../../hooks/useFetch.js';
@@ -75,6 +75,15 @@ export default function AttendanceDesk() {
   const [student, setStudent] = useState(null);
   const [seatId, setSeatId] = useState('');
   const [tab, setTab] = useState('present');
+  // Sidebar "Inside" opens this page with ?view=inside: show the "Currently inside" list.
+  const [params] = useSearchParams();
+  const insideRef = useRef(null);
+  const showInside = params.get('view') === 'inside';
+  useEffect(() => {
+    if (!showInside) return;
+    setTab('present');
+    insideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [showInside]);
   const [logDate, setLogDate] = useState(todayKey());
   const [page, setPage] = useState(1);
   const busyRef = useRef(false);
@@ -229,7 +238,7 @@ export default function AttendanceDesk() {
         </Card>
       </div>
 
-      <div className="mt-6">
+      <div ref={insideRef} className="mt-6 scroll-mt-20">
         <Tabs
           value={tab}
           onChange={(t) => {

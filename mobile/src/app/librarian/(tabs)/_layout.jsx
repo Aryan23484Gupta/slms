@@ -1,9 +1,12 @@
 import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tabTheme } from '../../../theme';
-import { DoorOpenIcon, EllipsisIcon, HouseIcon, ScanLineIcon, UsersIcon } from '../../../components/icons';
+import { APP_NAME } from '../../../config';
+import { useAuth } from '../../../context/AuthContext';
+import { DoorOpenIcon, HouseIcon, ScanLineIcon, UsersIcon } from '../../../components/icons';
 import { refreshUnreadCount } from '../../../hooks/useUnreadCount';
 import { HeaderBell } from '../../../components/HeaderBell';
+import { MenuButton } from '../../../components/NavDrawer';
 
 const icon = (Icon) =>
   function TabIcon({ color, size }) {
@@ -12,14 +15,26 @@ const icon = (Icon) =>
 
 export default function LibrarianTabs() {
   const insets = useSafeAreaInsets();
-  // Bell at the top-right of every tab; the bell's unread count is re-checked on each tab switch.
+  const { library } = useAuth();
+  // Header: [menu] [library name] ... [bell]. The menu opens the side drawer (it replaced the More tab).
+  // The bell's unread count is re-checked on each tab switch.
   return (
-    <Tabs screenOptions={{ ...tabTheme(insets.bottom), headerRight: () => <HeaderBell role="librarian" /> }} screenListeners={{ focus: refreshUnreadCount }}>
+    <Tabs
+      screenOptions={{
+        ...tabTheme(insets.bottom),
+        headerTitle: library?.name || APP_NAME,
+        headerTitleAlign: 'left',
+        headerLeft: () => <MenuButton />,
+        headerRight: () => <HeaderBell role="librarian" />,
+      }}
+      screenListeners={{ focus: refreshUnreadCount }}
+    >
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon(HouseIcon) }} />
       <Tabs.Screen name="scan" options={{ title: 'Scan', tabBarIcon: icon(ScanLineIcon), headerShown: false }} />
       <Tabs.Screen name="inside" options={{ title: 'Inside', tabBarIcon: icon(DoorOpenIcon) }} />
       <Tabs.Screen name="students" options={{ title: 'Students', tabBarIcon: icon(UsersIcon) }} />
-      <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: icon(EllipsisIcon) }} />
+      {/* Old More tab: hidden, everything it had is in the side drawer. */}
+      <Tabs.Screen name="more" options={{ href: null }} />
     </Tabs>
   );
 }

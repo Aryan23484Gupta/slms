@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
 import { useFetch } from '../../../hooks/useFetch';
 import { colors } from '../../../theme';
 import { formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus } from '../../../lib/format';
-import { ArmchairIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UserPlusIcon, UsersIcon, WalletIcon } from '../../../components/icons';
+import { ArmchairIcon, ChevronRightIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, LockIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UserPlusIcon, UsersIcon, WalletIcon } from '../../../components/icons';
 import { BarChart } from '../../../components/BarChart';
 import { LibraryStatusBanner } from '../../../components/LibraryStatusBanner';
 import { AppText, Avatar, Banner, Button, Card, EmptyState, ErrorState, IconButton, Screen, Stat, StatGrid, StatusBadge } from '../../../components/ui';
@@ -15,9 +15,16 @@ const RECENT_LIMIT = 3;
 const recent = (list) => (list || []).slice(0, RECENT_LIMIT);
 
 export default function LibrarianHome() {
-  const { library } = useAuth();
+  const { user, library } = useAuth();
   const navigation = useNavigation();
   const { data: d, error, refresh, refreshing } = useFetch('/reports/dashboard', null, { refetchOnFocus: true });
+  // Free locker count: the same overview the Lockers screen uses.
+  const lockerOverview = useFetch('/lockers', null, { refetchOnFocus: true });
+  const lockers = lockerOverview.data?.summary;
+  const refreshAll = () => {
+    refresh();
+    lockerOverview.refresh();
+  };
 
   useEffect(() => {
     if (library?.name) navigation.setOptions({ headerTitle: library.name });
@@ -29,7 +36,19 @@ export default function LibrarianHome() {
   const needsSetup = d && (!d.setup?.planCount || !d.setup?.profileComplete);
 
   return (
-    <Screen tabs onRefresh={refresh} refreshing={refreshing}>
+    <Screen tabs onRefresh={refreshAll} refreshing={refreshing}>
+      <Pressable onPress={() => router.push('/librarian/profile')} style={({ pressed }) => [styles.me, pressed && styles.mePressed]} accessibilityRole="button" accessibilityLabel="Open profile" testID="home-profile">
+        <Avatar uri={user?.avatar} name={user?.name} size={40} />
+        <View style={styles.flex}>
+          <AppText variant="subheading" numberOfLines={1}>
+            {user?.name}
+          </AppText>
+          <AppText variant="small" numberOfLines={1}>
+            Profile & settings
+          </AppText>
+        </View>
+        <ChevronRightIcon color={colors.faint} size={18} />
+      </Pressable>
       <LibraryStatusBanner />
       {error && !d ? <ErrorState message={error} onRetry={refresh} /> : null}
 
@@ -63,13 +82,14 @@ export default function LibrarianHome() {
         />
       ) : null}
 
+      {/* Key numbers in a fixed order: 1 Inside now, 2 Students, 3 Free seats, 4 Free locker, 5 Pending dues, 6 Collected today. */}
       <StatGrid>
         <Stat label="Inside now" icon={DoorOpenIcon} tone="green" value={s ? String(s.presentNow) : '-'} hint={s ? `${s.todayVisitors} visited today` : undefined} onPress={() => router.push('/librarian/inside')} />
+        <Stat label="Students" icon={UsersIcon} tone="gray" value={s ? String(s.totalStudents) : '-'} hint={s ? `${s.activeAccounts} active accounts` : undefined} onPress={() => router.navigate({ pathname: '/librarian/students', params: { filter: 'all' } })} />
         <Stat label="Free seats" icon={ArmchairIcon} tone="blue" value={s ? `${s.availableSeats}` : '-'} hint={s ? `of ${s.totalSeats} · ${s.occupiedSeats} occupied` : undefined} onPress={() => router.push('/librarian/seats')} />
-        <Stat label="Active members" icon={IdCardIcon} tone="violet" value={s ? String(s.activeMemberships) : '-'} hint={s ? `${s.totalStudents} students · ${s.expiredMemberships} expired` : undefined} onPress={() => router.navigate({ pathname: '/librarian/students', params: { filter: 'active' } })} />
+        <Stat label="Free locker" icon={LockIcon} tone="violet" value={lockers ? String(lockers.available) : '-'} hint={lockers ? (lockers.total ? `of ${lockers.total} · ${lockers.occupied} in use` : 'No lockers set up') : undefined} onPress={() => router.push('/librarian/lockers')} />
         <Stat label="Pending dues" icon={WalletIcon} tone={s?.pendingPayments?.count ? 'amber' : 'green'} value={s ? formatCurrency(s.pendingPayments.amount) : '-'} hint={s ? `${s.pendingPayments.count} to confirm` : undefined} onPress={() => router.push('/librarian/payments')} />
         <Stat label="Collected today" icon={CreditCardIcon} tone="green" value={s ? formatCurrency(s.todayRevenue) : '-'} hint={s ? `${formatCurrency(s.monthlyRevenue)} this month` : undefined} onPress={() => router.push({ pathname: '/librarian/payments', params: { range: 'today' } })} />
-        <Stat label="Students" icon={UsersIcon} tone="gray" value={s ? String(s.totalStudents) : '-'} hint={s ? `${s.activeAccounts} active accounts` : undefined} onPress={() => router.navigate({ pathname: '/librarian/students', params: { filter: 'all' } })} />
       </StatGrid>
 
       <AppText variant="label">Memberships & payments</AppText>
@@ -182,6 +202,8 @@ export default function LibrarianHome() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  me: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4, paddingHorizontal: 4, borderRadius: 12 },
+  mePressed: { backgroundColor: colors.divider },
   quick: { flexDirection: 'row', gap: 10 },
   payRight: { alignItems: 'flex-end', gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },

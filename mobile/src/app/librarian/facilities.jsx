@@ -83,6 +83,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: colors.surface },
-  chipOn: { backgroundColor: colors.primarySoft, borderColor: '#bfdbfe' },
+  chipOn: { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
   addRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 12 },
 });

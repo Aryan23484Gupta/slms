@@ -4,8 +4,8 @@ import { AppText } from './Text';
 
 const VARIANTS = {
   primary: { bg: colors.primary, pressed: colors.primaryDark, fg: '#ffffff', border: colors.primary },
-  secondary: { bg: colors.surface, pressed: colors.divider, fg: colors.ink, border: '#cbd5e1' },
-  soft: { bg: colors.primarySoft, pressed: '#dbeafe', fg: colors.primaryDark, border: colors.primarySoft },
+  secondary: { bg: colors.surface, pressed: colors.divider, fg: colors.ink, border: colors.borderStrong },
+  soft: { bg: colors.primarySoft, pressed: colors.primarySoftPressed, fg: colors.primaryDark, border: colors.primarySoft },
   danger: { bg: colors.danger, pressed: colors.dangerText, fg: '#ffffff', border: colors.danger },
   'danger-outline': { bg: colors.surface, pressed: colors.dangerSoft, fg: colors.dangerText, border: '#fca5a5' },
   success: { bg: colors.success, pressed: colors.successText, fg: '#ffffff', border: colors.success },
