@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { ChevronDown, LogOut, Menu, X } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import NotificationBell from '../components/NotificationBell.jsx';
+import AnnouncementPopup from '../components/AnnouncementPopup.jsx';
 import { Alert, Avatar } from '../components/ui/index.js';
 import { homeFor, useAuth } from '../context/AuthContext.jsx';
 
@@ -134,6 +135,8 @@ export default function DashboardLayout({ nav, notificationsPath, profilePath, s
           <Outlet />
         </main>
       </div>
+      {/* Students: today's new library announcements, shown once each when the portal opens. */}
+      {user?.role === 'student' && <AnnouncementPopup notificationsPath={notificationsPath} />}
     </div>
   );
 }

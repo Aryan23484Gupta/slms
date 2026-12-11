@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import * as comms from '../controllers/communicationController.js';
-import { authenticate, authorize, librarianOnly, loadLibrary } from '../middleware/auth.js';
+import { authenticate, authorize, librarianOnly, loadLibrary, studentOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { idParam, paginationRules } from '../validators/common.js';
-import { announcementRules } from '../validators/operationValidators.js';
+import { announcementRules, announcementSeenRules } from '../validators/operationValidators.js';
 
 export const notificationRoutes = Router();
 notificationRoutes.use(authenticate);
@@ -14,6 +14,9 @@ notificationRoutes.patch('/:id/read', validate([idParam()]), comms.markRead);
 
 export const announcementRoutes = Router();
 announcementRoutes.get('/', authenticate, authorize('librarian', 'student'), loadLibrary, validate(paginationRules), comms.listAnnouncements);
+// Popup of today's new announcements, shown once per announcement per student.
+announcementRoutes.get('/unseen', ...studentOnly, comms.unseenAnnouncements);
+announcementRoutes.post('/seen', ...studentOnly, validate(announcementSeenRules), comms.markAnnouncementsSeen);
 announcementRoutes.post('/', ...librarianOnly, validate(announcementRules), comms.createAnnouncement);
 announcementRoutes.delete('/:id', ...librarianOnly, validate([idParam()]), comms.deleteAnnouncement);
 

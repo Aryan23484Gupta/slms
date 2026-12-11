@@ -8,6 +8,7 @@ import { isEmailEnabled } from '../services/email.js';
 import { isSmsEnabled } from '../services/sms.js';
 import { isRazorpayEnabled } from '../services/razorpay.js';
 import { isPushEnabled } from '../services/push.js';
+import { dateKey, startOfDay } from '../utils/dates.js';
 
 // ---- Notifications (any signed-in user; always scoped to the recipient) ----
 
@@ -48,6 +49,30 @@ export async function listAnnouncements(req, res) {
     Announcement.countDocuments(filter),
   ]);
   return sendPaginated(res, items, { page, limit, total });
+}
+
+/**
+ * Student: today's announcements (library time zone) that this student has not seen in the popup yet.
+ * Announcements posted before the student joined are skipped.
+ */
+export async function unseenAnnouncements(req, res) {
+  const tz = req.library.timezone;
+  const todayStart = startOfDay(dateKey(new Date(), tz), tz);
+  const joined = req.user.createdAt ? new Date(req.user.createdAt) : null;
+  const since = joined && joined > todayStart ? joined : todayStart;
+  const items = await Announcement.find({ library: req.libraryId, createdAt: { $gte: since }, seenBy: { $ne: req.user._id } })
+    .sort({ createdAt: -1 })
+    .limit(10)
+    .populate('createdBy', 'name')
+    .lean();
+  return sendSuccess(res, items);
+}
+
+/** Student: records that the popup showed these announcements, so it never shows them again. */
+export async function markAnnouncementsSeen(req, res) {
+  const ids = [...new Set(req.body.ids.map(String))];
+  const result = await Announcement.updateMany({ _id: { $in: ids }, library: req.libraryId }, { $addToSet: { seenBy: req.user._id } });
+  return sendSuccess(res, { updated: result.modifiedCount }, 'Marked as seen');
 }
 
 export async function createAnnouncement(req, res) {

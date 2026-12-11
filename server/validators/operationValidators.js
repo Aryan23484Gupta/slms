@@ -240,6 +240,11 @@ export const announcementRules = [
   booleanField('sendSms'),
 ];
 
+export const announcementSeenRules = [
+  body('ids').isArray({ min: 1, max: 50 }).withMessage('ids must be a list of 1 to 50 announcement ids'),
+  body('ids.*').isMongoId().withMessage('Invalid announcement id'),
+];
+
 // ---- Shifts ----
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const shiftRules = (optional) => {

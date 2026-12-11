@@ -628,4 +628,46 @@ describe('Membership, UPI verification, removal and ID cards (MongoDB)', { skip:
     const bad = await post('/memberships/plans', { token: S.A.token, body: { name: 'X', durationDays: 1, price: 10, benefits: 'not-a-list' } });
     assert.equal(bad.status, 422);
   });
+  test("announcement popup: today's new announcements show once per student, only for their library", async () => {
+    const signup = await post('/auth/student/signup', { form: { libraryId: S.A.id, name: 'Popup Student', email: 'popup@flow.test', mobile: '9876502077', password: 'Student@123', confirmPassword: 'Student@123' } });
+    assert.equal(signup.status, 201, JSON.stringify(signup.body));
+    const me = signup.body.data.token;
+    const other = (await post('/auth/student/signup', { form: { libraryId: S.A.id, name: 'Popup Two', email: 'popup2@flow.test', mobile: '9876502078', password: 'Student@123', confirmPassword: 'Student@123' } })).body.data.token;
+
+    // Nothing posted since they joined.
+    const empty = await get('/announcements/unseen', { token: me });
+    assert.equal(empty.status, 200);
+    assert.deepEqual(empty.body.data, []);
+
+    await new Promise((r) => setTimeout(r, 20));
+    const a1 = await post('/announcements', { token: S.A.token, body: { title: 'Holiday tomorrow', message: 'Library closed on Sunday.', type: 'holiday' } });
+    const a2 = await post('/announcements', { token: S.A.token, body: { title: 'New Wi-Fi password', message: 'Ask at the desk.' } });
+    assert.equal(a1.status, 201);
+    assert.equal(a1.body.data.seenBy, undefined);
+    await post('/announcements', { token: S.B.token, body: { title: 'Other library', message: 'Not for library A.' } });
+
+    const unseen = await get('/announcements/unseen', { token: me });
+    assert.deepEqual(unseen.body.data.map((a) => a.title), ['New Wi-Fi password', 'Holiday tomorrow']);
+    assert.equal(unseen.body.data[0].seenBy, undefined);
+
+    // Librarians and other roles cannot use the student popup endpoints.
+    assert.equal((await get('/announcements/unseen', { token: S.A.token })).status, 403);
+    assert.equal((await post('/announcements/seen', { token: me, body: { ids: [] } })).status, 422);
+    assert.equal((await post('/announcements/seen', { token: me, body: { ids: ['nope'] } })).status, 422);
+
+    const seen = await post('/announcements/seen', { token: me, body: { ids: unseen.body.data.map((a) => a._id) } });
+    assert.equal(seen.status, 200);
+    assert.equal(seen.body.data.updated, 2);
+    assert.deepEqual((await get('/announcements/unseen', { token: me })).body.data, []);
+
+    // Seen is tracked per student; the classmate still gets the popup.
+    assert.equal((await get('/announcements/unseen', { token: other })).body.data.length, 2);
+    // The regular list never exposes who has seen what.
+    const list = await get('/announcements', { token: me });
+    assert.ok(list.body.data.every((a) => a.seenBy === undefined));
+
+    // A student of another library cannot mark library A's announcements.
+    const cross = await post('/announcements/seen', { token: S.sB.token, body: { ids: [a1.body.data._id] } });
+    assert.equal(cross.body.data.updated, 0);
+  });
 });

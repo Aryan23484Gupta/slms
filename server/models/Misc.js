@@ -58,11 +58,19 @@ const announcementSchema = new Schema(
     type: { type: String, enum: ['general', 'schedule_change', 'holiday', 'urgent'], default: 'general' },
     recipientsCount: { type: Number, default: 0 },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    // Students who have already seen the "today's announcements" popup for this announcement.
+    seenBy: { type: [{ type: Schema.Types.ObjectId, ref: 'User' }], default: [], select: false },
   },
   { timestamps: true },
 );
 announcementSchema.index({ library: 1, createdAt: -1 });
-announcementSchema.set('toJSON', { versionKey: false });
+announcementSchema.set('toJSON', {
+  versionKey: false,
+  transform: (doc, ret) => {
+    delete ret.seenBy;
+    return ret;
+  },
+});
 
 const auditLogSchema = new Schema(
   {

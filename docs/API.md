@@ -228,6 +228,8 @@ Student: `GET /me/shifts?planId=` (active shifts with `planPrice` and availabili
 | PATCH | `/notifications/:id/read` | Any | |
 | PATCH | `/notifications/read-all` | Any | |
 | GET | `/announcements` | L / S | Library announcements |
+| GET | `/announcements/unseen` | S | Today's announcements (library time zone, posted after the student joined) that this student has not seen in the app-open popup yet; newest first, max 10 |
+| POST | `/announcements/seen` | S | `{ ids: [announcementId] }` (1-50) → records them as seen so the popup never shows them again; ids from other libraries are ignored |
 | POST | `/announcements` | L | `{ title, message, type (general\|schedule_change\|holiday\|urgent), sendEmail?, sendSms? }` → notifies all active students |
 | DELETE | `/announcements/:id` | L | |
 | GET | `/audit-logs` | L (own library) / Admin | Security-relevant actions |
