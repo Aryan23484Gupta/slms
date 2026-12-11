@@ -2,17 +2,15 @@ import { Share, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
 import { useConfirm } from '../../../context/ConfirmContext';
-import { useUnreadCount } from '../../../hooks/useUnreadCount';
 import { APP_NAME, WEB_URL } from '../../../config';
 import { colors } from '../../../theme';
-import { ActivityIcon, ArmchairIcon, BadgeCheckIcon, BellIcon, CalendarClockIcon, ChartColumnIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, KeyRoundIcon, ListChecksIcon, LogOutIcon, MegaphoneIcon, ScrollTextIcon, SettingsIcon, Share2Icon, ShieldCheckIcon, UserRoundIcon } from '../../../components/icons';
+import { ActivityIcon, ArmchairIcon, BadgeCheckIcon, CalendarClockIcon, ChartColumnIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, KeyRoundIcon, ListChecksIcon, LockIcon, LogOutIcon, MegaphoneIcon, ScrollTextIcon, SettingsIcon, Share2Icon, ShieldCheckIcon, UserRoundIcon } from '../../../components/icons';
 import { LibraryLogo } from '../../../components/LibraryCard';
 import { AppText, Badge, Button, Card, Divider, ListItem, Screen, StatusBadge } from '../../../components/ui';
 
 export default function LibrarianMore() {
   const { user, library, signOut } = useAuth();
   const confirm = useConfirm();
-  const unread = useUnreadCount();
 
   const shareCode = () =>
     Share.share({
@@ -57,13 +55,13 @@ export default function LibrarianMore() {
         <Divider />
         <ListItem icon={CalendarClockIcon} iconTone="violet" title="Shift management" subtitle="Shifts, monthly prices, months, attendance" onPress={() => router.push('/librarian/shifts')} />
         <Divider />
+        <ListItem icon={LockIcon} iconTone="blue" title="Lockers" subtitle="Requests, lockers in use, number and price" onPress={() => router.push('/librarian/lockers')} />
+        <Divider />
         <ListItem icon={BadgeCheckIcon} iconTone="green" title="Verify an ID card" onPress={() => router.push('/librarian/verify')} />
         <Divider />
         <ListItem icon={MegaphoneIcon} iconTone="red" title="Announcements" subtitle="Send notices to all students" onPress={() => router.push('/librarian/announcements')} />
         <Divider />
         <ListItem icon={ChartColumnIcon} iconTone="violet" title="Reports" subtitle="Attendance, revenue, occupancy, PDF/Excel" onPress={() => router.push('/librarian/reports')} />
-        <Divider />
-        <ListItem icon={BellIcon} iconTone="violet" title="Notifications" right={unread ? <Badge tone="red">{unread}</Badge> : null} onPress={() => router.push('/librarian/notifications')} />
       </Card>
       <AppText variant="label">Library setup</AppText>
       <Card flush>

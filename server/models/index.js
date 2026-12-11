@@ -11,3 +11,4 @@ export { Shift } from './Shift.js';
 export { SeatReservation } from './SeatReservation.js';
 export { ShiftChangeRequest } from './ShiftChangeRequest.js';
 export { Lock } from './Lock.js';
+export { Locker, LOCKER_STATUSES } from './Locker.js';

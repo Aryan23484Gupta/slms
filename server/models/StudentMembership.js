@@ -49,6 +49,10 @@ const studentMembershipSchema = new Schema(
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     notes: { type: String, trim: true, maxlength: 500 },
     activatedAt: Date,
+    // Kept while the membership waits for its payment: a later start date the librarian chose, and the
+    // fixed seat they picked. Used when the payment is confirmed and the dates are worked out again.
+    requestedStartDate: Date,
+    requestedSeat: { type: Schema.Types.ObjectId, ref: 'Seat' },
     cancelledAt: Date,
     cancelReason: { type: String, trim: true, maxlength: 300 },
     cancelledBy: { type: Schema.Types.ObjectId, ref: 'User' },

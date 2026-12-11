@@ -1,4 +1,4 @@
-import { MembershipPlan, StudentMembership, User, Payment, Seat, SeatReservation } from '../models/index.js';
+import { Locker, MembershipPlan, StudentMembership, User, Payment, Seat, SeatReservation } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { DAY_MS, addDaysKey, dateKey, diffDaysKey, endOfDay, formatDate, startOfDay } from '../utils/dates.js';
 import { createPayment, markPaymentPaid } from './payments.js';
@@ -159,6 +159,7 @@ export async function createMembership({
   previousMembership,
   shiftChoice,
   carryInactive = false,
+  deferUntilPaid = false,
 }) {
   assertEnrolled(student);
   const now = new Date();
@@ -183,9 +184,18 @@ export async function createMembership({
     createdBy: actor?._id,
     notes,
     previousMembership,
-    activatedAt: now,
   });
-  membership.status = effectiveStatus({ status: 'active', startDate, endDate }, now);
+  // A new period that is not paid yet (cash due, UPI to be verified) waits as 'pending'. Its dates are
+  // worked out again when the librarian confirms the payment, so the plan starts on that day.
+  const waitsForPayment = deferUntilPaid && payment.status === 'pending' && price > 0;
+  if (waitsForPayment) {
+    membership.status = 'pending';
+    if (startKey && startKey > dateKey(now, tz)) membership.requestedStartDate = startDate;
+    if (seatId) membership.requestedSeat = seatId;
+  } else {
+    membership.activatedAt = now;
+    membership.status = effectiveStatus({ status: 'active', startDate, endDate }, now);
+  }
 
   let shiftWarnings = [];
   if (selections.length) {
@@ -223,7 +233,19 @@ async function finishCreateMembership({ library, student, plan, type, price, pay
   const { seat, warning: seatWarning } = await attachFixedSeat({ library, student, membership, seatId });
   const warning = [seatWarning, ...shiftWarnings].filter(Boolean).join(' ') || undefined;
   await syncStudentMembership(student._id, now);
-  await announceActivation({ library, student, membership, payment: pay });
+  if (membership.status === 'pending') {
+    await notify({
+      library,
+      recipients: [student._id],
+      type: 'membership_application',
+      title: 'Membership waiting for payment',
+      message: `Your ${membership.planSnapshot.name} plan (${money(price)}) is ready. It starts on the day the library confirms your payment.`,
+      link: '/student/membership',
+      email: false,
+    });
+  } else {
+    await announceActivation({ library, student, membership, payment: pay });
+  }
   const eventType = { new: 'assigned', renewal: 'renewed', upgrade: 'plan_changed', downgrade: 'plan_changed' }[type] || 'assigned';
   if (eventType !== 'plan_changed') {
     await recordMembershipEvent({
@@ -268,12 +290,20 @@ export async function assignMembership(args) {
   const now = new Date();
   const existing = await StudentMembership.exists({ student: args.student._id, status: { $in: ['active', 'upcoming'] }, endDate: { $gte: now } });
   if (existing) throw ApiError.conflict('This student already has an active membership. Use Renew or Change plan instead.', { code: 'HAS_ACTIVE' });
+  await assertNoPendingMembership(args.student._id);
   const today = dateKey(now, args.library.timezone);
   const startKey = args.startKey && args.startKey >= today ? args.startKey : today;
-  return createMembership({ ...args, type: 'new', startKey });
+  return createMembership({ ...args, type: 'new', startKey, deferUntilPaid: true });
+}
+
+async function assertNoPendingMembership(studentId) {
+  if (await StudentMembership.exists({ student: studentId, status: 'pending' })) {
+    throw ApiError.conflict('This student already has a membership waiting for payment. Confirm or cancel that payment first.', { code: 'REQUEST_PENDING' });
+  }
 }
 
 export async function renewMembership(args) {
+  await assertNoPendingMembership(args.student._id);
   const hasHistory = await StudentMembership.exists({ student: args.student._id, status: { $ne: 'pending' } });
   let { shiftChoice } = args;
   let carryInactive = false;
@@ -282,7 +312,7 @@ export async function renewMembership(args) {
     shiftChoice = carryOverSelections(await latestShiftMembership(args.student._id));
     carryInactive = true;
   }
-  return createMembership({ ...args, shiftChoice, carryInactive, type: hasHistory ? 'renewal' : 'new', startKey: undefined });
+  return createMembership({ ...args, shiftChoice, carryInactive, type: hasHistory ? 'renewal' : 'new', startKey: undefined, deferUntilPaid: true });
 }
 
 /** Memberships a plan change replaces: the active plan plus any renewals already booked after it. */
@@ -555,6 +585,7 @@ export async function reactivateMembership(membership, { library, actor, mode, r
     notes: reason,
     shiftChoice: carryOverSelections(membership),
     carryInactive: true,
+    deferUntilPaid: true,
   });
   await recordMembershipEvent({ library, student, membership: result.membership, payment: result.payment, type: 'reactivated', actor, reason, details: { mode: 'renew', from: membership._id, plan: plan.name, amount: result.payment.amount, paymentStatus: result.payment.status } });
   return { ...result, mode: 'renew' };
@@ -589,6 +620,10 @@ export async function removeStudentFromLibrary({ library, student, actor, reason
     }
   }
   await releaseReservationIfUnused({ libraryId: library._id, studentId: student._id });
+  await Locker.updateMany(
+    { library: library._id, student: student._id, status: { $in: ['pending', 'active'] } },
+    { $set: { status: 'released', endedAt: now, endReason: 'Removed from library' } },
+  );
   await syncStudentMembership(student._id, now);
   await recordMembershipEvent({ library, student, type: 'student_removed', actor, reason, details: { cancelledMemberships: cancelled.length } });
   await notify({
@@ -742,7 +777,14 @@ export async function activatePendingMembership(membershipId, { library, seatId 
   if (!membership || membership.status !== 'pending') return membership;
   const now = new Date();
   const tz = library.timezone;
-  const { startDate, endDate } = membershipWindow(await nextStartKey(membership.student, tz, now), membership.planSnapshot.durationDays, tz);
+  // The plan starts on the day the payment is confirmed (or after the current plan ends), never on
+  // the day it was requested. A later start the librarian picked when assigning it is kept.
+  let startKey = await nextStartKey(membership.student, tz, now);
+  if (membership.requestedStartDate) {
+    const requested = dateKey(membership.requestedStartDate, tz);
+    if (requested > startKey) startKey = requested;
+  }
+  const { startDate, endDate } = membershipWindow(startKey, membership.planSnapshot.durationDays, tz);
   const updated = await StudentMembership.findOneAndUpdate(
     { _id: membership._id, status: 'pending' },
     { $set: { startDate, endDate, status: effectiveStatus({ status: 'active', startDate, endDate }, now), activatedAt: now } },
@@ -766,7 +808,7 @@ export async function activatePendingMembership(membershipId, { library, seatId 
       shiftWarning = 'The shift seats could not be re-booked automatically. Check the seats in Shift Management.';
     }
   }
-  const { warning: fixedWarning } = await attachFixedSeat({ library, student, membership: updated, seatId });
+  const { warning: fixedWarning } = await attachFixedSeat({ library, student, membership: updated, seatId: seatId || updated.requestedSeat });
   const warning = [fixedWarning, shiftWarning].filter(Boolean).join(' ') || undefined;
   await syncStudentMembership(updated.student, now);
   const payment = updated.payment ? await Payment.findById(updated.payment) : null;

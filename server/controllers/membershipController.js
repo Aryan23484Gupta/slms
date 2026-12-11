@@ -104,7 +104,8 @@ export async function assign(req, res) {
     shiftChoice: parseShiftChoice(req.body),
   });
   await audit(req, 'membership.assign', { entityType: 'StudentMembership', entityId: result.membership._id, details: { student: student._id, plan: plan.name } });
-  return membershipResponse(res, result, `${plan.name} plan assigned to ${student.name}`);
+  const waiting = result.membership.status === 'pending' ? ' - it starts on the day the payment is confirmed' : '';
+  return membershipResponse(res, result, `${plan.name} plan assigned to ${student.name}${waiting}`);
 }
 
 export async function renew(req, res) {
@@ -115,6 +116,7 @@ export async function renew(req, res) {
   const result = await renewMembership({ library: req.library, student, plan, amount: req.body.amount, payment: paymentFrom(req.body), actor: req.user, notes: req.body.notes, shiftChoice: parseShiftChoice(req.body) });
   await audit(req, 'membership.renew', { entityType: 'StudentMembership', entityId: result.membership._id, details: { student: student._id, plan: plan.name } });
   const tz = req.library.timezone;
+  if (result.membership.status === 'pending') return membershipResponse(res, result, `${plan.name} renewal added - it starts when the payment is confirmed`);
   return membershipResponse(res, result, `Renewed: ${plan.name} from ${formatDate(result.membership.startDate, tz)} to ${formatDate(result.membership.endDate, tz)}`);
 }
 

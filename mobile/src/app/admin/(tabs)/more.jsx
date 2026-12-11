@@ -2,16 +2,14 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
 import { useConfirm } from '../../../context/ConfirmContext';
-import { useUnreadCount } from '../../../hooks/useUnreadCount';
 import { APP_NAME } from '../../../config';
 import { colors } from '../../../theme';
-import { BellIcon, KeyRoundIcon, LogOutIcon, UserRoundIcon } from '../../../components/icons';
-import { AppText, Avatar, Badge, Card, Divider, ListItem, Screen } from '../../../components/ui';
+import { KeyRoundIcon, LogOutIcon, UserRoundIcon } from '../../../components/icons';
+import { AppText, Avatar, Card, Divider, ListItem, Screen } from '../../../components/ui';
 
 export default function AdminMore() {
   const { user, signOut } = useAuth();
   const confirm = useConfirm();
-  const unread = useUnreadCount();
   const logout = async () => {
     if (await confirm({ title: 'Sign out?', confirmLabel: 'Sign out', tone: 'danger' })) await signOut();
   };
@@ -27,8 +25,6 @@ export default function AdminMore() {
         </View>
       </Card>
       <Card flush>
-        <ListItem icon={BellIcon} iconTone="violet" title="Notifications" right={unread ? <Badge tone="red">{unread}</Badge> : null} onPress={() => router.push('/admin/notifications')} />
-        <Divider />
         <ListItem icon={UserRoundIcon} title="Profile" onPress={() => router.push('/admin/profile')} />
         <Divider />
         <ListItem icon={KeyRoundIcon} title="Change password" onPress={() => router.push('/admin/password')} />

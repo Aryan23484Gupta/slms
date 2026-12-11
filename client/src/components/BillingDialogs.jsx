@@ -288,6 +288,9 @@ export function MembershipDialog({ open, onClose, mode = 'assign', student, onDo
         {isChange && form.planId && preview.error && <Alert tone="error">{preview.error}</Alert>}
         {isChange && <PlanChangeQuote quote={quote} />}
         <PaymentFields form={form} set={set} errors={errors} />
+        {!isChange && form.paymentStatus === 'pending' && Number(form.amount || 0) > 0 && (
+          <Alert tone="info">The plan waits for the payment and starts on the day you confirm it under Payments (or after the current plan ends), not today.</Alert>
+        )}
         {isChange && <Input label="Reason for the change (optional, shared with the student)" value={form.reason} onChange={(e) => set('reason', e.target.value)} error={errors.reason} maxLength={300} />}
         <Textarea label="Notes (optional)" value={form.notes} onChange={(e) => set('notes', e.target.value)} maxLength={500} rows={2} />
       </form>

@@ -100,6 +100,14 @@ const librarySchema = new Schema(
       shiftEntryGraceMinutes: { type: Number, default: 15, min: 0, max: 120 }, // early entry / late exit allowance
     },
 
+    // Lockers: how many the library has and the monthly price. Lockers are free with the shifts in
+    // freeShifts (Full Day / Full Night). freeShifts unset = shifts named "Full Day" or "Full Night".
+    lockerSettings: {
+      total: { type: Number, default: 0, min: 0, max: 2000 },
+      price: { type: Number, default: 0, min: 0, max: 100_000 },
+      freeShifts: { type: [{ type: Schema.Types.ObjectId, ref: 'Shift' }], default: undefined },
+    },
+
     // Payment options shown to students. The UPI ID is the library's own (never hardcoded in the apps).
     paymentSettings: {
       acceptCash: { type: Boolean, default: true },

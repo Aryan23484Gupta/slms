@@ -43,6 +43,7 @@ export { default as KeyRoundIcon } from 'lucide-react-native/icons/key-round';
 export { default as LayersIcon } from 'lucide-react-native/icons/layers';
 export { default as LibraryIcon } from 'lucide-react-native/icons/library';
 export { default as ListChecksIcon } from 'lucide-react-native/icons/list-checks';
+export { default as LockIcon } from 'lucide-react-native/icons/lock';
 export { default as LogInIcon } from 'lucide-react-native/icons/log-in';
 export { default as LogOutIcon } from 'lucide-react-native/icons/log-out';
 export { default as MailIcon } from 'lucide-react-native/icons/mail';

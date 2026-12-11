@@ -382,6 +382,11 @@ describe('Membership, UPI verification, removal and ID cards (MongoDB)', { skip:
     assert.equal(r.body.data.payment.status, 'pending');
     assert.equal(r.body.data.payment.amount, 500);
     assert.equal((await m.StudentMembership.findById(id).lean()).status, 'expired', 'old record kept as is');
+    // With the payment still due, the new period waits and starts on the day the cash is confirmed.
+    assert.equal(r.body.data.membership.status, 'pending');
+    const confirmed = await patch(`/payments/${r.body.data.payment._id}/confirm`, { token: S.A.token, body: { method: 'cash' } });
+    assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+    assert.equal((await m.StudentMembership.findById(r.body.data.membership._id).lean()).status, 'active');
   });
 
   test('students list: search by name, phone, membership ID; filter by status', async () => {

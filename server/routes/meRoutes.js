@@ -5,8 +5,9 @@ import { validate } from '../middleware/validate.js';
 import { idParam, paginationRules } from '../validators/common.js';
 import { membershipRequestRules, reportRangeRules, shiftRequestRules, shiftWindowRules, submitUtrRules } from '../validators/operationValidators.js';
 import * as shifts from '../controllers/shiftController.js';
+import * as lockers from '../controllers/lockerController.js';
 import { uploadImages } from '../middleware/upload.js';
-import { query } from 'express-validator';
+import { body, query } from 'express-validator';
 
 // Student self-service. Everything is scoped to req.user + the library on their account.
 const router = Router();
@@ -31,6 +32,9 @@ router.get('/payments', validate(paginationRules), me.myPayments);
 router.get('/payments/:id/upi', validate([idParam()]), me.myUpiDetails);
 router.post('/payments/:id/utr', validate([idParam()]), ...uploadImages('payments', 'screenshot'), validate(submitUtrRules), me.submitMyUtr);
 router.get('/history', me.myHistory);
+router.get('/locker', lockers.mine);
+router.post('/locker/request', validate([body('note').optional().isString().trim().isLength({ max: 300 }).withMessage('Note must be at most 300 characters')]), lockers.request);
+router.delete('/locker/request/:id', validate([idParam()]), lockers.cancelRequest);
 router.get('/id-card', me.myIdCard);
 router.get('/id-card/download', validate([query('format').optional().isIn(['png', 'pdf']).withMessage('format must be png or pdf')]), me.downloadMyIdCard);
 

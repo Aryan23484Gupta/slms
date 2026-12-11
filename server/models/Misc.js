@@ -19,6 +19,7 @@ export const NOTIFICATION_TYPES = [
   'membership_cancelled',
   'membership_suspended',
   'shift_change',
+  'locker',
   'student_removed',
   'announcement',
   'schedule_change',

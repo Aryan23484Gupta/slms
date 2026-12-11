@@ -2,15 +2,13 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
 import { useConfirm } from '../../../context/ConfirmContext';
-import { useUnreadCount } from '../../../hooks/useUnreadCount';
 import { APP_NAME } from '../../../config';
-import { ArmchairIcon, BellIcon, CreditCardIcon, HistoryIcon, IdCardIcon, KeyRoundIcon, LibraryIcon, LogOutIcon, UserRoundIcon } from '../../../components/icons';
-import { AppText, Avatar, Badge, Card, Divider, ListItem, Screen } from '../../../components/ui';
+import { ArmchairIcon, CreditCardIcon, HistoryIcon, IdCardIcon, KeyRoundIcon, LibraryIcon, LockIcon, LogOutIcon, UserRoundIcon } from '../../../components/icons';
+import { AppText, Avatar, Card, Divider, ListItem, Screen } from '../../../components/ui';
 
 export default function StudentMore() {
   const { user, library, signOut } = useAuth();
   const confirm = useConfirm();
-  const unread = useUnreadCount();
 
   const logout = async () => {
     if (await confirm({ title: 'Sign out?', message: 'Your entry QR code will be removed from this phone.', confirmLabel: 'Sign out', tone: 'danger' })) await signOut();
@@ -38,9 +36,9 @@ export default function StudentMore() {
         <Divider />
         <ListItem icon={ArmchairIcon} iconTone="amber" title="My seat" onPress={() => router.push('/student/seat')} />
         <Divider />
-        <ListItem icon={LibraryIcon} iconTone="blue" title="Library info" subtitle="Hours, contact, rules" onPress={() => router.push('/student/library')} />
+        <ListItem icon={LockIcon} iconTone="blue" title="Locker" subtitle="Request a locker or see yours" onPress={() => router.push('/student/locker')} />
         <Divider />
-        <ListItem icon={BellIcon} iconTone="violet" title="Notifications" right={unread ? <Badge tone="red">{unread}</Badge> : null} onPress={() => router.push('/student/notifications')} />
+        <ListItem icon={LibraryIcon} iconTone="blue" title="Library info" subtitle="Hours, contact, rules" onPress={() => router.push('/student/library')} />
         <Divider />
       </Card>
       <Card flush>

@@ -13,6 +13,7 @@ import {
   CreditCard,
   IdCard,
   LayoutDashboard,
+  Lock,
   Megaphone,
   ScanLine,
   Settings,
@@ -48,6 +49,7 @@ const StudentProfile = page(() => import('../pages/librarian/StudentProfile.jsx'
 const AttendanceDesk = page(() => import('../pages/librarian/Attendance.jsx'));
 const Seats = page(() => import('../pages/librarian/Seats.jsx'));
 const Shifts = page(() => import('../pages/librarian/Shifts.jsx'));
+const Lockers = page(() => import('../pages/librarian/Lockers.jsx'));
 const Memberships = page(() => import('../pages/librarian/Memberships.jsx'));
 const Payments = page(() => import('../pages/librarian/Payments.jsx'));
 const Revenue = page(() => import('../pages/librarian/Revenue.jsx'));
@@ -62,6 +64,7 @@ const StudentMembership = page(() => import('../pages/student/Membership.jsx'));
 const StudentAttendance = page(() => import('../pages/student/Attendance.jsx'));
 const StudentStudyHours = page(() => import('../pages/student/StudyHours.jsx'));
 const StudentSeat = page(() => import('../pages/student/Seat.jsx'));
+const StudentLocker = page(() => import('../pages/student/Locker.jsx'));
 const StudentPayments = page(() => import('../pages/student/Payments.jsx'));
 const StudentLibrary = page(() => import('../pages/student/LibraryInfo.jsx'));
 const StudentIdCard = page(() => import('../pages/student/IdCard.jsx'));
@@ -76,6 +79,7 @@ const LIBRARIAN_NAV = [
   { to: '/librarian/students', label: 'Students', icon: Users },
   { to: '/librarian/seats', label: 'Seats', icon: Armchair },
   { to: '/librarian/shifts', label: 'Shift Management', icon: CalendarClock },
+  { to: '/librarian/lockers', label: 'Lockers', icon: Lock },
   { to: '/librarian/memberships', label: 'Memberships', icon: IdCard },
   { to: '/librarian/payments', label: 'Payments', icon: CreditCard, end: true },
   { to: '/librarian/payments/verification', label: 'Payment verification', icon: ShieldCheck },
@@ -94,6 +98,7 @@ const STUDENT_NAV = [
   { to: '/student/attendance', label: 'Attendance History', icon: CalendarCheck },
   { to: '/student/study-hours', label: 'Study Hours', icon: Clock },
   { to: '/student/seat', label: 'Seat Information', icon: Armchair },
+  { to: '/student/locker', label: 'Locker', icon: Lock },
   { to: '/student/payments', label: 'Payment History', icon: CreditCard },
   { to: '/student/notifications', label: 'Notifications', icon: Bell },
   { to: '/student/library', label: 'Library Details', icon: BookOpenCheck },
@@ -150,6 +155,7 @@ export default function AppRoutes() {
           <Route path="students/:id" element={<StudentProfile />} />
           <Route path="seats" element={<Seats />} />
           <Route path="shifts" element={<Shifts />} />
+          <Route path="lockers" element={<Lockers />} />
           <Route path="memberships" element={<Memberships />} />
           <Route path="payments" element={<Payments />} />
           <Route path="payments/verification" element={<PaymentVerification />} />
@@ -178,6 +184,7 @@ export default function AppRoutes() {
           <Route path="attendance" element={<StudentAttendance />} />
           <Route path="study-hours" element={<StudentStudyHours />} />
           <Route path="seat" element={<StudentSeat />} />
+          <Route path="locker" element={<StudentLocker />} />
           <Route path="payments" element={<StudentPayments />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="library" element={<StudentLibrary />} />

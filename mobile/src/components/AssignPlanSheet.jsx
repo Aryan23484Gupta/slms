@@ -145,7 +145,7 @@ export function AssignPlanSheet({ visible, onClose, student, onDone }) {
         <Segmented options={METHODS} value={method} onChange={setMethod} />
       </View>
       {method === 'upi' && status === 'paid' ? <TextField label="UPI reference (optional)" value={reference} onChangeText={setReference} autoCapitalize="characters" error={errors.paymentReference} /> : null}
-      {status === 'pending' ? <AppText variant="small">The plan is added now and the amount is recorded as due. Confirm it under Payments when the student pays.</AppText> : null}
+      {status === 'pending' ? <AppText variant="small">The plan waits for the payment and starts on the day you confirm it under Payments (or after the current plan ends).</AppText> : null}
     </Sheet>
   );
 }

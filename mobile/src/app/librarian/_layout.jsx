@@ -15,6 +15,7 @@ export default function LibrarianStack() {
       <Stack.Screen name="settings" options={{ title: 'Library settings' }} />
       <Stack.Screen name="seats" options={{ title: 'Seats' }} />
       <Stack.Screen name="shifts" options={{ title: 'Shift management' }} />
+      <Stack.Screen name="lockers" options={{ title: 'Lockers' }} />
       <Stack.Screen name="memberships" options={{ title: 'Memberships' }} />
       <Stack.Screen name="reports" options={{ title: 'Reports' }} />
       <Stack.Screen name="announcements" options={{ title: 'Announcements' }} />

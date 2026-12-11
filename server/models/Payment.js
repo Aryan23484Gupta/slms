@@ -45,7 +45,7 @@ const paymentSchema = new Schema(
     currency: { type: String, default: 'INR' },
     method: { type: String, enum: PAYMENT_METHODS, required: true },
     status: { type: String, enum: PAYMENT_STATUSES, default: 'pending' },
-    purpose: { type: String, enum: ['membership', 'renewal', 'upgrade', 'downgrade', 'other'], default: 'membership' },
+    purpose: { type: String, enum: ['membership', 'renewal', 'upgrade', 'downgrade', 'locker', 'other'], default: 'membership' },
     description: { type: String, trim: true, maxlength: 200 },
     reference: { type: String, trim: true, maxlength: 100 }, // e.g. UPI transaction ID
     // UPI transaction reference (UTR) submitted by the student. Unique across the platform while it is
