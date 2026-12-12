@@ -11,6 +11,7 @@ export function ProfileForm() {
   const { user, updateUser } = useAuth();
   const toast = useToast();
   const isStudent = user.role === 'student';
+  const isLibrarian = user.role === 'librarian';
   const [form, setForm] = useState({});
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -41,23 +42,28 @@ export function ProfileForm() {
   return (
     <Card title="Profile">
       <form onSubmit={save} className="space-y-4">
-        <div className="flex items-center gap-4">
-          <Avatar src={user.avatar} name={user.name} size="lg" />
-          <Button variant="secondary" size="sm" icon={Camera} onClick={() => setPhotoOpen(true)}>
-            {user.avatar ? 'Change photo' : 'Add photo'}
-          </Button>
-        </div>
-        <ImageUploadDialog
-          open={photoOpen}
-          onClose={() => setPhotoOpen(false)}
-          title="Profile photo"
-          uploadUrl="/auth/me/avatar"
-          removeUrl="/auth/me/avatar"
-          field="avatar"
-          currentUrl={user.avatar}
-          name={user.name}
-          onDone={(data) => data?.user && updateUser({ ...data.user, avatar: data.user.avatar || null })}
-        />
+        {/* Librarians represent their library: only the library logo is uploaded (Settings > Profile). */}
+        {!isLibrarian && (
+          <>
+            <div className="flex items-center gap-4">
+              <Avatar src={user.avatar} name={user.name} size="lg" />
+              <Button variant="secondary" size="sm" icon={Camera} onClick={() => setPhotoOpen(true)}>
+                {user.avatar ? 'Change photo' : 'Add photo'}
+              </Button>
+            </div>
+            <ImageUploadDialog
+              open={photoOpen}
+              onClose={() => setPhotoOpen(false)}
+              title="Profile photo"
+              uploadUrl="/auth/me/avatar"
+              removeUrl="/auth/me/avatar"
+              field="avatar"
+              currentUrl={user.avatar}
+              name={user.name}
+              onDone={(data) => data?.user && updateUser({ ...data.user, avatar: data.user.avatar || null })}
+            />
+          </>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="Full name" value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} required />
           <Input label="Mobile number" value={form.mobile || ''} onChange={(e) => setForm({ ...form, mobile: e.target.value })} error={errors.mobile} required />
@@ -102,7 +108,7 @@ export function PasswordForm() {
     try {
       const { data } = await api.put('/auth/change-password', form);
       tokenStore.set(data.data.token); // keep this session; other devices are signed out
-      toast.success(`${data.message}. Other devices have been signed out.`);
+      toast.success(`${data.message}. Other devices have been logged out.`);
       setForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
     } catch (err) {
       setErrors(getFieldErrors(err));

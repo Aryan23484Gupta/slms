@@ -10,16 +10,12 @@ import {
   ActivityIcon,
   ArmchairIcon,
   BadgeCheckIcon,
-  BellIcon,
-  Building2Icon,
-  CalendarCheckIcon,
   CalendarClockIcon,
   ChartColumnIcon,
   CreditCardIcon,
   DoorOpenIcon,
+  GiftIcon,
   HistoryIcon,
-  HourglassIcon,
-  HouseIcon,
   IdCardIcon,
   KeyRoundIcon,
   LibraryIcon,
@@ -31,23 +27,20 @@ import {
   MenuIcon,
   MoonIcon,
   PhoneIcon,
-  QrCodeIcon,
-  ScanLineIcon,
   ScrollTextIcon,
   SettingsIcon,
   Share2Icon,
   SunIcon,
-  ShieldCheckIcon,
-  UserCheckIcon,
   UserCogIcon,
-  UsersIcon,
-  XIcon,
+  WalletIcon,
 } from './icons';
 import { Avatar } from './ui';
+import { LibraryLogo } from './LibraryCard';
 
 /*
  * Left-side navigation drawer (opened from the header menu icon). It replaced the old "More" tab:
- * every page that tab linked to is listed here. Only one item is highlighted at a time: the most
+ * every page that tab linked to is listed here. Pages already on the bottom bar (and Notifications,
+ * which is the header bell) are left out. Only one item is highlighted at a time: the most
  * specific one whose route matches the current screen (nested screens highlight their parent).
  */
 
@@ -65,36 +58,14 @@ const under = (...prefixes) => (path) => prefixes.some((p) => path === p || path
 const exact = (...paths) => (path) => paths.includes(path);
 
 function librarianNav({ library, shareCode }) {
-  const studentsFilter = (params) => String(params.filter || '');
   return [
-    { key: 'home', label: 'Home', icon: HouseIcon, href: '/librarian', match: exact('/librarian') },
-    { key: 'scan', label: 'Scan QR', icon: ScanLineIcon, href: '/librarian/scan', match: under('/librarian/scan') },
-    { key: 'inside', label: 'Inside', icon: DoorOpenIcon, href: '/librarian/inside', match: under('/librarian/inside') },
-    {
-      key: 'students',
-      label: 'Students',
-      icon: UsersIcon,
-      href: { pathname: '/librarian/students', params: { filter: 'all' } },
-      match: (path, params) => (path === '/librarian/students' && studentsFilter(params) !== 'active') || under('/librarian/student', '/librarian/add-student', '/librarian/id-card')(path),
-    },
-    {
-      key: 'active',
-      label: 'Active Members',
-      icon: UserCheckIcon,
-      href: { pathname: '/librarian/students', params: { filter: 'active' } },
-      match: (path, params) => path === '/librarian/students' && studentsFilter(params) === 'active',
-    },
-    { key: 'lockers', label: 'Free Locker', icon: LockIcon, href: '/librarian/lockers', match: under('/librarian/lockers') },
     { key: 'memberships', label: 'Memberships & Payments', icon: IdCardIcon, href: '/librarian/memberships', match: under('/librarian/memberships') },
-    { key: 'requests', label: 'Pending Applications', icon: HourglassIcon, href: '/librarian/requests', match: under('/librarian/requests') },
-    { key: 'notifications', label: 'Notifications', icon: BellIcon, href: '/librarian/notifications', match: under('/librarian/notifications') },
-    { section: 'More' },
     { key: 'payments', label: 'Payments', icon: CreditCardIcon, href: '/librarian/payments', match: under('/librarian/payments', '/librarian/revenue') },
-    { key: 'verification', label: 'Payment verification', icon: ShieldCheckIcon, href: '/librarian/verification', match: under('/librarian/verification') },
-    { key: 'seats', label: 'Seats', icon: ArmchairIcon, href: '/librarian/seats', match: under('/librarian/seats') },
+    { key: 'expenses', label: 'Expenses & profit', icon: WalletIcon, href: '/librarian/expenses', match: under('/librarian/expenses') },
     { key: 'shifts', label: 'Shift management', icon: CalendarClockIcon, href: '/librarian/shifts', match: under('/librarian/shifts') },
     { key: 'verify', label: 'Verify ID card', icon: BadgeCheckIcon, href: '/librarian/verify', match: under('/librarian/verify') },
     { key: 'announcements', label: 'Announcements', icon: MegaphoneIcon, href: '/librarian/announcements', match: under('/librarian/announcements') },
+    { key: 'referrals', label: 'Refer & earn', icon: GiftIcon, href: '/librarian/referrals', match: under('/librarian/referrals') },
     { key: 'reports', label: 'Reports', icon: ChartColumnIcon, href: '/librarian/reports', match: under('/librarian/reports') },
     { section: 'Library setup' },
     { key: 'settings', label: 'Library profile & payments', icon: SettingsIcon, href: '/librarian/settings', match: under('/librarian/settings') },
@@ -122,26 +93,17 @@ function librarianNav({ library, shareCode }) {
 }
 
 const STUDENT_NAV = [
-  { key: 'home', label: 'Home', icon: HouseIcon, href: '/student', match: exact('/student') },
-  { key: 'qr', label: 'My QR', icon: QrCodeIcon, href: '/student/qr', match: under('/student/qr') },
-  { key: 'attendance', label: 'Attendance', icon: CalendarCheckIcon, href: '/student/attendance', match: under('/student/attendance') },
-  { key: 'membership', label: 'Membership', icon: IdCardIcon, href: '/student/membership', match: under('/student/membership') },
-  { key: 'notifications', label: 'Notifications', icon: BellIcon, href: '/student/notifications', match: under('/student/notifications') },
-  { section: 'More' },
-  { key: 'id-card', label: 'My ID card', icon: IdCardIcon, href: '/student/id-card', match: under('/student/id-card') },
-  { key: 'payments', label: 'Payments & receipts', icon: CreditCardIcon, href: '/student/payments', match: under('/student/payments') },
-  { key: 'history', label: 'Membership history', icon: HistoryIcon, href: '/student/history', match: under('/student/history') },
   { key: 'seat', label: 'My seat', icon: ArmchairIcon, href: '/student/seat', match: under('/student/seat') },
   { key: 'locker', label: 'Locker', icon: LockIcon, href: '/student/locker', match: under('/student/locker') },
+  { key: 'payments', label: 'Payments & receipts', icon: CreditCardIcon, href: '/student/payments', match: under('/student/payments') },
+  { key: 'history', label: 'Membership history', icon: HistoryIcon, href: '/student/history', match: under('/student/history') },
+  { key: 'referrals', label: 'Refer & earn', icon: GiftIcon, href: '/student/referrals', match: under('/student/referrals') },
   { key: 'library', label: 'Library info', icon: LibraryIcon, href: '/student/library', match: under('/student/library') },
   { section: 'Account' },
   { key: 'password', label: 'Change password', icon: KeyRoundIcon, href: '/student/password', match: under('/student/password') },
 ];
 
 const ADMIN_NAV = [
-  { key: 'libraries', label: 'Library approvals', icon: Building2Icon, href: '/admin', match: (path) => path === '/admin' || under('/admin/library')(path) },
-  { key: 'notifications', label: 'Notifications', icon: BellIcon, href: '/admin/notifications', match: under('/admin/notifications') },
-  { section: 'Account' },
   { key: 'password', label: 'Change password', icon: KeyRoundIcon, href: '/admin/password', match: under('/admin/password') },
 ];
 
@@ -164,14 +126,27 @@ export function NavDrawerProvider({ role, children }) {
   const [visible, setVisible] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
 
-  const open = useCallback(() => {
-    setVisible(true);
-    Animated.timing(progress, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  const started = useRef(false);
+
+  // Slide in only once the modal is on screen (onShow), so the first frames are not dropped while
+  // it mounts; the timer is a fallback for platforms that never call onShow.
+  const startOpen = useCallback(() => {
+    if (started.current) return;
+    started.current = true;
+    progress.stopAnimation();
+    Animated.timing(progress, { toValue: 1, duration: 280, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true }).start();
   }, [progress]);
+
+  const open = useCallback(() => {
+    started.current = false;
+    setVisible(true);
+    setTimeout(startOpen, 60);
+  }, [startOpen]);
 
   const close = useCallback(
     (after) => {
-      Animated.timing(progress, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => {
+      progress.stopAnimation();
+      Animated.timing(progress, { toValue: 0, duration: 220, easing: Easing.bezier(0.4, 0, 1, 1), useNativeDriver: true }).start(() => {
         setVisible(false);
         if (typeof after === 'function') after();
       });
@@ -183,12 +158,12 @@ export function NavDrawerProvider({ role, children }) {
   return (
     <DrawerContext.Provider value={value}>
       {children}
-      <DrawerPanel role={role} visible={visible} progress={progress} onClose={close} />
+      <DrawerPanel role={role} visible={visible} progress={progress} onClose={close} onShow={startOpen} />
     </DrawerContext.Provider>
   );
 }
 
-function DrawerPanel({ role, visible, progress, onClose }) {
+function DrawerPanel({ role, visible, progress, onClose, onShow }) {
   const { user, library, signOut } = useAuth();
   const confirm = useConfirm();
   const insets = useSafeAreaInsets();
@@ -231,30 +206,40 @@ function DrawerPanel({ role, visible, progress, onClose }) {
   const logout = () =>
     onClose(async () => {
       const message = role === 'student' ? 'Your entry QR code will be removed from this phone.' : undefined;
-      if (await confirm({ title: 'Sign out?', message, confirmLabel: 'Sign out', tone: 'danger' })) await signOut();
+      if (await confirm({ title: 'Logout?', message, confirmLabel: 'Logout', tone: 'danger' })) await signOut();
     });
 
   const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [-panelWidth, 0] });
-  const subtitle = role === 'student' ? library?.name : role === 'librarian' ? library?.name : 'Platform admin';
+  // Librarians: library logo + library name first, the owner's name under it.
+  const isLibrarian = role === 'librarian' && Boolean(library?.name);
+  const subtitle = isLibrarian ? user?.name : role === 'student' ? library?.name : role === 'admin' ? 'Platform admin' : undefined;
 
   return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => onClose()}>
+    <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onShow={onShow} onRequestClose={() => onClose()}>
       <View style={styles.root}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => onClose()} accessibilityRole="button" accessibilityLabel="Close menu" />
         </Animated.View>
         <Animated.View style={[styles.panel, { width: panelWidth, paddingTop: insets.top, transform: [{ translateX }] }]} accessibilityViewIsModal>
           <View style={styles.profile}>
-            <Pressable onPress={() => onClose()} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel="Close menu">
-              <XIcon color={DRAWER.muted} size={22} />
+            {/* Theme switch: one icon in the corner (moon = go dark, sun = go light). The app restarts to apply it. */}
+            <Pressable
+              onPress={() => onClose(() => setAppTheme(themeName === 'dark' ? 'light' : 'dark'))}
+              hitSlop={10}
+              style={({ pressed }) => [styles.close, pressed && styles.itemPressed]}
+              accessibilityRole="button"
+              accessibilityLabel={themeName === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              testID="drawer-theme"
+            >
+              {themeName === 'dark' ? <SunIcon color={DRAWER.text} size={22} /> : <MoonIcon color={DRAWER.text} size={22} />}
             </Pressable>
             <Pressable onPress={openProfile} style={styles.profileRow} accessibilityRole="button" accessibilityLabel="Open profile">
-              <View style={styles.avatarRing}>
-                <Avatar uri={user?.avatar} name={user?.name} size={56} />
+              <View style={[styles.avatarRing, isLibrarian && styles.logoRing]}>
+                {isLibrarian ? <LibraryLogo library={library} size={56} /> : <Avatar uri={user?.avatar} name={user?.name} size={56} />}
               </View>
               <View style={styles.flex}>
                 <Text style={styles.name} numberOfLines={2}>
-                  {user?.name}
+                  {isLibrarian ? library.name : user?.name}
                 </Text>
                 {subtitle ? (
                   <Text style={styles.meta} numberOfLines={1}>
@@ -312,35 +297,9 @@ function DrawerPanel({ role, visible, progress, onClose }) {
                 </Pressable>
               );
             })}
-            <View style={styles.footerDivider} />
-            <View style={styles.themeRow}>
-              <Text style={styles.themeLabel}>Theme</Text>
-              <View style={styles.themeSwitch} accessibilityRole="radiogroup">
-                {[
-                  { key: 'light', label: 'Light', icon: SunIcon },
-                  { key: 'dark', label: 'Dark', icon: MoonIcon },
-                ].map((o) => {
-                  const on = themeName === o.key;
-                  const OptionIcon = o.icon;
-                  return (
-                    <Pressable
-                      key={o.key}
-                      onPress={() => !on && onClose(() => setAppTheme(o.key))}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: on }}
-                      style={[styles.themeOption, on && styles.themeOptionOn]}
-                      testID={`drawer-theme-${o.key}`}
-                    >
-                      <OptionIcon color={on ? '#ffffff' : DRAWER.text} size={15} />
-                      <Text style={[styles.themeOptionText, on && styles.themeOptionTextOn]}>{o.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
             <Pressable onPress={logout} accessibilityRole="button" style={({ pressed }) => [styles.item, pressed && styles.itemPressed]} testID="drawer-signout">
               <LogOutIcon color={colors.danger} size={21} strokeWidth={1.75} />
-              <Text style={[styles.itemText, styles.signOut]}>Sign out</Text>
+              <Text style={[styles.itemText, styles.signOut]}>Logout</Text>
             </Pressable>
             <Text style={styles.version}>{APP_NAME} · version 1.0.0</Text>
           </ScrollView>
@@ -355,17 +314,11 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   backdrop: { backgroundColor: 'rgba(2, 6, 23, 0.55)' },
   panel: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: DRAWER.bg, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: DRAWER.divider, overflow: 'hidden', elevation: 16 },
-  themeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 6 },
-  themeLabel: { color: DRAWER.muted, fontSize: 13, fontWeight: '600' },
-  themeSwitch: { flexDirection: 'row', borderWidth: 1, borderColor: DRAWER.divider, borderRadius: 10, padding: 2 },
-  themeOption: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },
-  themeOptionOn: { backgroundColor: colors.primary },
-  themeOptionText: { color: DRAWER.text, fontSize: 13, fontWeight: '600' },
-  themeOptionTextOn: { color: '#ffffff' },
   profile: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 18, gap: 8, borderBottomWidth: 1, borderBottomColor: DRAWER.divider },
-  close: { position: 'absolute', top: 12, right: 12, padding: 4, zIndex: 1 },
+  close: { position: 'absolute', top: 12, right: 12, padding: 6, borderRadius: 18, zIndex: 1 },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingRight: 28, marginBottom: 6 },
   avatarRing: { padding: 2, borderRadius: 32, borderWidth: 2, borderColor: colors.primary },
+  logoRing: { borderRadius: 16 },
   name: { color: DRAWER.text, fontSize: 17, fontWeight: '700' },
   meta: { color: DRAWER.muted, fontSize: 13, flexShrink: 1 },
   contact: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -379,7 +332,6 @@ const styles = StyleSheet.create({
   itemText: { color: DRAWER.text, fontSize: 15, fontWeight: '500', flexShrink: 1 },
   itemTextActive: { color: '#ffffff', fontWeight: '600' },
   signOut: { color: colors.danger },
-  footerDivider: { height: 1, backgroundColor: DRAWER.divider, marginVertical: 10 },
   version: { color: colors.faint, fontSize: 12, textAlign: 'center', marginTop: 12 },
   menuButton: { marginLeft: 8, marginRight: 4, padding: 6, borderRadius: 20 },
   menuPressed: { backgroundColor: colors.divider },

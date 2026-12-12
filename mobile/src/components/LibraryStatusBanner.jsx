@@ -9,7 +9,7 @@ export function LibraryStatusBanner() {
   const copy = {
     pending: ['Waiting for approval', "Students can't find or join your library until it's approved. You can set up plans and seats in the meantime."],
     rejected: ['Library not approved', 'Update your library details in Library profile to submit it again.'],
-    suspended: ['Library suspended', 'Students cannot sign in and changes are blocked. Contact support.'],
+    suspended: ['Library suspended', 'Students cannot log in and changes are blocked. Contact support.'],
   }[library.status] || ['Library inactive', 'Contact support for help.'];
   return (
     <Banner

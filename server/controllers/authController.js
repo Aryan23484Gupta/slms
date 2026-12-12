@@ -9,6 +9,7 @@ import { isEmailEnabled, renderEmail, sendEmail } from '../services/email.js';
 import { notify, notifyLibrarians } from '../services/notifications.js';
 import { registerLibraryWithOwner, toPublicLibrary } from '../services/libraries.js';
 import { isPushEnabled, removePushToken, savePushToken } from '../services/push.js';
+import { findReferrer, linkReferral, referralSettings } from '../services/referrals.js';
 import { avatarKindFor, deleteImage, keepRequestImages, storeRequestImage } from '../services/storage.js';
 
 // Compared against when an account doesn't exist so response timing doesn't reveal valid emails.
@@ -95,6 +96,9 @@ export async function studentSignup(req, res) {
   if (emailTaken) throw ApiError.conflict('This email is already registered with this library. Please log in instead.', { code: 'DUPLICATE' });
   if (mobileTaken) throw ApiError.conflict('This mobile number is already registered with this library. Please log in instead.', { code: 'DUPLICATE' });
 
+  // A friend's referral code is checked before the account is created, so a typo can be fixed.
+  const referrer = b.referralCode && referralSettings(library).enabled ? await findReferrer(library, b.referralCode) : null;
+
   const memberNo = await Counter.next(`member:${library._id}`);
   const photo = await storeRequestImage(req, 'studentAvatar');
   const user = await User.create({
@@ -111,6 +115,9 @@ export async function studentSignup(req, res) {
     avatarPath: photo?.path,
   });
   keepRequestImages(req);
+  if (referrer) {
+    await linkReferral({ library, student: user, referrer }).catch((err) => console.error('[referrals] signup link failed', err.message));
+  }
   await audit(req, 'student.signup', { actor: user, library: library._id, entityType: 'User', entityId: user._id });
   await notify({
     library,

@@ -105,7 +105,7 @@ export default function LibraryReview() {
       <ReasonSheet
         visible={Boolean(action)}
         title={action === 'rejected' ? 'Reject this registration?' : 'Suspend this library?'}
-        message={action === 'suspended' ? 'The library disappears from search, students cannot sign in and the librarian cannot make changes.' : 'The librarian can edit the details and resubmit.'}
+        message={action === 'suspended' ? 'The library disappears from search, students cannot log in and the librarian cannot make changes.' : 'The librarian can edit the details and resubmit.'}
         label="Reason (sent to the librarian)"
         confirmLabel={action === 'rejected' ? 'Reject' : 'Suspend'}
         onConfirm={(reason) => run(action, reason)}

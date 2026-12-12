@@ -32,7 +32,7 @@ export default function StudentLogin() {
       await signIn(data.data);
     } catch (err) {
       setErrors(getFieldErrors(err));
-      setMessage(getErrorMessage(err, 'Could not sign in. Please try again.'));
+      setMessage(getErrorMessage(err, 'Could not log in. Please try again.'));
       setBusy(false);
     }
   };
@@ -70,7 +70,7 @@ export default function StudentLogin() {
           </AppText>
         </Pressable>
         <Button onPress={submit} loading={busy} size="lg">
-          Sign in
+          Login
         </Button>
       </View>
       <Pressable onPress={() => router.replace({ pathname: '/student-signup', params: { library: libraryId } })} accessibilityRole="link" style={styles.switch}>

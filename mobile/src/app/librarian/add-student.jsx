@@ -7,7 +7,7 @@ import { colors } from '../../theme';
 import { isEmail, isMobile, normalizeMobile, passwordProblem, required, runChecks } from '../../lib/validation';
 import { AppText, Banner, Button, Card, PasswordField, Screen, TextField } from '../../components/ui';
 
-const BLANK = { name: '', mobile: '', email: '', studentId: '', college: '', password: '' };
+const BLANK = { name: '', mobile: '', email: '', studentId: '', college: '', password: '', referralCode: '' };
 
 const RULES = {
   name: required('Full name'),
@@ -41,6 +41,7 @@ export default function AddStudent() {
         ...(form.studentId.trim() ? { studentId: form.studentId.trim() } : {}),
         ...(form.college.trim() ? { college: form.college.trim() } : {}),
         ...(form.password ? { password: form.password } : {}),
+        ...(form.referralCode.trim() ? { referralCode: form.referralCode.trim() } : {}),
       };
       const { data } = await api.post('/students', body);
       toast.success(data.message || 'Student registered');
@@ -104,6 +105,7 @@ export default function AddStudent() {
           <TextField label="Student ID (optional)" value={form.studentId} onChangeText={set('studentId')} error={errors.studentId} maxLength={50} />
           <TextField label="College / university (optional)" value={form.college} onChangeText={set('college')} error={errors.college} maxLength={150} />
           <PasswordField label="Password (optional)" value={form.password} onChangeText={set('password')} error={errors.password} hint="Leave empty to generate a temporary password" autoComplete="new-password" />
+          <TextField label="Referral code (optional)" value={form.referralCode} onChangeText={(v) => set('referralCode')(v.toUpperCase())} error={errors.referralCode} autoCapitalize="characters" autoCorrect={false} maxLength={20} hint="Code of the student who brought them, if Refer & earn is on" />
         </View>
       </Card>
       <Button size="lg" onPress={submit} loading={busy}>

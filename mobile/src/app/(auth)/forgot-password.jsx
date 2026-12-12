@@ -44,7 +44,7 @@ export default function ForgotPassword() {
             <View style={styles.form}>
               <Button onPress={() => router.replace('/reset-password')}>I have the link</Button>
               <Button variant="secondary" onPress={() => router.back()}>
-                Back to sign in
+                Back to login
               </Button>
             </View>
           }
@@ -56,7 +56,7 @@ export default function ForgotPassword() {
   return (
     <Screen keyboard>
       <AppText>Enter the email address on your {role === 'librarian' ? 'librarian' : role === 'admin' ? 'admin' : 'student'} account. We'll send you a link to set a new password.</AppText>
-      {role === 'student' && !library ? <Banner tone="warning" message="Choose your library first, then open Forgot password from its sign-in screen." /> : null}
+      {role === 'student' && !library ? <Banner tone="warning" message="Choose your library first, then open Forgot password from its login screen." /> : null}
       {message ? <Banner tone="danger" message={message} /> : null}
       <View style={styles.form}>
         <TextField label="Email" value={email} onChangeText={setEmail} error={error} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" returnKeyType="send" onSubmitEditing={submit} />

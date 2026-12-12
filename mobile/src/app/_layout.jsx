@@ -29,11 +29,11 @@ function RootNavigator() {
           <Stack.Screen name="index" />
           <Stack.Screen name="(auth)/find-library" options={{ headerShown: true, title: 'Find your library' }} />
           <Stack.Screen name="(auth)/library/[id]" options={{ headerShown: true, title: 'Library' }} />
-          <Stack.Screen name="(auth)/student-login" options={{ headerShown: true, title: 'Student sign in' }} />
+          <Stack.Screen name="(auth)/student-login" options={{ headerShown: true, title: 'Student login' }} />
           <Stack.Screen name="(auth)/student-signup" options={{ headerShown: true, title: 'Join library' }} />
-          <Stack.Screen name="(auth)/librarian-login" options={{ headerShown: true, title: 'Librarian sign in' }} />
+          <Stack.Screen name="(auth)/librarian-login" options={{ headerShown: true, title: 'Librarian login' }} />
           <Stack.Screen name="(auth)/librarian-signup" options={{ headerShown: true, title: 'Register your library' }} />
-          <Stack.Screen name="(auth)/admin-login" options={{ headerShown: true, title: 'Admin sign in' }} />
+          <Stack.Screen name="(auth)/admin-login" options={{ headerShown: true, title: 'Admin login' }} />
           <Stack.Screen name="(auth)/forgot-password" options={{ headerShown: true, title: 'Reset password' }} />
           <Stack.Screen name="(auth)/reset-password" options={{ headerShown: true, title: 'New password' }} />
         </Stack.Protected>

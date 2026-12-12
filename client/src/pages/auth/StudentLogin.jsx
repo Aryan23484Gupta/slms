@@ -108,7 +108,7 @@ export default function StudentLogin() {
               </Link>
             </div>
             <Button type="submit" className="w-full" loading={loading}>
-              Log in
+              Login
             </Button>
           </form>
         </AuthCard>

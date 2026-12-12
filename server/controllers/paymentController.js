@@ -235,6 +235,11 @@ export async function createGatewayOrder(req, res) {
     if (plan.price <= 0) throw ApiError.badRequest('This plan is free - request it to pay at the desk instead');
     const created = await createMembershipRequest({ library, student, plan, method: 'online' });
     payment = created.payment;
+    if (!(payment.amount > 0)) {
+      // Referral rewards can cover the whole price: nothing to pay online.
+      await cancelMembership(created.membership, { library, reason: 'Nothing to pay online', actor: student, type: 'student' });
+      throw ApiError.badRequest('Your referral rewards cover this plan. Request it with "Pay at desk" instead.', { code: 'NOTHING_TO_PAY' });
+    }
     try {
       const order = await razorpay.createOrder({
         amount: payment.amount,

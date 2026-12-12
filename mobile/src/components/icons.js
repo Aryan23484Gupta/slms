@@ -14,6 +14,7 @@ export { default as CalendarRangeIcon } from 'lucide-react-native/icons/calendar
 export { default as CameraIcon } from 'lucide-react-native/icons/camera';
 export { default as ChartColumnIcon } from 'lucide-react-native/icons/chart-column';
 export { default as CheckIcon } from 'lucide-react-native/icons/check';
+export { default as ChevronLeftIcon } from 'lucide-react-native/icons/chevron-left';
 export { default as ChevronRightIcon } from 'lucide-react-native/icons/chevron-right';
 export { default as CircleAlertIcon } from 'lucide-react-native/icons/circle-alert';
 export { default as CircleCheckIcon } from 'lucide-react-native/icons/circle-check';
@@ -27,6 +28,7 @@ export { default as EllipsisIcon } from 'lucide-react-native/icons/ellipsis';
 export { default as ExternalLinkIcon } from 'lucide-react-native/icons/external-link';
 export { default as EyeIcon } from 'lucide-react-native/icons/eye';
 export { default as EyeOffIcon } from 'lucide-react-native/icons/eye-off';
+export { default as GiftIcon } from 'lucide-react-native/icons/gift';
 export { default as FileTextIcon } from 'lucide-react-native/icons/file-text';
 export { default as FlashlightIcon } from 'lucide-react-native/icons/flashlight';
 export { default as FlashlightOffIcon } from 'lucide-react-native/icons/flashlight-off';
@@ -69,6 +71,8 @@ export { default as SheetIcon } from 'lucide-react-native/icons/file-spreadsheet
 export { default as ShieldCheckIcon } from 'lucide-react-native/icons/shield-check';
 export { default as SunIcon } from 'lucide-react-native/icons/sun';
 export { default as TimerIcon } from 'lucide-react-native/icons/timer';
+export { default as TrendingDownIcon } from 'lucide-react-native/icons/trending-down';
+export { default as TrendingUpIcon } from 'lucide-react-native/icons/trending-up';
 export { default as Trash2Icon } from 'lucide-react-native/icons/trash-2';
 export { default as TriangleAlertIcon } from 'lucide-react-native/icons/triangle-alert';
 export { default as UploadIcon } from 'lucide-react-native/icons/upload';

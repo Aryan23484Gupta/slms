@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useFetch } from '../../hooks/useFetch';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import api, { appendImage, getErrorMessage, getFieldErrors } from '../../api/client';
@@ -23,7 +24,9 @@ export default function StudentSignup() {
   const { libraryId, checked } = useSelectedLibraryId(params.library);
   const { signIn } = useAuth();
   const toast = useToast();
-  const [form, setForm] = useState({ name: '', email: '', mobile: '', studentId: '', college: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ name: '', email: '', mobile: '', studentId: '', college: '', referralCode: String(params.ref || '').toUpperCase(), password: '', confirmPassword: '' });
+  // Refer & earn: ask for a friend's code only when this library runs it.
+  const { data: library } = useFetch(libraryId ? `/libraries/${libraryId}` : null);
   const [photo, setPhoto] = useState(null);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
@@ -71,6 +74,18 @@ export default function StudentSignup() {
         <TextField label="Mobile number" required value={form.mobile} onChangeText={set('mobile')} error={errors.mobile} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={14} hint="10-digit Indian mobile number" />
         <TextField label="Student ID / Roll number" value={form.studentId} onChangeText={set('studentId')} error={errors.studentId} autoCapitalize="characters" />
         <TextField label="College / University" value={form.college} onChangeText={set('college')} error={errors.college} />
+        {library?.referral?.enabled ? (
+          <TextField
+            label="Friend's referral code (optional)"
+            value={form.referralCode}
+            onChangeText={(v) => set('referralCode')(v.toUpperCase())}
+            error={errors.referralCode}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={20}
+            hint="Joined because of a friend? Enter their code so they get a reward."
+          />
+        ) : null}
         <PasswordField label="Password" required value={form.password} onChangeText={set('password')} error={errors.password} autoComplete="new-password" textContentType="newPassword" hint="At least 8 characters with a letter and a number" />
         <PasswordField label="Confirm password" required value={form.confirmPassword} onChangeText={set('confirmPassword')} error={errors.confirmPassword} autoComplete="new-password" textContentType="newPassword" />
         <Button onPress={submit} loading={busy} size="lg">
@@ -84,7 +99,7 @@ export default function StudentSignup() {
         <AppText variant="small" align="center">
           Already a member?{' '}
           <AppText variant="small" weight="600" color={colors.primary}>
-            Sign in
+            Login
           </AppText>
         </AppText>
       </Pressable>

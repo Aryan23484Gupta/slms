@@ -33,13 +33,13 @@ export function AuthCard({ title, subtitle, children, wide = false, footer }) {
   );
 }
 
-/** Shown instead of a login/signup form when someone is already signed in. */
+/** Shown instead of a login/signup form when someone is already logged in. */
 export function GuestOnly({ children }) {
   const { user, loading, signOut } = useAuth();
   if (loading) return null;
   if (!user) return children;
   return (
-    <AuthCard title="You're already signed in" subtitle="Continue to your dashboard, or sign out to use a different account.">
+    <AuthCard title="You're already logged in" subtitle="Continue to your dashboard, or log out to use a different account.">
       <div className="flex items-center gap-3 rounded-lg bg-slate-50 p-3">
         <Avatar src={user.avatar} name={user.name} />
         <div className="min-w-0">
@@ -51,7 +51,7 @@ export function GuestOnly({ children }) {
       </div>
       <div className="mt-5 grid grid-cols-2 gap-2">
         <Button variant="secondary" onClick={signOut}>
-          Sign out
+          Logout
         </Button>
         <Button as={Link} to={homeFor(user.role)}>
           Dashboard

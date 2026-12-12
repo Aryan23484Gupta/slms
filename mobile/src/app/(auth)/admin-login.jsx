@@ -7,7 +7,7 @@ import { colors } from '../../theme';
 import { ShieldCheckIcon } from '../../components/icons';
 import { AppText, Banner, Button, PasswordField, Screen, TextField } from '../../components/ui';
 
-/** Platform admin sign-in (library approvals). */
+/** Platform admin login (library approvals). */
 export default function AdminLogin() {
   const { signIn } = useAuth();
   const [form, setForm] = useState({ identifier: '', password: '' });
@@ -28,7 +28,7 @@ export default function AdminLogin() {
       await signIn(data.data);
     } catch (err) {
       setErrors(getFieldErrors(err));
-      setMessage(getErrorMessage(err, 'Could not sign in. Please try again.'));
+      setMessage(getErrorMessage(err, 'Could not log in. Please try again.'));
       setBusy(false);
     }
   };
@@ -53,7 +53,7 @@ export default function AdminLogin() {
           </AppText>
         </Pressable>
         <Button onPress={submit} loading={busy} size="lg">
-          Sign in
+          Login
         </Button>
       </View>
     </Screen>

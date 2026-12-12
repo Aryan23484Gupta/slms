@@ -29,7 +29,7 @@ export function PasswordScreen() {
     try {
       const { data } = await api.put('/auth/change-password', form);
       await replaceToken(data.data.token);
-      toast.success('Password changed. Other devices have been signed out.');
+      toast.success('Password changed. Other devices have been logged out.');
       router.back();
     } catch (err) {
       setErrors(getFieldErrors(err));

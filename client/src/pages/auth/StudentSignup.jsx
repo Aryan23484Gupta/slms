@@ -22,7 +22,7 @@ export default function StudentSignup() {
   const { signIn } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', mobile: '', studentId: '', college: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ name: '', email: '', mobile: '', studentId: '', college: '', referralCode: (params.get('ref') || '').toUpperCase(), password: '', confirmPassword: '' });
   const [photo, setPhoto] = useState(null);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
@@ -72,7 +72,7 @@ export default function StudentSignup() {
               <>
                 Already registered?{' '}
                 <Link to={`/student/login?library=${libraryId}`} className="font-medium text-primary hover:underline">
-                  Log in
+                  Login
                 </Link>
               </>
             }
@@ -86,6 +86,18 @@ export default function StudentSignup() {
                 <Input label="Mobile number" inputMode="numeric" value={form.mobile} onChange={set('mobile')} error={errors.mobile} required autoComplete="tel" />
                 <Input label="Student ID (optional)" value={form.studentId} onChange={set('studentId')} error={errors.studentId} maxLength={50} />
                 <Input label="College / University (optional)" value={form.college} onChange={set('college')} error={errors.college} maxLength={150} className="sm:col-span-2" />
+                {library?.referral?.enabled && (
+                  <Input
+                    label="Friend's referral code (optional)"
+                    value={form.referralCode}
+                    onChange={(e) => setForm((f) => ({ ...f, referralCode: e.target.value.toUpperCase() }))}
+                    error={errors.referralCode}
+                    maxLength={20}
+                    autoCapitalize="characters"
+                    hint="Joined because of a friend? Enter their code so they get a reward."
+                    className="sm:col-span-2"
+                  />
+                )}
                 <PasswordInput value={form.password} onChange={set('password')} error={errors.password} required autoComplete="new-password" hint="At least 8 characters with a letter and a number" />
                 <PasswordInput label="Confirm password" value={form.confirmPassword} onChange={set('confirmPassword')} error={errors.confirmPassword} required autoComplete="new-password" />
               </div>

@@ -1,5 +1,6 @@
 import { Payment, Counter } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
+import { creditReferralForPayment } from './referrals.js';
 
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
 
@@ -48,6 +49,7 @@ export async function createPayment({
     payment.confirmedBy = actor?._id;
   }
   await payment.save();
+  if (status === 'paid') await creditReferralForPayment(payment);
   return payment;
 }
 
@@ -76,6 +78,7 @@ export async function markPaymentPaid(paymentId, { library, actor, method, refer
   }
   const updated = current ? await Payment.findOneAndUpdate(filter, update, { returnDocument: 'after' }) : null;
   if (!updated) return { payment: await Payment.findById(paymentId), changed: false };
+  await creditReferralForPayment(updated);
   return { payment: updated, changed: true };
 }
 

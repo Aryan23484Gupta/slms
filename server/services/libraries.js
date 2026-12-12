@@ -94,6 +94,8 @@ export function toPublicLibrary(lib, { includeStatus = false } = {}) {
     timezone: lib.timezone,
     seatSummary: lib.seatSummary,
     planSummary: lib.planSummary,
+    // Refer & earn offer, so the signup form can ask for a friend's code.
+    referral: lib.referralSettings?.enabled ? { enabled: true, rewardType: lib.referralSettings.rewardType || 'days', rewardValue: lib.referralSettings.rewardValue ?? 0 } : { enabled: false },
     settings: {
       allowStudentSignup: s.allowStudentSignup !== false,
       defaultSeatType: s.defaultSeatType,

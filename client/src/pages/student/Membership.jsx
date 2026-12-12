@@ -95,8 +95,11 @@ function EnrollDialog({ plan: chosen, data, onClose, onChanged }) {
   const needShift = shiftsMode && choice.length === 0;
   // Price shown to the student; the server recalculates it from the plan and the shifts.
   const price = plan ? (shiftsMode ? choice.reduce((sum, c) => sum + (shiftList.find((s) => s._id === c.shiftId)?.planPrice || 0), 0) : plan.price) : 0;
+  // Earned refer & earn rewards are taken off automatically (the server works out the same amount).
+  const reward = data.referralRewards;
+  const finalPrice = Math.max(0, price - (reward?.discount || 0));
   const shiftIds = choice.map((c) => c.shiftId).join(',');
-  const upiWithUtr = Boolean(plan) && method === 'upi' && !needShift && price > 0;
+  const upiWithUtr = Boolean(plan) && method === 'upi' && !needShift && finalPrice > 0;
   const upi = useFetch(upiWithUtr ? '/me/membership/upi' : null, upiWithUtr ? { planId: plan._id, shiftIds: shiftIds || undefined } : undefined, { keepPrevious: false });
 
   const close = () => {
@@ -140,7 +143,7 @@ function EnrollDialog({ plan: chosen, data, onClose, onChanged }) {
           </Button>
           {!upiWithUtr && (
             <Button onClick={sendRequest} loading={busy} disabled={!method || needShift}>
-              {method === 'online' ? `Pay ${formatCurrency(price)}` : 'Send request'}
+              {method === 'online' ? `Pay ${formatCurrency(finalPrice)}` : 'Send request'}
             </Button>
           )}
         </>
@@ -169,8 +172,17 @@ function EnrollDialog({ plan: chosen, data, onClose, onChanged }) {
                   </>
                 )}
               </div>
-              <p className="text-2xl font-semibold text-slate-900">{shiftsMode && needShift ? '—' : formatCurrency(price)}</p>
+              <div className="text-right">
+                {reward?.discount > 0 && !(shiftsMode && needShift) && price > finalPrice && <p className="text-sm text-slate-400 line-through">{formatCurrency(price)}</p>}
+                <p className="text-2xl font-semibold text-slate-900">{shiftsMode && needShift ? '—' : formatCurrency(finalPrice)}</p>
+              </div>
             </div>
+            {reward && (
+              <Alert tone="success" className="mt-3">
+                Referral reward applied:{' '}
+                {[reward.discount > 0 && `${formatCurrency(Math.min(reward.discount, price || reward.discount))} off`, reward.bonusDays > 0 && `${reward.bonusDays} bonus day${reward.bonusDays === 1 ? '' : 's'} added`].filter(Boolean).join(' and ')}
+              </Alert>
+            )}
             {shiftsMode && <p className="mt-1 text-xs text-slate-500">Price = shift price per month x {plan.months || 1} month{plan.months === 1 ? '' : 's'}{plan.discountPercent ? `, less ${plan.discountPercent}%` : ''}. Choose your shift below.</p>}
             {(plan.benefits?.length > 0 || plan.description) && (
               <div className="mt-3 border-t border-slate-100 pt-3">
@@ -232,7 +244,7 @@ function EnrollDialog({ plan: chosen, data, onClose, onChanged }) {
               {options.cash && <MethodOption value="cash" selected={method === 'cash'} onSelect={setMethod} icon={Banknote} title="Cash" description="Send the request now and pay at the library desk. The librarian confirms it." />}
               {options.upi && <MethodOption value="upi" selected={method === 'upi'} onSelect={setMethod} icon={Smartphone} title="UPI" description="Pay the library's UPI ID, then enter the UTR and amount here. The librarian verifies it." />}
             </div>
-            {options.online && price > 0 && !shiftsMode && (
+            {options.online && finalPrice > 0 && !shiftsMode && (
               <MethodOption value="online" selected={method === 'online'} onSelect={setMethod} icon={CreditCard} title="Pay online (Razorpay)" description="Cards, UPI and net banking. The plan starts as soon as the payment gateway verifies it." />
             )}
             {!options.upi && !options.cash && !options.online && <Alert tone="warning">This library has not set up any payment method yet. Please contact the library.</Alert>}

@@ -97,11 +97,15 @@ function EnrollSheet({ plan: picked, data, onClose, onChanged, online }) {
   const chosen = (shiftOptions.data?.shifts || []).filter((s) => choice.some((c) => c.shiftId === s._id));
   const price = shiftsMode ? chosen.reduce((sum, s) => sum + (s.planPrice || 0), 0) : plan?.price || 0;
   const ready = !shiftsMode || choice.length > 0;
+  // Earned refer & earn rewards are taken off automatically (the server works out the same amount).
+  const reward = data.referralRewards;
+  const finalPrice = Math.max(0, price - (reward?.discount || 0));
+  const rewardText = reward ? [reward.discount > 0 && `${formatCurrency(Math.min(reward.discount, price || reward.discount))} off`, reward.bonusDays > 0 && `${reward.bonusDays} bonus day${reward.bonusDays === 1 ? '' : 's'} added`].filter(Boolean).join(' and ') : '';
   const shiftIds = choice.map((c) => c.shiftId).join(',');
-  const first = options.cash ? 'cash' : options.upi ? 'upi' : options.online && price > 0 && !shiftsMode ? 'online' : '';
+  const first = options.cash ? 'cash' : options.upi ? 'upi' : options.online && finalPrice > 0 && !shiftsMode ? 'online' : '';
   const [method, setMethod] = useState(first);
   const [busy, setBusy] = useState(false);
-  const upiWithUtr = Boolean(plan) && ready && method === 'upi' && price > 0;
+  const upiWithUtr = Boolean(plan) && ready && method === 'upi' && finalPrice > 0;
   const upi = useFetch(upiWithUtr ? '/me/membership/upi' : null, upiWithUtr ? { planId: plan._id, ...(shiftIds ? { shiftIds } : {}) } : null);
 
   const close = () => {
@@ -135,11 +139,11 @@ function EnrollSheet({ plan: picked, data, onClose, onChanged, online }) {
       visible={Boolean(plan)}
       onClose={close}
       title={shiftsMode ? 'Join a shift' : plan?.name || ''}
-      subtitle={plan ? `${data.library?.name || ''} · ${shiftsMode && !ready ? 'choose a shift' : formatCurrency(price)}` : ''}
+      subtitle={plan ? `${data.library?.name || ''} · ${shiftsMode && !ready ? 'choose a shift' : formatCurrency(finalPrice)}` : ''}
       footer={
         upiWithUtr ? null : (
           <Button onPress={go} loading={busy || online.busy} disabled={!method || !ready}>
-            {method === 'online' ? `Pay ${formatCurrency(price)}` : 'Send request'}
+            {method === 'online' ? `Pay ${formatCurrency(finalPrice)}` : 'Send request'}
           </Button>
         )
       }
@@ -172,6 +176,7 @@ function EnrollSheet({ plan: picked, data, onClose, onChanged, online }) {
             ))}
             {data.current ? <AppText variant="tiny">Starts right after your current plan ends ({formatDate(data.current.endDate)}).</AppText> : null}
           </View>
+          {rewardText ? <Banner tone="success" title="Referral reward applied" message={`${rewardText}${reward.discount > 0 && ready ? `. You pay ${formatCurrency(finalPrice)}.` : '.'}`} /> : null}
           {shiftsMode ? (
             shiftOptions.loading && !shiftOptions.data ? (
               <Loading label="Loading shifts" />
@@ -201,7 +206,7 @@ function EnrollSheet({ plan: picked, data, onClose, onChanged, online }) {
           <AppText variant="label">Payment method</AppText>
           {options.cash ? <MethodOption selected={method === 'cash'} onPress={() => setMethod('cash')} icon={WalletIcon} title="Cash" description="Send the request and pay at the library desk. The librarian confirms it." /> : null}
           {options.upi ? <MethodOption selected={method === 'upi'} onPress={() => setMethod('upi')} icon={QrCodeIcon} title="UPI" description="Pay the library's UPI ID, then enter the UTR and amount here. The librarian verifies it." /> : null}
-          {options.online && price > 0 && !shiftsMode ? <MethodOption selected={method === 'online'} onPress={() => setMethod('online')} icon={CreditCardIcon} title="Pay online" description="Cards, UPI and net banking through Razorpay. The plan starts once the gateway verifies the payment." /> : null}
+          {options.online && finalPrice > 0 && !shiftsMode ? <MethodOption selected={method === 'online'} onPress={() => setMethod('online')} icon={CreditCardIcon} title="Pay online" description="Cards, UPI and net banking through Razorpay. The plan starts once the gateway verifies the payment." /> : null}
           {!first ? <Banner tone="warning" message="This library has not set up a payment method yet. Please contact the library." /> : null}
           {upiWithUtr ? (
             <>
@@ -212,7 +217,7 @@ function EnrollSheet({ plan: picked, data, onClose, onChanged, online }) {
                   <UpiPayPanel upi={upi.data} />
                   <AppText variant="label">After paying, enter the UTR and amount to send your request</AppText>
                   <UtrForm
-                    amount={price}
+                    amount={finalPrice}
                     requireScreenshot={upi.data.requireScreenshot}
                     endpoint="/me/membership/request"
                     extraFields={{ planId: plan._id, method: 'upi', ...(shiftsMode ? { shifts: JSON.stringify(choice) } : {}) }}

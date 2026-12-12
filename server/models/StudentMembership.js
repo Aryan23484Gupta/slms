@@ -71,6 +71,11 @@ const studentMembershipSchema = new Schema(
       payable: Number,
       policy: String,
     },
+    // Refer & earn rewards used on this membership: rupees taken off the price and extra days added.
+    referralReward: {
+      type: new Schema({ discount: { type: Number, default: 0 }, bonusDays: { type: Number, default: 0 }, baseAmount: Number, count: Number }, { _id: false }),
+      default: undefined,
+    },
     reminderSentAt: Date,
     expiredNotifiedAt: Date,
   },

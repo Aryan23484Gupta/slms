@@ -642,7 +642,7 @@ export default function StudentProfile() {
         loading={busy}
         tone="danger"
         title="Deactivate this account?"
-        message="The student will be signed out and cannot log in or check in. If they are inside, they are checked out. History is kept."
+        message="The student will be logged out and cannot log in or check in. If they are inside, they are checked out. History is kept."
         confirmLabel="Deactivate"
         onConfirm={() => act(() => api.patch(`/students/${id}/status`, { isActive: false }))}
       />
@@ -651,7 +651,7 @@ export default function StudentProfile() {
         onClose={() => setDialog(null)}
         loading={busy}
         title="Generate a temporary password?"
-        message="The student's current password stops working and they are signed out everywhere."
+        message="The student's current password stops working and they are logged out everywhere."
         confirmLabel="Generate password"
         onConfirm={() => act(() => api.post(`/students/${id}/reset-password`), (res) => setTempPassword(res.data.tempPassword))}
       />

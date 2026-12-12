@@ -50,7 +50,7 @@ export default function Welcome() {
         </Pressable>
         <Pressable onPress={() => router.push('/admin-login')} accessibilityRole="link" hitSlop={8}>
           <AppText variant="tiny" align="center">
-            Platform admin sign in
+            Platform admin login
           </AppText>
         </Pressable>
       </View>

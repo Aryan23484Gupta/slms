@@ -12,6 +12,7 @@ import { studentAttendanceSummary } from '../services/stats.js';
 import { sendTableExport } from '../services/documents.js';
 import { deleteImage, keepRequestImages, storeRequestImage } from '../services/storage.js';
 import { listMembershipEvents } from '../services/membershipEvents.js';
+import { findReferrer, linkReferral, referralSettings } from '../services/referrals.js';
 import { parseShiftChoice } from '../services/shifts.js';
 import { idCardData, idCardPdf, memberNoFromCode, membershipCode, renderIdCardPng, rotateCardToken } from '../services/idCard.js';
 
@@ -27,6 +28,7 @@ export function studentView(s, library) {
     name: s.name,
     email: s.email,
     mobile: s.mobile,
+    referralCode: s.referralCode,
     avatar: s.avatar,
     studentId: s.studentId,
     college: s.college,
@@ -178,6 +180,8 @@ export async function createStudent(req, res) {
     if (!plan) throw ApiError.badRequest('Selected membership plan is not available');
   }
 
+  const referrer = b.referralCode && referralSettings(library).enabled ? await findReferrer(library, b.referralCode) : null;
+
   const tempPassword = b.password ? null : temporaryPassword();
   const student = await User.create({
     role: 'student',
@@ -192,6 +196,9 @@ export async function createStudent(req, res) {
     memberNo: await Counter.next(`member:${library._id}`),
     createdBy: req.user._id,
   });
+
+  // Linked before the first payment, so a paid plan below already earns the referrer's reward.
+  if (referrer) await linkReferral({ library, student, referrer, source: 'librarian' });
 
   let membership = null;
   if (plan) {

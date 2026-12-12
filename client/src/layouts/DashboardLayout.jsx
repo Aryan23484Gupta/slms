@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Mail, Menu, Moon, Phone, Sun, UserCog, X } from 'lucide-react';
+import { LogOut, Mail, Menu, Moon, Phone, Sun, UserCog } from 'lucide-react';
+import { assetUrl } from '../services/api.js';
+import { initials } from '../utils/format.js';
 import { APP_NAME } from '../utils/constants.js';
 import { useTheme } from '../utils/theme.js';
 import NotificationBell from '../components/NotificationBell.jsx';
@@ -23,12 +25,23 @@ function LibraryStatusBanner({ library }) {
   );
 }
 
-/** Avatar + name in the top bar; opens the profile/settings page. */
+/** Library logo (or its initials) - librarians show this instead of a personal photo. */
+function LibraryLogo({ library, size = 'size-10' }) {
+  const url = assetUrl(library?.logo);
+  if (url) return <img src={url} alt={library?.name || 'Library logo'} className={`${size} shrink-0 rounded-full object-cover ring-1 ring-slate-200`} />;
+  return (
+    <span className={`${size} inline-flex shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-semibold text-primary ring-1 ring-blue-100`} aria-hidden>
+      {initials(library?.name) || 'L'}
+    </span>
+  );
+}
+
+/** Avatar (librarians: library logo) + name in the top bar; opens the profile/settings page. */
 function UserChip({ profilePath }) {
-  const { user } = useAuth();
+  const { user, library } = useAuth();
   const body = (
     <>
-      <Avatar src={user?.avatar} name={user?.name} size="sm" />
+      {user?.role === 'librarian' && library ? <LibraryLogo library={library} size="size-8" /> : <Avatar src={user?.avatar} name={user?.name} size="sm" />}
       <span className="max-w-28 truncate text-sm font-medium text-slate-700 sm:max-w-40">{user?.name}</span>
     </>
   );
@@ -100,6 +113,9 @@ export default function DashboardLayout({ nav, notificationsPath, profilePath, s
   }, [mobileOpen]);
 
   const [theme, setTheme] = useTheme();
+  const isLibrarian = user?.role === 'librarian' && Boolean(library);
+  // Librarians: the library (logo + name) comes first, the owner's name under it.
+  const headline = isLibrarian ? library.name : user?.name;
   const activeKey = activeItemKey(nav, location);
   const title = library?.name || APP_NAME;
 
@@ -111,21 +127,33 @@ export default function DashboardLayout({ nav, notificationsPath, profilePath, s
   return (
     <div className="min-h-screen overflow-x-hidden lg:pl-72">
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col ${t.aside} shadow-2xl transition-transform duration-300 ease-out lg:translate-x-0 lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col ${t.aside} shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform motion-reduce:transition-none lg:translate-x-0 lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
         aria-label="Main navigation"
       >
-        <button type="button" className={`absolute top-3 right-3 rounded-lg p-1.5 lg:hidden ${t.close}`} onClick={() => setMobileOpen(false)} aria-label="Close menu">
-          <X className="size-5" />
+        {/* Theme switch: one icon in the corner (moon = switch to dark, sun = switch to light). */}
+        <button
+          type="button"
+          className={`absolute top-3 right-3 rounded-lg p-1.5 transition-colors ${t.close}`}
+          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+        >
+          {theme === 'dark' ? <Sun className="size-5" /> : <Moon className="size-5" />}
         </button>
         <div className={`border-b px-5 pt-6 pb-5 ${t.divider}`}>
           <div className="flex items-center gap-3 pr-8">
             <span className={`rounded-full ring-2 ring-primary/70 ring-offset-2 ${t.ringOffset}`}>
-              <Avatar src={user?.avatar} name={user?.name} size="md" />
+              {isLibrarian ? <LibraryLogo library={library} /> : <Avatar src={user?.avatar} name={user?.name} size="md" />}
             </span>
             <div className="min-w-0">
-              <p className={`truncate text-sm font-semibold ${t.name}`} title={user?.name}>
-                {user?.name}
+              <p className={`truncate text-sm font-semibold ${t.name}`} title={headline}>
+                {headline}
               </p>
+              {isLibrarian && user?.name && (
+                <p className={`truncate text-xs font-medium ${t.meta}`} title={user.name}>
+                  {user.name}
+                </p>
+              )}
               {user?.email && (
                 <p className={`flex items-center gap-1.5 truncate text-xs ${t.meta}`} title={user.email}>
                   <Mail className="size-3.5 shrink-0" aria-hidden />
@@ -145,7 +173,7 @@ export default function DashboardLayout({ nav, notificationsPath, profilePath, s
               <UserCog className="size-4" aria-hidden /> Profile & settings
             </Link>
           )}
-          {library && (
+          {library && !isLibrarian && (
             <p className={`mt-3 truncate text-[11px] ${t.faint}`} title={library.name}>
               {library.name}
               {library.libraryId ? ` · ${library.libraryId}` : ''}
@@ -168,27 +196,7 @@ export default function DashboardLayout({ nav, notificationsPath, profilePath, s
             );
           })}
         </nav>
-        <div className={`space-y-1 border-t p-3 ${t.divider}`}>
-          <div className="flex items-center justify-between gap-2 px-3 py-1.5">
-            <span className={`text-xs font-medium ${t.meta}`}>Theme</span>
-            <div className={`flex rounded-lg border p-0.5 ${t.divider}`} role="radiogroup" aria-label="Theme">
-              {[
-                { key: 'light', label: 'Light', icon: Sun },
-                { key: 'dark', label: 'Dark', icon: Moon },
-              ].map((o) => (
-                <button
-                  key={o.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={theme === o.key}
-                  onClick={() => setTheme(o.key)}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${theme === o.key ? 'bg-primary text-white' : t.item}`}
-                >
-                  <o.icon className="size-3.5" aria-hidden /> {o.label}
-                </button>
-              ))}
-            </div>
-          </div>
+        <div className="p-3">
           <button type="button" onClick={logout} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${t.logout}`}>
             <LogOut className="size-5" strokeWidth={1.75} /> Logout
           </button>

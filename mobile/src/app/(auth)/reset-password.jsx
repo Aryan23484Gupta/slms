@@ -50,8 +50,8 @@ export default function ResetPassword() {
         <EmptyState
           icon={CircleCheckIcon}
           title="Password updated"
-          message="Your password has been changed and you have been signed out of other devices."
-          action={<Button onPress={() => router.replace(signInRoute)}>Go to sign in</Button>}
+          message="Your password has been changed and you have been logged out of other devices."
+          action={<Button onPress={() => router.replace(signInRoute)}>Go to login</Button>}
         />
       </Screen>
     );

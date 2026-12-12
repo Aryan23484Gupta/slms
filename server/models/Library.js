@@ -108,6 +108,14 @@ const librarySchema = new Schema(
       freeShifts: { type: [{ type: Schema.Types.ObjectId, ref: 'Shift' }], default: undefined },
     },
 
+    // Refer & earn: when a student's friend joins with their code and pays for a first membership, the
+    // student gets bonus days or a discount (rupees) on their next renewal. Off until the owner turns it on.
+    referralSettings: {
+      enabled: { type: Boolean, default: false },
+      rewardType: { type: String, enum: ['days', 'discount'], default: 'days' },
+      rewardValue: { type: Number, default: 7, min: 0, max: 100_000 },
+    },
+
     // Payment options shown to students. The UPI ID is the library's own (never hardcoded in the apps).
     paymentSettings: {
       acceptCash: { type: Boolean, default: true },

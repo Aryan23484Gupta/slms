@@ -43,7 +43,7 @@ export default function LibraryDetails() {
       </Screen>
       <View style={[styles.actions, { paddingBottom: insets.bottom + 12 }]}>
         <Button variant={canJoin ? 'secondary' : 'primary'} onPress={() => choose('/student-login')} style={styles.flex}>
-          Sign in
+          Login
         </Button>
         {canJoin ? (
           <Button onPress={() => choose('/student-signup')} style={styles.flex}>

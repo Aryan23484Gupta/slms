@@ -41,6 +41,7 @@ export const studentSignupRules = [
   mobileField(),
   optionalText('studentId', 'Student ID', 50),
   optionalText('college', 'College/University', 150),
+  optionalText('referralCode', 'Referral code', 20),
   passwordField(),
   confirmPasswordField(),
 ];

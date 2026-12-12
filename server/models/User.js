@@ -23,6 +23,9 @@ const userSchema = new Schema(
     studentId: { type: String, trim: true, maxlength: 50 },
     college: { type: String, trim: true, maxlength: 150 },
     memberNo: { type: Number },
+    // Refer & earn: the student's own code to share, and the student whose code they joined with.
+    referralCode: { type: String, trim: true, uppercase: true },
+    referredBy: { type: Schema.Types.ObjectId, ref: 'User' },
     notes: { type: String, trim: true, maxlength: 1000 },
     qrVersion: { type: Number, default: 1 },
     // Random token printed in the ID card QR code. It reveals nothing by itself; the public verify
@@ -88,6 +91,7 @@ userSchema.index({ library: 1, role: 1, 'membership.status': 1, 'membership.endD
 userSchema.index({ 'pushTokens.token': 1 }, { sparse: true });
 userSchema.index({ cardToken: 1 }, { unique: true, partialFilterExpression: { cardToken: { $type: 'string' } } });
 userSchema.index({ library: 1, role: 1, 'enrollment.status': 1 });
+userSchema.index({ library: 1, referralCode: 1 }, { unique: true, partialFilterExpression: { referralCode: { $type: 'string' } } });
 
 userSchema.pre('save', async function hashPassword() {
   if (!this.isModified('password')) return;
@@ -113,6 +117,8 @@ userSchema.set('toJSON', {
       delete ret.membership;
       delete ret.memberNo;
       delete ret.enrollment;
+      delete ret.referralCode;
+      delete ret.referredBy;
     }
     return ret;
   },

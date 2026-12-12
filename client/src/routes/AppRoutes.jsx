@@ -11,18 +11,14 @@ import {
   CalendarClock,
   Clock,
   CreditCard,
-  DoorOpen,
-  Hourglass,
-  House,
+  Gift,
+  History,
   IdCard,
   Lock,
   Megaphone,
-  ScanLine,
   Settings,
-  ShieldCheck,
-  UserCheck,
   UserRound,
-  Users,
+  Wallet,
 } from 'lucide-react';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import AuthLayout, { GuestOnly } from '../layouts/AuthLayout.jsx';
@@ -56,10 +52,12 @@ const Lockers = page(() => import('../pages/librarian/Lockers.jsx'));
 const Memberships = page(() => import('../pages/librarian/Memberships.jsx'));
 const Payments = page(() => import('../pages/librarian/Payments.jsx'));
 const Revenue = page(() => import('../pages/librarian/Revenue.jsx'));
+const Expenses = page(() => import('../pages/librarian/Expenses.jsx'));
 const PaymentVerification = page(() => import('../pages/librarian/PaymentVerification.jsx'));
 const Reports = page(() => import('../pages/librarian/Reports.jsx'));
 const Announcements = page(() => import('../pages/librarian/Announcements.jsx'));
 const LibrarySettings = page(() => import('../pages/librarian/Settings.jsx'));
+const LibrarianReferrals = page(() => import('../pages/librarian/Referrals.jsx'));
 
 const StudentDashboard = page(() => import('../pages/student/Dashboard.jsx'));
 const StudentProfilePage = page(() => import('../pages/student/Profile.jsx'));
@@ -71,45 +69,36 @@ const StudentLocker = page(() => import('../pages/student/Locker.jsx'));
 const StudentPayments = page(() => import('../pages/student/Payments.jsx'));
 const StudentLibrary = page(() => import('../pages/student/LibraryInfo.jsx'));
 const StudentIdCard = page(() => import('../pages/student/IdCard.jsx'));
+const StudentReferrals = page(() => import('../pages/student/Referrals.jsx'));
 
 const AdminLibraries = page(() => import('../pages/admin/Libraries.jsx'));
 const Notifications = page(() => import('../pages/shared/Notifications.jsx'));
 const Account = page(() => import('../pages/shared/Account.jsx'));
 
-// Sidebar order: daily work first, then the rest of the existing pages.
-// Free Locker is its own item (the existing lockers page), directly below Active Members.
+// Sidebar keeps only pages the dashboard does not already open (cards, Check-in desk button, header title, bell).
 const LIBRARIAN_NAV = [
-  { to: '/librarian/dashboard', label: 'Home', icon: House, end: true },
-  { to: '/librarian/attendance', label: 'Scan QR', icon: ScanLine },
-  { to: '/librarian/attendance?view=inside', label: 'Inside', icon: DoorOpen },
-  { to: '/librarian/students', label: 'Students', icon: Users },
-  { to: '/librarian/students?membership=active', label: 'Active Members', icon: UserCheck },
-  { to: '/librarian/lockers', label: 'Free Locker', icon: Lock },
   { to: '/librarian/memberships', label: 'Memberships & Payments', icon: IdCard },
-  { to: '/librarian/memberships?tab=requests', label: 'Pending Applications', icon: Hourglass },
-  { to: '/librarian/notifications', label: 'Notifications', icon: Bell },
   { to: '/librarian/payments', label: 'Payments', icon: CreditCard, end: true, match: ['/librarian/revenue'] },
-  { to: '/librarian/payments/verification', label: 'Payment verification', icon: ShieldCheck },
-  { to: '/librarian/seats', label: 'Seats', icon: Armchair },
+  { to: '/librarian/expenses', label: 'Expenses & Profit', icon: Wallet },
   { to: '/librarian/shifts', label: 'Shift Management', icon: CalendarClock },
   { to: '/librarian/verify', label: 'Verify ID card', icon: BadgeCheck },
   { to: '/librarian/reports', label: 'Reports', icon: BarChart3 },
   { to: '/librarian/announcements', label: 'Announcements', icon: Megaphone },
+  { to: '/librarian/referrals', label: 'Refer & earn', icon: Gift },
   { to: '/librarian/settings', label: 'Settings', icon: Settings },
 ];
 
+// Student sidebar order as requested: seat, locker, payments, membership history, library info, then the rest.
 const STUDENT_NAV = [
-  { to: '/student/dashboard', label: 'Home', icon: House },
-  { to: '/student/profile', label: 'My Profile', icon: UserRound },
-  { to: '/student/membership', label: 'My Membership', icon: IdCard },
-  { to: '/student/id-card', label: 'ID card', icon: IdCard },
+  { to: '/student/seat', label: 'My seat', icon: Armchair },
+  { to: '/student/locker', label: 'Locker', icon: Lock },
+  { to: '/student/payments', label: 'Payments & receipts', icon: CreditCard },
+  { to: '/student/membership', label: 'Membership history', icon: History },
+  { to: '/student/referrals', label: 'Refer & earn', icon: Gift },
+  { to: '/student/library', label: 'Library info', icon: BookOpenCheck },
   { to: '/student/attendance', label: 'Attendance History', icon: CalendarCheck },
   { to: '/student/study-hours', label: 'Study Hours', icon: Clock },
-  { to: '/student/seat', label: 'Seat Information', icon: Armchair },
-  { to: '/student/locker', label: 'Locker', icon: Lock },
-  { to: '/student/payments', label: 'Payment History', icon: CreditCard },
-  { to: '/student/notifications', label: 'Notifications', icon: Bell },
-  { to: '/student/library', label: 'Library Details', icon: BookOpenCheck },
+  { to: '/student/profile', label: 'My Profile', icon: UserRound },
 ];
 
 const ADMIN_NAV = [
@@ -143,7 +132,7 @@ export default function AppRoutes() {
           <Route path="libraries/:id" element={<LibraryDetails />} />
         </Route>
 
-        {/* ID card QR links (".../verify/<token>") open the librarian-only check after sign-in. */}
+        {/* ID card QR links (".../verify/<token>") open the librarian-only check after login. */}
         <Route path="verify" element={<ProtectedRoute roles={['librarian']}><VerifyRedirect /></ProtectedRoute>} />
         <Route path="verify/:token" element={<ProtectedRoute roles={['librarian']}><VerifyRedirect /></ProtectedRoute>} />
 
@@ -177,10 +166,12 @@ export default function AppRoutes() {
           <Route path="payments" element={<Payments />} />
           <Route path="payments/verification" element={<PaymentVerification />} />
           <Route path="revenue" element={<Revenue />} />
+          <Route path="expenses" element={<Expenses />} />
           <Route path="verify" element={<VerifyCard />} />
           <Route path="verify/:token" element={<VerifyCard />} />
           <Route path="reports" element={<Reports />} />
           <Route path="announcements" element={<Announcements />} />
+          <Route path="referrals" element={<LibrarianReferrals />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="settings" element={<LibrarySettings />} />
         </Route>
@@ -202,6 +193,7 @@ export default function AppRoutes() {
           <Route path="study-hours" element={<StudentStudyHours />} />
           <Route path="seat" element={<StudentSeat />} />
           <Route path="locker" element={<StudentLocker />} />
+          <Route path="referrals" element={<StudentReferrals />} />
           <Route path="payments" element={<StudentPayments />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="library" element={<StudentLibrary />} />

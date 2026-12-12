@@ -34,6 +34,7 @@ export const createStudentRules = [
   optionalId('seatId', 'seat'),
   dayKeyBody('startDate', 'Start date'),
   body('shifts').optional({ values: 'null' }).isArray({ max: 10 }).withMessage('Shifts must be a list'),
+  optionalText('referralCode', 'Referral code', 20),
 ];
 
 export const updateStudentRules = [

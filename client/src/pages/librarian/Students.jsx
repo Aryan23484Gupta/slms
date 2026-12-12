@@ -46,7 +46,7 @@ const ENROLLMENT_FILTERS = [
   { value: 'all', label: 'Current and removed' },
 ];
 
-const BLANK = { name: '', email: '', mobile: '', studentId: '', college: '', notes: '', password: '', assignPlan: false, planId: '', startDate: todayKey(), amount: '', paymentMethod: 'cash', paymentStatus: 'paid', paymentReference: '' };
+const BLANK = { name: '', email: '', mobile: '', studentId: '', college: '', notes: '', password: '', referralCode: '', assignPlan: false, planId: '', startDate: todayKey(), amount: '', paymentMethod: 'cash', paymentStatus: 'paid', paymentReference: '' };
 
 function AddStudentDialog({ open, onClose, onCreated }) {
   const toast = useToast();
@@ -94,6 +94,7 @@ function AddStudentDialog({ open, onClose, onCreated }) {
         college: form.college || undefined,
         notes: form.notes || undefined,
         password: form.password || undefined,
+        referralCode: form.referralCode.trim() || undefined,
         ...(form.assignPlan && !shiftsEnabled
           ? { planId: form.planId, startDate: form.startDate, amount: Number(form.amount), paymentMethod: form.paymentMethod, paymentStatus: form.paymentStatus, paymentReference: form.paymentReference || undefined }
           : {}),
@@ -135,6 +136,7 @@ function AddStudentDialog({ open, onClose, onCreated }) {
           <Input label="Student ID (optional)" value={form.studentId} onChange={(e) => set('studentId', e.target.value)} error={errors.studentId} maxLength={50} />
           <Input label="College / University (optional)" value={form.college} onChange={(e) => set('college', e.target.value)} maxLength={150} />
           <PasswordInput label="Password (optional)" value={form.password} onChange={(e) => set('password', e.target.value)} error={errors.password} hint="Leave empty to generate a temporary password" autoComplete="new-password" />
+          <Input label="Referral code (optional)" value={form.referralCode} onChange={(e) => set('referralCode', e.target.value.toUpperCase())} error={errors.referralCode} maxLength={20} hint="Code of the student who brought them, if Refer & earn is on" />
         </div>
         <Textarea label="Notes (optional)" value={form.notes} onChange={(e) => set('notes', e.target.value)} rows={2} maxLength={1000} />
         {shiftsEnabled ? (

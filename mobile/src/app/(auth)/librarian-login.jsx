@@ -27,7 +27,7 @@ export default function LibrarianLogin() {
       await signIn(data.data);
     } catch (err) {
       setErrors(getFieldErrors(err));
-      setMessage(getErrorMessage(err, 'Could not sign in. Please try again.'));
+      setMessage(getErrorMessage(err, 'Could not log in. Please try again.'));
       setBusy(false);
     }
   };
@@ -39,7 +39,7 @@ export default function LibrarianLogin() {
           <ScanLineIcon color={colors.primary} size={22} />
         </View>
         <AppText variant="small" style={styles.flex}>
-          Sign in with the account you used to register your library.
+          Log in with the account you used to register your library.
         </AppText>
       </View>
       {message ? <Banner tone="danger" message={message} /> : null}
@@ -71,7 +71,7 @@ export default function LibrarianLogin() {
           </AppText>
         </Pressable>
         <Button onPress={submit} loading={busy} size="lg">
-          Sign in
+          Login
         </Button>
       </View>
       <Pressable onPress={() => router.push('/librarian-signup')} accessibilityRole="link" style={styles.register}>

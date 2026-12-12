@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CreditCard, IndianRupee, Search, Users } from 'lucide-react';
+import { ArrowLeft, CreditCard, IndianRupee, Search, Users, Wallet } from 'lucide-react';
 import { useFetch } from '../../hooks/useFetch.js';
 import { Avatar, Button, Card, EmptyState, ErrorState, Input, PageHeader, StatCard, StatusBadge } from '../../components/ui/index.js';
 import { capitalize, formatCurrency, formatDate, formatDateTime, paymentDisplayStatus } from '../../utils/format.js';
@@ -100,9 +100,14 @@ export default function Revenue() {
         title="Total revenue"
         description="Money received from each student, all time, after refunds"
         actions={
-          <Button as={Link} to="/librarian/dashboard" variant="secondary" icon={ArrowLeft}>
-            Dashboard
-          </Button>
+          <>
+            <Button as={Link} to="/librarian/dashboard" variant="secondary" icon={ArrowLeft}>
+              Dashboard
+            </Button>
+            <Button as={Link} to="/librarian/expenses" variant="secondary" icon={Wallet}>
+              Expenses & profit
+            </Button>
+          </>
         }
       />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3">

@@ -83,7 +83,7 @@ export default function LibrarianSignup() {
         <>
           Already registered?{' '}
           <Link to="/librarian/login" className="font-medium text-primary hover:underline">
-            Log in
+            Login
           </Link>
         </>
       }

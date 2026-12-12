@@ -1,7 +1,9 @@
+import mongoose from 'mongoose';
 import { Locker, MembershipPlan, StudentMembership, User, Payment, Seat, SeatReservation } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { DAY_MS, addDaysKey, dateKey, diffDaysKey, endOfDay, formatDate, startOfDay } from '../utils/dates.js';
 import { createPayment, markPaymentPaid } from './payments.js';
+import { claimReferralRewards, releaseReferralRewards } from './referrals.js';
 import { releaseReservationIfUnused, reserveSeatForMembership } from './seats.js';
 import { notify, notifyLibrarians } from './notifications.js';
 import { recordMembershipEvent } from './membershipEvents.js';
@@ -165,13 +167,28 @@ export async function createMembership({
   const now = new Date();
   const tz = library.timezone;
   const key = startKey || (await nextStartKey(student._id, tz, now));
-  const { startDate, endDate } = membershipWindow(key, plan.durationDays, tz);
   const selections = await resolveShiftSelection(library, shiftChoice, { allowInactive: carryInactive });
   assertShiftForDuration(plan, selections);
   const shiftPrice = selections.length ? priceForShifts(selections.map((s) => s.shift), plan.durationDays, planDiscount(plan)).total : null;
-  const price = amount ?? shiftPrice ?? plan.price;
+  const basePrice = amount ?? shiftPrice ?? plan.price;
+  // Refer & earn rewards are used on the student's next plan (a new plan or a renewal, not a plan change).
+  const membershipId = new mongoose.Types.ObjectId();
+  const reward = ['new', 'renewal'].includes(type) ? await claimReferralRewards({ studentId: student._id, membershipId, price: basePrice }) : null;
+  try {
+    return await buildMembership({ library, student, plan, type, key, basePrice, reward, membershipId, selections, shiftPrice, payment, actor, notes, seatId, previousMembership, deferUntilPaid, startKey, now, tz });
+  } catch (err) {
+    if (reward) await releaseReferralRewards(membershipId);
+    throw err;
+  }
+}
+
+async function buildMembership({ library, student, plan, type, key, basePrice, reward, membershipId, selections, shiftPrice, payment, actor, notes, seatId, previousMembership, deferUntilPaid, startKey, now, tz }) {
+  const price = round2(basePrice - (reward?.discount || 0));
+  const { startDate, endDate } = membershipWindow(key, plan.durationDays + (reward?.bonusDays || 0), tz);
 
   const membership = new StudentMembership({
+    _id: membershipId,
+    referralReward: reward || undefined,
     library: library._id,
     student: student._id,
     plan: plan._id,
@@ -470,6 +487,8 @@ export async function cancelMembership(membership, { library, reason, actor, typ
   );
   if (!updated) throw ApiError.conflict('This membership was changed by someone else. Please refresh.');
   if (membership.payment) await Payment.updateOne({ _id: membership.payment, status: 'pending' }, { $set: { status: 'cancelled' } });
+  // Referral rewards used on a plan that never started go back to the student for the next one.
+  if (['pending', 'upcoming'].includes(status) && updated.referralReward?.count) await releaseReferralRewards(membership._id);
   await releaseMembershipShifts(membership._id, reason || 'Membership cancelled');
   await releaseReservationIfUnused({ libraryId: library._id, studentId: membership.student });
   await syncStudentMembership(membership.student, now);
@@ -691,15 +710,29 @@ export async function createMembershipRequest({ library, student, plan, method, 
 
   const now = new Date();
   const tz = library.timezone;
-  const { startDate, endDate } = membershipWindow(await nextStartKey(student._id, tz, now), plan.durationDays, tz);
+  const membershipId = new mongoose.Types.ObjectId();
+  const reward = await claimReferralRewards({ studentId: student._id, membershipId, price: quote.price });
+  try {
+    return await buildMembershipRequest({ library, student, plan, method, gateway, utrIncluded, quote, reward, membershipId, now, tz });
+  } catch (err) {
+    if (reward) await releaseReferralRewards(membershipId);
+    throw err;
+  }
+}
+
+async function buildMembershipRequest({ library, student, plan, method, gateway, utrIncluded, quote, reward, membershipId, now, tz }) {
+  const price = round2(quote.price - (reward?.discount || 0));
+  const { startDate, endDate } = membershipWindow(await nextStartKey(student._id, tz, now), plan.durationDays + (reward?.bonusDays || 0), tz);
   const hasHistory = await StudentMembership.exists({ student: student._id, status: { $ne: 'pending' } });
   const current = await StudentMembership.findOne({ student: student._id, status: { $in: ['active', 'upcoming'] }, endDate: { $gte: now } }).sort({ endDate: -1 }).lean();
 
   const membership = new StudentMembership({
+    _id: membershipId,
+    referralReward: reward || undefined,
     library: library._id,
     student: student._id,
     plan: plan._id,
-    planSnapshot: { ...planSnapshot(plan), ...(quote.selections.length ? { price } : {}) },
+    planSnapshot: { ...planSnapshot(plan), ...(quote.selections.length ? { price: quote.price } : {}) },
     startDate,
     endDate,
     status: 'pending',
@@ -784,7 +817,7 @@ export async function activatePendingMembership(membershipId, { library, seatId 
     const requested = dateKey(membership.requestedStartDate, tz);
     if (requested > startKey) startKey = requested;
   }
-  const { startDate, endDate } = membershipWindow(startKey, membership.planSnapshot.durationDays, tz);
+  const { startDate, endDate } = membershipWindow(startKey, membership.planSnapshot.durationDays + (membership.referralReward?.bonusDays || 0), tz);
   const updated = await StudentMembership.findOneAndUpdate(
     { _id: membership._id, status: 'pending' },
     { $set: { startDate, endDate, status: effectiveStatus({ status: 'active', startDate, endDate }, now), activatedAt: now } },

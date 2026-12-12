@@ -14,6 +14,7 @@ import { purchasablePlanFilter } from '../services/libraries.js';
 import { buildQrPayload, qrDataUrl } from '../services/qr.js';
 import { studentAttendanceSummary } from '../services/stats.js';
 import { isRazorpayEnabled } from '../services/razorpay.js';
+import { linkReferral, previewReferralRewards, studentReferralOverview } from '../services/referrals.js';
 
 const round1 = (n) => Math.round((n || 0) * 10) / 10;
 
@@ -119,7 +120,14 @@ export async function myMembership(req, res) {
     shiftsEnabled: await libraryHasShifts(req.library._id),
     allowMultipleShifts: Boolean(req.library.settings?.allowMultipleShifts),
     shiftRequests: await ShiftChangeRequest.find({ student: student._id }).sort({ createdAt: -1 }).limit(10).select('-reviewedBy').lean(),
+    // Earned refer & earn rewards, taken off the next plan automatically (discount = total rupees available).
+    referralRewards: await referralRewardsAvailable(student._id),
   });
+}
+
+async function referralRewardsAvailable(studentId) {
+  const r = await previewReferralRewards(studentId, Number.MAX_SAFE_INTEGER);
+  return r.count ? { count: r.count, discount: r.discount, bonusDays: r.bonusDays } : null;
 }
 
 /** Final price of a plan with the selected shifts (?planId&shiftIds=a,b). */
@@ -127,7 +135,16 @@ export async function myMembershipQuote(req, res) {
   const plan = await MembershipPlan.findOne({ _id: req.query.planId, ...purchasablePlanFilter(req.library._id) });
   if (!plan) throw ApiError.badRequest('This plan is not available');
   const quote = await quoteMembership(req.library, plan, parseShiftChoice({ shiftIds: req.query.shiftIds || '' }));
-  return sendSuccess(res, { planId: plan._id, planName: plan.name, durationDays: plan.durationDays, price: quote.price, parts: quote.parts });
+  const reward = await previewReferralRewards(req.user._id, quote.price);
+  return sendSuccess(res, {
+    planId: plan._id,
+    planName: plan.name,
+    durationDays: plan.durationDays,
+    price: Math.max(0, quote.price - reward.discount),
+    basePrice: quote.price,
+    parts: quote.parts,
+    referral: reward.count ? { discount: reward.discount, bonusDays: reward.bonusDays, count: reward.count } : null,
+  });
 }
 
 /** Library UPI ID, payee, exact plan amount, UPI link and QR, shown in the request form before sending it. */
@@ -136,7 +153,8 @@ export async function myPlanUpiDetails(req, res) {
   if (!plan) throw ApiError.badRequest('This plan is not available');
   if (!studentPaymentOptions(req.library).upi) throw ApiError.badRequest('This library does not accept UPI payments right now.', { code: 'UPI_NOT_CONFIGURED' });
   const quote = await quoteMembership(req.library, plan, parseShiftChoice({ shiftIds: req.query.shiftIds || '' }));
-  return sendSuccess(res, await upiPlanDetails(req.library, req.user, plan, quote.price));
+  const reward = await previewReferralRewards(req.user._id, quote.price);
+  return sendSuccess(res, await upiPlanDetails(req.library, req.user, plan, Math.max(0, quote.price - reward.discount)));
 }
 
 /**
@@ -150,7 +168,9 @@ export async function requestMembership(req, res) {
   const method = req.body.method;
   const shiftChoice = parseShiftChoice(req.body);
   // The price comes from the server (plan + selected shifts), never from the client.
-  const { price } = await quoteMembership(req.library, plan, shiftChoice);
+  const quote = await quoteMembership(req.library, plan, shiftChoice);
+  // Earned referral rewards are taken off automatically, so the UPI amount must match the reduced price.
+  const price = Math.max(0, quote.price - (await previewReferralRewards(req.user._id, quote.price)).discount);
   const withUtr = method === 'upi' && price > 0;
   const screenshot = req.file ? privateFileKey('payments', req.file) : undefined;
   let utrInput;
@@ -331,4 +351,15 @@ export async function myPayments(req, res) {
     Payment.aggregate([{ $match: { ...filter, status: 'pending' } }, { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
   ]);
   return sendPaginated(res, items, { page, limit, total }, { summary: { pendingCount: pending[0]?.count || 0, pendingAmount: pending[0]?.amount || 0 } });
+}
+
+/** Refer & earn: the student's code, rewards and friends who joined with it. */
+export async function myReferrals(req, res) {
+  return sendSuccess(res, await studentReferralOverview(req.library, req.user));
+}
+
+/** Adds a friend's referral code after signing up (only before the first membership payment). */
+export async function applyReferralCode(req, res) {
+  await linkReferral({ library: req.library, student: req.user, code: req.body.code });
+  return sendSuccess(res, await studentReferralOverview(req.library, req.user), 'Referral code added');
 }

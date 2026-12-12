@@ -91,7 +91,7 @@ export default function LibrarianSignup() {
         <AppText variant="small" align="center">
           Already registered?{' '}
           <AppText variant="small" weight="600" color={colors.primary}>
-            Sign in
+            Login
           </AppText>
         </AppText>
       </Pressable>

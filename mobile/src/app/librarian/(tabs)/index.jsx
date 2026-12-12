@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
 import { useFetch } from '../../../hooks/useFetch';
 import { colors } from '../../../theme';
 import { formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus } from '../../../lib/format';
-import { ArmchairIcon, ChevronRightIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, LockIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UserPlusIcon, UsersIcon, WalletIcon } from '../../../components/icons';
+import { ArmchairIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, LockIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UserPlusIcon, UsersIcon, WalletIcon } from '../../../components/icons';
 import { BarChart } from '../../../components/BarChart';
 import { LibraryStatusBanner } from '../../../components/LibraryStatusBanner';
 import { AppText, Avatar, Banner, Button, Card, EmptyState, ErrorState, IconButton, Screen, Stat, StatGrid, StatusBadge } from '../../../components/ui';
@@ -15,7 +15,7 @@ const RECENT_LIMIT = 3;
 const recent = (list) => (list || []).slice(0, RECENT_LIMIT);
 
 export default function LibrarianHome() {
-  const { user, library } = useAuth();
+  const { library } = useAuth();
   const navigation = useNavigation();
   const { data: d, error, refresh, refreshing } = useFetch('/reports/dashboard', null, { refetchOnFocus: true });
   // Free locker count: the same overview the Lockers screen uses.
@@ -37,18 +37,6 @@ export default function LibrarianHome() {
 
   return (
     <Screen tabs onRefresh={refreshAll} refreshing={refreshing}>
-      <Pressable onPress={() => router.push('/librarian/profile')} style={({ pressed }) => [styles.me, pressed && styles.mePressed]} accessibilityRole="button" accessibilityLabel="Open profile" testID="home-profile">
-        <Avatar uri={user?.avatar} name={user?.name} size={40} />
-        <View style={styles.flex}>
-          <AppText variant="subheading" numberOfLines={1}>
-            {user?.name}
-          </AppText>
-          <AppText variant="small" numberOfLines={1}>
-            Profile & settings
-          </AppText>
-        </View>
-        <ChevronRightIcon color={colors.faint} size={18} />
-      </Pressable>
       <LibraryStatusBanner />
       {error && !d ? <ErrorState message={error} onRetry={refresh} /> : null}
 
@@ -202,8 +190,6 @@ export default function LibrarianHome() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  me: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4, paddingHorizontal: 4, borderRadius: 12 },
-  mePressed: { backgroundColor: colors.divider },
   quick: { flexDirection: 'row', gap: 10 },
   payRight: { alignItems: 'flex-end', gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },

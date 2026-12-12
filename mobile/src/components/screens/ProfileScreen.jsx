@@ -21,6 +21,7 @@ export function ProfileScreen() {
   const toast = useToast();
   const config = usePublicConfig();
   const student = user?.role === 'student';
+  const librarian = user?.role === 'librarian';
   const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '', mobile: user?.mobile || '', college: user?.college || '', studentId: user?.studentId || '' });
   const [prefs, setPrefs] = useState({ email: user?.notificationPrefs?.email !== false, sms: user?.notificationPrefs?.sms !== false, push: user?.notificationPrefs?.push !== false });
   const [errors, setErrors] = useState({});
@@ -53,23 +54,28 @@ export function ProfileScreen() {
 
   return (
     <Screen keyboard>
-      <Pressable onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={user?.avatar ? 'Change profile photo' : 'Add a profile photo'} style={styles.photo}>
-        <Avatar uri={user?.avatar} name={user?.name} size={72} />
-        <AppText variant="small" weight="600" color={colors.primary}>
-          {user?.avatar ? 'Change photo' : 'Add photo'}
-        </AppText>
-      </Pressable>
-      <ImageUploadSheet
-        visible={photoOpen}
-        onClose={() => setPhotoOpen(false)}
-        title="Profile photo"
-        uploadUrl="/auth/me/avatar"
-        removeUrl="/auth/me/avatar"
-        field="avatar"
-        currentUri={user?.avatar}
-        name={user?.name}
-        onDone={(data) => updateUser({ avatar: data?.user?.avatar || null })}
-      />
+      {/* Librarians represent their library: only the library logo is uploaded (Library settings). */}
+      {!librarian ? (
+        <>
+          <Pressable onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={user?.avatar ? 'Change profile photo' : 'Add a profile photo'} style={styles.photo}>
+            <Avatar uri={user?.avatar} name={user?.name} size={72} />
+            <AppText variant="small" weight="600" color={colors.primary}>
+              {user?.avatar ? 'Change photo' : 'Add photo'}
+            </AppText>
+          </Pressable>
+          <ImageUploadSheet
+            visible={photoOpen}
+            onClose={() => setPhotoOpen(false)}
+            title="Profile photo"
+            uploadUrl="/auth/me/avatar"
+            removeUrl="/auth/me/avatar"
+            field="avatar"
+            currentUri={user?.avatar}
+            name={user?.name}
+            onDone={(data) => updateUser({ avatar: data?.user?.avatar || null })}
+          />
+        </>
+      ) : null}
       <Card>
         <View style={styles.form}>
           <TextField label="Name" value={form.name} onChangeText={set('name')} error={errors.name} autoComplete="name" />

@@ -21,7 +21,7 @@ Roles: **Public**, **Admin**, **Librarian** (`L`), **Student** (`S`).
 |---|---|---|---|
 | POST | `/auth/librarian/signup` | Public | **multipart/form-data**: `name, email, mobile, password, confirmPassword, libraryName, libraryDescription?, libraryAddress, stateId, cityId, pincode, libraryContact, logo? (image)`. Creates the library (status `pending`, unique `libraryId` + `code`) and the librarian. Returns `{ token, user, library }`. Rate limited. |
 | POST | `/auth/librarian/login` | Public | `{ identifier (email or mobile), password }` → `{ token, user, library }`. Failed attempts rate limited. |
-| POST | `/auth/student/signup` | Public | **multipart**: `libraryId, name, email, mobile, studentId?, college?, password, confirmPassword, photo?`. Library must be approved, active and accept online registration. Accounts are per library. |
+| POST | `/auth/student/signup` | Public | **multipart**: `libraryId, name, email, mobile, studentId?, college?, referralCode?, password, confirmPassword, photo?`. Library must be approved, active and accept online registration. Accounts are per library. `referralCode` (a friend's refer & earn code) is checked before the account is made: 400 `BAD_REFERRAL_CODE` if no student of this library has it; ignored while the library has refer & earn off. |
 | POST | `/auth/student/login` | Public | `{ libraryId, identifier, password }` |
 | POST | `/auth/admin/login` | Public | `{ identifier (email), password }` |
 | POST | `/auth/logout` | Any | `{ allDevices?: boolean, pushToken?: string }` — `allDevices: true` revokes every token for the account (and unlinks all phones); `pushToken` unlinks this phone from push notifications |
@@ -205,6 +205,8 @@ Student: `GET /me/shifts?planId=` (active shifts with `planPrice` and availabili
 | GET | `/me/study-hours?period=day\|week\|month` | Series + totals, best day, streak |
 | GET | `/me/seat` | Current seat, reserved seat, seat type, library availability |
 | GET | `/me/payments` | Payment history + pending summary |
+| GET | `/me/referrals` | Refer & earn: `{ enabled, library, reward { type, value, text }, code, shareText, referredBy, canAddCode, stats { total, pending, earned, redeemed }, available { count, discount, bonusDays }, referrals: [{ status, reward, friend { name (first name only) }, createdAt, earnedAt, redeemedAt }] }`. The student's code is created the first time (6 letters/digits, unique in the library) |
+| POST | `/me/referrals/apply` | `{ code }`: add a friend's code after signing up. Only before the student's first membership payment (400 `REFERRAL_TOO_LATE`), once (409 `ALREADY_REFERRED`), never your own code (400 `OWN_REFERRAL_CODE`) |
 
 ## Reports — `/reports` (Librarian)
 
@@ -218,6 +220,29 @@ Student: `GET /me/shifts?planId=` (active shifts with `planPrice` and availabili
 | GET | `/reports/occupancy` | `from, to` (≤ 92 days) → current status, by area, daily peak & utilisation, hourly profile. *export* |
 | GET | `/reports/memberships` | Students by membership status, new memberships by type, active by plan |
 | GET | `/reports/students` | Totals and registrations per month |
+
+## Expenses and profit — `/expenses` (Librarian)
+
+Running costs of the library, logged by its librarians. `category` is one of `rent, electricity, salary, internet, maintenance, other`; `date` is the day the money went out (`YYYY-MM-DD`, library time zone; defaults to today). Profit for a month = net revenue (payments received that month after refunds, the same rule as the dashboard) - that month's expenses. Changes are written to the audit log (`expense.create/update/delete`).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/expenses?month=YYYY-MM&category=` | One month's expenses (default: this month), newest first, `createdBy.name` populated; also `month` and `totals { amount, count }` |
+| POST | `/expenses` | `{ category, amount (1 - 1,00,00,000), date?, note? (≤ 300) }` → 201 |
+| PUT | `/expenses/:id` | Any of the same fields; `note: ''` clears the note. 404 for another library's expense |
+| DELETE | `/expenses/:id` | Deletes it |
+| GET | `/expenses/summary?month=YYYY-MM&months=6` | `{ month, label, isCurrentMonth, revenue, expenses, profit (negative = loss), margin (% of revenue, null without revenue), byCategory: [{ category, amount, count }], trend: [{ month, label, revenue, expenses, profit, payments, expenseCount }] }` for the `months` (1-12) months ending with `month` |
+
+## Refer & earn — `/referrals` (Librarian)
+
+A student shares their code; a friend who joins the same library with it (signup field, `/me/referrals/apply`, or the librarian's add-student form `referralCode`) becomes a **pending** referral. When the friend's first membership payment with an amount above 0 is received (cash confirmed, UPI approved, gateway verified or recorded as paid), the referrer **earns** the library's reward, copied at that moment: bonus days or a discount in rupees. Earned rewards are used up automatically on the referrer's next membership or renewal (student request or librarian assign/renew, not plan changes): the discount comes off the price (`/me/membership/quote` returns `price` after the discount plus `basePrice` and `referral`; `/me/membership/upi` and the UPI amount check use the reduced price) and bonus days are added to the period. The membership stores `referralReward { discount, bonusDays, baseAmount, count }`. If that membership is cancelled while pending or upcoming the rewards go back to *earned*. `/me/membership` returns `referralRewards { count, discount, bonusDays }` when any are waiting. Off by default per library.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/referrals?status=&page=&limit=` | Library's referrals, newest first, with `referrer` and `friend` (name, memberNo, mobile), `reward { type, value, text }`; extra `counts { pending, earned, redeemed, cancelled }` and `settings` |
+| GET | `/referrals/settings` | `{ enabled, rewardType: days\|discount, rewardValue }` |
+| PUT | `/referrals/settings` | **Owner only.** `{ enabled?, rewardType?, rewardValue? }` (days ≤ 365; a value above 0 is required while enabled). Rewards already earned keep their value |
+| POST | `/referrals/:id/cancel` | `{ reason? }`: withdraw a pending or earned (unused) referral; used rewards stay. Notifies the student |
 
 ## Notifications, announcements, audit, config
 

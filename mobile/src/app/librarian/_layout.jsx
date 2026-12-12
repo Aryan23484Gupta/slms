@@ -11,6 +11,7 @@ export default function LibrarianStack() {
         <Stack.Screen name="payments" options={{ title: 'Payments' }} />
         <Stack.Screen name="revenue/index" options={{ title: 'Total revenue' }} />
         <Stack.Screen name="revenue/[id]" options={{ title: 'Student payments' }} />
+        <Stack.Screen name="expenses" options={{ title: 'Expenses & profit' }} />
         <Stack.Screen name="add-student" options={{ title: 'Add student' }} />
         <Stack.Screen name="verification" options={{ title: 'Payment verification' }} />
         <Stack.Screen name="requests" options={{ title: 'Membership requests' }} />
@@ -21,6 +22,7 @@ export default function LibrarianStack() {
         <Stack.Screen name="memberships" options={{ title: 'Memberships' }} />
         <Stack.Screen name="reports" options={{ title: 'Reports' }} />
         <Stack.Screen name="announcements" options={{ title: 'Announcements' }} />
+        <Stack.Screen name="referrals" options={{ title: 'Refer & earn' }} />
         <Stack.Screen name="hours" options={{ title: 'Hours & holidays' }} />
         <Stack.Screen name="rules" options={{ title: 'Seating & entry' }} />
         <Stack.Screen name="facilities" options={{ title: 'Facilities & rules' }} />

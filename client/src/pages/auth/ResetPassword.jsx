@@ -52,7 +52,7 @@ export default function ResetPassword() {
       <AuthCard title="Password updated">
         <div className="text-center">
           <CheckCircle2 className="mx-auto size-10 text-success" />
-          <p className="mt-3 text-sm text-slate-700">Your password has been changed and you have been signed out of other devices.</p>
+          <p className="mt-3 text-sm text-slate-700">Your password has been changed and you have been logged out of other devices.</p>
           <Button as={Link} to={loginPath} className="mt-5 w-full">
             Go to login
           </Button>

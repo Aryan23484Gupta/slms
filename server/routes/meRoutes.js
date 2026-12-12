@@ -35,6 +35,8 @@ router.get('/history', me.myHistory);
 router.get('/locker', lockers.mine);
 router.post('/locker/request', validate([body('note').optional().isString().trim().isLength({ max: 300 }).withMessage('Note must be at most 300 characters')]), lockers.request);
 router.delete('/locker/request/:id', validate([idParam()]), lockers.cancelRequest);
+router.get('/referrals', me.myReferrals);
+router.post('/referrals/apply', validate([body('code').isString().trim().notEmpty().withMessage('Enter a referral code').isLength({ max: 20 }).withMessage('Enter a valid referral code')]), me.applyReferralCode);
 router.get('/id-card', me.myIdCard);
 router.get('/id-card/download', validate([query('format').optional().isIn(['png', 'pdf']).withMessage('format must be png or pdf')]), me.downloadMyIdCard);
 

@@ -38,6 +38,14 @@ module.exports = () => ({
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
 
+  // Over-the-air updates (EAS Update). JS-only changes ship without a new APK;
+  // bump `version` whenever native code/plugins change so old APKs don't get incompatible bundles.
+  runtimeVersion: { policy: 'appVersion' },
+  updates: {
+    url: 'https://u.expo.dev/' + (env.EAS_PROJECT_ID || '1358252b-f0b3-4f08-a7b6-04b4f513965a'),
+    fallbackToCacheTimeout: 0,
+  },
+
   ios: {
     supportsTablet: true,
     bundleIdentifier: env.IOS_BUNDLE_ID || 'com.example.smartlibrary',

@@ -105,7 +105,7 @@ export default function StudentProfile() {
   };
 
   const resetPassword = async () => {
-    const ok = await confirm({ title: 'Reset password?', message: `${s.name} will be signed out everywhere and get a temporary password from you.`, confirmLabel: 'Reset password', tone: 'danger' });
+    const ok = await confirm({ title: 'Reset password?', message: `${s.name} will be logged out everywhere and get a temporary password from you.`, confirmLabel: 'Reset password', tone: 'danger' });
     if (!ok) return;
     try {
       const { data } = await api.post(`/students/${s._id}/reset-password`);
@@ -223,7 +223,7 @@ export default function StudentProfile() {
         <Stat label="Attendance (30 days)" value={`${recent.attendancePercent}%`} hint={`${recent.daysPresent} of ${recent.openDays} open days`} tone="green" />
         <Stat label="Study time (30 days)" value={formatMinutes(recent.totalMinutes)} hint={`avg ${formatMinutes(recent.avgMinutesPerDay)} a day`} tone="violet" />
         <Stat label="All-time study" value={formatMinutes(d.stats.totalMinutes)} hint={`${d.stats.daysPresent} days · ${d.stats.sessions} visits`} />
-        <Stat label="Joined" value={formatDate(s.createdAt)} hint={s.lastLoginAt ? `Last app sign-in ${formatDate(s.lastLoginAt)}` : 'Not signed in yet'} tone="gray" />
+        <Stat label="Joined" value={formatDate(s.createdAt)} hint={s.lastLoginAt ? `Last app login ${formatDate(s.lastLoginAt)}` : 'Not logged in yet'} tone="gray" />
       </StatGrid>
 
       <Card flush>
@@ -335,7 +335,7 @@ export default function StudentProfile() {
       <Dialog
         visible={Boolean(tempPassword)}
         title="Temporary password"
-        message={`${tempPassword}\n\nShare it with ${s.name} privately. They should change it after signing in.`}
+        message={`${tempPassword}\n\nShare it with ${s.name} privately. They should change it after logging in.`}
         confirmLabel="Done"
         cancelLabel="Close"
         onConfirm={() => setTempPassword(null)}
