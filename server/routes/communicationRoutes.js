@@ -10,6 +10,7 @@ notificationRoutes.use(authenticate);
 notificationRoutes.get('/', validate(paginationRules), comms.listNotifications);
 notificationRoutes.get('/unread-count', comms.unreadCount);
 notificationRoutes.patch('/read-all', comms.markAllRead);
+notificationRoutes.delete('/', comms.clearNotifications);
 notificationRoutes.patch('/:id/read', validate([idParam()]), comms.markRead);
 
 export const announcementRoutes = Router();

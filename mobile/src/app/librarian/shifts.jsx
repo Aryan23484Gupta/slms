@@ -614,7 +614,20 @@ function StatsTab({ shifts }) {
   );
 }
 
-// ---------------------------------------------------------------- screen
+// ---------------------------------------------------------------- screens
+
+/** Bottom "Attendance" tab: only the shift-wise attendance view of this page. */
+export function ShiftAttendanceScreen() {
+  const list = useFetch('/shifts', null, { refetchOnFocus: true });
+  const shifts = list.data?.shifts || [];
+  if (list.loading && !list.data) return <Loading />;
+  if (list.error && !list.data) return <ErrorState message={list.error} onRetry={list.refresh} />;
+  return (
+    <Screen onRefresh={list.refresh} refreshing={list.refreshing} keyboard>
+      <AttendanceTab shifts={shifts} />
+    </Screen>
+  );
+}
 
 export default function ShiftManagement() {
   const params = useLocalSearchParams();

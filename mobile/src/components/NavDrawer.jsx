@@ -94,7 +94,6 @@ const STUDENT_NAV = [
   { key: 'locker', label: 'Locker', icon: LockIcon, href: '/student/locker', match: under('/student/locker') },
   { key: 'payments', label: 'Payments & receipts', icon: CreditCardIcon, href: '/student/payments', match: under('/student/payments') },
   { key: 'history', label: 'Membership history', icon: HistoryIcon, href: '/student/history', match: under('/student/history') },
-  { key: 'referrals', label: 'Refer & earn', icon: GiftIcon, href: '/student/referrals', match: under('/student/referrals') },
   { key: 'library', label: 'Library info', icon: LibraryIcon, href: '/student/library', match: under('/student/library') },
   { section: 'Account' },
   { key: 'password', label: 'Change password', icon: KeyRoundIcon, href: '/student/password', match: under('/student/password') },

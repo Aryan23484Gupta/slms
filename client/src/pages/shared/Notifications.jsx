@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck } from 'lucide-react';
+import { Bell, CheckCheck, Trash2 } from 'lucide-react';
 import api, { getErrorMessage } from '../../services/api.js';
 import { useFetch } from '../../hooks/useFetch.js';
 import { notifyNotificationsChanged } from '../../components/NotificationBell.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
-import { Badge, Button, Card, EmptyState, PageHeader, Pagination, Tabs } from '../../components/ui/index.js';
+import { Badge, Button, Card, ConfirmDialog, EmptyState, PageHeader, Pagination, Tabs } from '../../components/ui/index.js';
 import { capitalize, formatDateTime } from '../../utils/format.js';
 
 export default function Notifications() {
@@ -13,6 +13,7 @@ export default function Notifications() {
   const navigate = useNavigate();
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(1);
+  const [clearing, setClearing] = useState(false);
   const { data, body, pagination, loading, refetch, setBody } = useFetch('/notifications', { unread: filter === 'unread' ? 'true' : undefined, page, limit: 20 });
 
   const open = async (n) => {
@@ -35,17 +36,34 @@ export default function Notifications() {
     }
   };
 
+  const clearAll = async () => {
+    try {
+      const { data: res } = await api.delete('/notifications');
+      toast.success(res.message);
+      notifyNotificationsChanged();
+      setPage(1);
+      refetch();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setClearing(false);
+    }
+  };
+
   return (
     <>
       <PageHeader
         title="Notifications"
         description="Registration, membership, payment and library updates."
         actions={
-          body?.unread > 0 && (
-            <Button variant="secondary" icon={CheckCheck} onClick={markAll}>
-              Mark all as read
-            </Button>
-          )
+          <>
+            {body?.unread > 0 && (
+              <Button variant="secondary" icon={CheckCheck} onClick={markAll}>
+                Mark all as read
+              </Button>
+            )}
+            {pagination?.total > 0 && filter === 'all' && <Button variant="secondary" size="icon" icon={Trash2} onClick={() => setClearing(true)} aria-label="Clear all notifications" title="Clear all notifications" />}
+          </>
         }
       />
       <Tabs
@@ -85,6 +103,7 @@ export default function Notifications() {
         )}
         <Pagination pagination={pagination} onPageChange={setPage} />
       </Card>
+      <ConfirmDialog open={clearing} onClose={() => setClearing(false)} onConfirm={clearAll} tone="danger" title="Clear all notifications?" message="Every notification in this list is deleted. This cannot be undone." confirmLabel="Clear all" />
     </>
   );
 }

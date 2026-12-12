@@ -712,5 +712,13 @@ describe('Membership, UPI verification, removal and ID cards (MongoDB)', { skip:
     assert.ok((await m.Notification.countDocuments({ announcement: a2.body.data._id })) > 0);
     assert.equal((await call('DELETE', `/announcements/${a2.body.data._id}`, { token: S.A.token })).status, 200);
     assert.equal(await m.Notification.countDocuments({ announcement: a2.body.data._id }), 0);
+
+    // Clearing the notification list removes the user's own bell notifications only.
+    await m.Notification.create({ recipient: signup.body.data.user._id, type: 'system', title: 'Bell item', message: 'To clear.' });
+    const cleared = await call('DELETE', '/notifications', { token: me });
+    assert.equal(cleared.status, 200);
+    assert.ok(cleared.body.data.deleted >= 1);
+    assert.equal((await get('/notifications', { token: me })).body.data.length, 0);
+    assert.equal(await m.Notification.countDocuments({ announcement: a1.body.data._id, recipient: signup.body.data.user._id }), 1);
   });
 });

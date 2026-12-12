@@ -40,6 +40,12 @@ export async function markAllRead(req, res) {
   return sendSuccess(res, { updated: result.modifiedCount }, 'All notifications marked as read');
 }
 
+/** Clears the user's notification list (library announcements are not part of it and stay). */
+export async function clearNotifications(req, res) {
+  const result = await Notification.deleteMany({ recipient: req.user._id, ...BELL_NOTIFICATION_FILTER });
+  return sendSuccess(res, { deleted: result.deletedCount }, 'All notifications cleared');
+}
+
 // ---- Announcements ----
 
 /** Announcements a student counts as new: posted after they joined and not seen yet. */

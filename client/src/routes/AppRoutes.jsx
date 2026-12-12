@@ -92,7 +92,6 @@ const STUDENT_NAV = [
   { to: '/student/locker', label: 'Locker', icon: Lock },
   { to: '/student/payments', label: 'Payments & receipts', icon: CreditCard },
   { to: '/student/membership', label: 'Membership history', icon: History },
-  { to: '/student/referrals', label: 'Refer & earn', icon: Gift },
   { to: '/student/library', label: 'Library info', icon: BookOpenCheck },
   { to: '/student/attendance', label: 'Attendance History', icon: CalendarCheck },
   { to: '/student/study-hours', label: 'Study Hours', icon: Clock },

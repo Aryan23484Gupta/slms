@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Armchair, Camera, CalendarCheck, Clock, CreditCard, IdCard, Megaphone, TriangleAlert } from 'lucide-react';
+import { Armchair, Camera, CalendarCheck, Clock, CreditCard, Gift, IdCard, Megaphone, TriangleAlert } from 'lucide-react';
 import { useFetch } from '../../hooks/useFetch.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import QrCodeCard from '../../components/QrCodeCard.jsx';
@@ -33,9 +33,14 @@ export default function StudentDashboard() {
         }
         description={library ? `${library.name} · Member no. ${user?.memberNo}` : undefined}
         actions={
-          <Button as={Link} to="/student/id-card" variant="secondary" icon={IdCard}>
-            View ID card
-          </Button>
+          <>
+            <Button as={Link} to="/student/referrals" variant="secondary" icon={Gift}>
+              Refer & earn
+            </Button>
+            <Button as={Link} to="/student/id-card" variant="secondary" icon={IdCard}>
+              View ID card
+            </Button>
+          </>
         }
       />
       <ImageUploadDialog

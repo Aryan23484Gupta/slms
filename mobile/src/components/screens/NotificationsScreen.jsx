@@ -2,19 +2,21 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import api, { getErrorMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
 import { usePagedList } from '../../hooks/useFetch';
 import { refreshUnreadCount } from '../../hooks/useUnreadCount';
 import { appRouteFor } from '../../lib/links';
 import { formatDateTime } from '../../lib/format';
 import { colors } from '../../theme';
-import { BellIcon } from '../icons';
+import { BellIcon, Trash2Icon } from '../icons';
 import { GroupedList } from '../GroupedList';
-import { AppText, Button, EmptyState, Page } from '../ui';
+import { AppText, Button, EmptyState, IconButton, Page } from '../ui';
 
 export function NotificationsScreen() {
   const { user } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   const list = usePagedList('/notifications');
   const unread = list.extra?.unread ?? list.items.filter((n) => !n.isRead).length;
 
@@ -40,6 +42,20 @@ export function NotificationsScreen() {
     }
   };
 
+  const clearAll = async () => {
+    const ok = await confirm({ title: 'Clear all notifications?', message: 'Every notification in this list is deleted. This cannot be undone.', confirmLabel: 'Clear all', tone: 'danger' });
+    if (!ok) return;
+    try {
+      const { data } = await api.delete('/notifications');
+      list.setItems([]);
+      list.refresh();
+      refreshUnreadCount();
+      toast.success(data.message);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
   return (
     <Page>
       <GroupedList
@@ -55,6 +71,7 @@ export function NotificationsScreen() {
                   Mark all as read
                 </Button>
               ) : null}
+              <IconButton icon={Trash2Icon} onPress={clearAll} accessibilityLabel="Clear all notifications" color={colors.muted} />
             </View>
           ) : null
         }

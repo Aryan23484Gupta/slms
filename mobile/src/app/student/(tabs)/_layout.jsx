@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tabTheme } from '../../../theme';
 import { APP_NAME } from '../../../config';
 import { useAuth } from '../../../context/AuthContext';
-import { CalendarCheckIcon, HouseIcon, IdCardIcon, QrCodeIcon } from '../../../components/icons';
+import { CalendarCheckIcon, GiftIcon, HouseIcon, IdCardIcon, QrCodeIcon } from '../../../components/icons';
 import { refreshUnreadCount } from '../../../hooks/useUnreadCount';
 import { refreshAnnouncementCount } from '../../../hooks/useAnnouncementUnread';
 import { HeaderBell } from '../../../components/HeaderBell';
@@ -40,6 +40,7 @@ export default function StudentTabs() {
         <Tabs.Screen name="qr" options={{ title: 'My QR', tabBarIcon: icon(QrCodeIcon) }} />
         <Tabs.Screen name="attendance" options={{ title: 'Attendance', tabBarIcon: icon(CalendarCheckIcon) }} />
         <Tabs.Screen name="membership" options={{ title: 'Membership', tabBarIcon: icon(IdCardIcon) }} />
+        <Tabs.Screen name="refer" options={{ title: 'Refer & earn', tabBarIcon: icon(GiftIcon) }} />
         {/* Old More tab: hidden, everything it had is in the side drawer. */}
         <Tabs.Screen name="more" options={{ href: null }} />
       </Tabs>

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Armchair,
+  CalendarCheck,
   CalendarClock,
   CheckCircle2,
   Circle,
@@ -88,6 +89,9 @@ export default function LibrarianDashboard() {
             </Button>
             <Button as={Link} to="/librarian/students?new=1" variant="secondary" icon={UserPlus}>
               Add student
+            </Button>
+            <Button as={Link} to="/librarian/shifts?tab=attendance" variant="secondary" icon={CalendarCheck}>
+              Attendance
             </Button>
             <Button as={Link} to="/librarian/attendance" icon={ScanLine}>
               Check-in desk
