@@ -1,4 +1,4 @@
-import { Announcement, AuditLog, FACILITIES, Notification, User } from '../models/index.js';
+import { Announcement, AuditLog, BELL_NOTIFICATION_FILTER, FACILITIES, Notification, User } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination, sendPaginated, sendSuccess } from '../utils/http.js';
 import { config } from '../config/env.js';
@@ -11,21 +11,22 @@ import { isPushEnabled } from '../services/push.js';
 import { dateKey, startOfDay } from '../utils/dates.js';
 
 // ---- Notifications (any signed-in user; always scoped to the recipient) ----
+// Library announcements are left out here: they have their own header icon (see Announcements below).
 
 export async function listNotifications(req, res) {
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 20 });
-  const filter = { recipient: req.user._id };
+  const filter = { recipient: req.user._id, ...BELL_NOTIFICATION_FILTER };
   if (req.query.unread === 'true') filter.isRead = false;
   const [items, total, unread] = await Promise.all([
     Notification.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     Notification.countDocuments(filter),
-    Notification.countDocuments({ recipient: req.user._id, isRead: false }),
+    Notification.countDocuments({ recipient: req.user._id, isRead: false, ...BELL_NOTIFICATION_FILTER }),
   ]);
   return sendPaginated(res, items, { page, limit, total }, { unread });
 }
 
 export async function unreadCount(req, res) {
-  return sendSuccess(res, { unread: await Notification.countDocuments({ recipient: req.user._id, isRead: false }) });
+  return sendSuccess(res, { unread: await Notification.countDocuments({ recipient: req.user._id, isRead: false, ...BELL_NOTIFICATION_FILTER }) });
 }
 
 export async function markRead(req, res) {
@@ -35,11 +36,18 @@ export async function markRead(req, res) {
 }
 
 export async function markAllRead(req, res) {
-  const result = await Notification.updateMany({ recipient: req.user._id, isRead: false }, { $set: { isRead: true, readAt: new Date() } });
+  const result = await Notification.updateMany({ recipient: req.user._id, isRead: false, ...BELL_NOTIFICATION_FILTER }, { $set: { isRead: true, readAt: new Date() } });
   return sendSuccess(res, { updated: result.modifiedCount }, 'All notifications marked as read');
 }
 
 // ---- Announcements ----
+
+/** Announcements a student counts as new: posted after they joined and not seen yet. */
+function studentUnseenFilter(req) {
+  const filter = { library: req.libraryId, seenBy: { $ne: req.user._id } };
+  if (req.user.createdAt) filter.createdAt = { $gte: new Date(req.user.createdAt) };
+  return filter;
+}
 
 export async function listAnnouncements(req, res) {
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 10 });
@@ -48,7 +56,24 @@ export async function listAnnouncements(req, res) {
     Announcement.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate('createdBy', 'name').lean(),
     Announcement.countDocuments(filter),
   ]);
-  return sendPaginated(res, items, { page, limit, total });
+  if (req.user.role !== 'student') return sendPaginated(res, items, { page, limit, total });
+  // Students: flag the ones they have not opened yet (seenBy itself is never sent).
+  const unseen = new Set(
+    (await Announcement.find({ ...studentUnseenFilter(req), _id: { $in: items.map((a) => a._id) } }).select('_id').lean()).map((a) => String(a._id)),
+  );
+  const unread = await Announcement.countDocuments(studentUnseenFilter(req));
+  return sendPaginated(res, items.map((a) => ({ ...a, isNew: unseen.has(String(a._id)) })), { page, limit, total }, { unread });
+}
+
+/** Student: number of announcements not opened yet (badge on the header's announcement icon). */
+export async function announcementUnreadCount(req, res) {
+  return sendSuccess(res, { unread: await Announcement.countDocuments(studentUnseenFilter(req)) });
+}
+
+/** Student: opening the announcement list marks every announcement of their library as seen. */
+export async function markAllAnnouncementsSeen(req, res) {
+  const result = await Announcement.updateMany(studentUnseenFilter(req), { $addToSet: { seenBy: req.user._id } });
+  return sendSuccess(res, { updated: result.modifiedCount }, 'Marked as seen');
 }
 
 /**
@@ -85,7 +110,8 @@ export async function createAnnouncement(req, res) {
     type: type === 'schedule_change' ? 'schedule_change' : 'announcement',
     title,
     message,
-    link: '/student/notifications',
+    link: '/student/announcements',
+    announcement,
     email: sendEmail,
     sms: sendSms,
   });
@@ -96,8 +122,9 @@ export async function createAnnouncement(req, res) {
 export async function deleteAnnouncement(req, res) {
   const result = await Announcement.deleteOne({ _id: req.params.id, library: req.libraryId });
   if (!result.deletedCount) throw ApiError.notFound('Announcement not found');
+  await Notification.deleteMany({ library: req.libraryId, announcement: req.params.id });
   await audit(req, 'announcement.delete', { entityType: 'Announcement', entityId: req.params.id });
-  return sendSuccess(res, null, 'Announcement removed (notifications already delivered are kept)');
+  return sendSuccess(res, null, 'Announcement deleted');
 }
 
 // ---- Audit log ----

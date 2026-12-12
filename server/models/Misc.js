@@ -36,6 +36,9 @@ const notificationSchema = new Schema(
     title: { type: String, required: true, trim: true, maxlength: 150 },
     message: { type: String, required: true, trim: true, maxlength: 2000 },
     link: { type: String, trim: true },
+    // Set when the notification was created for a library announcement. Those are listed under the
+    // header's announcement icon, not the bell.
+    announcement: { type: Schema.Types.ObjectId, ref: 'Announcement' },
     isRead: { type: Boolean, default: false },
     readAt: Date,
     channels: {
@@ -143,6 +146,20 @@ const membershipEventSchema = new Schema(
 membershipEventSchema.index({ library: 1, student: 1, createdAt: -1 });
 membershipEventSchema.index({ library: 1, type: 1, createdAt: -1 });
 membershipEventSchema.set('toJSON', { versionKey: false });
+
+/**
+ * Bell filter: everything except library announcements. Older announcement notifications have no
+ * `announcement` ref, so they are recognised by type ('announcement') or by the links announcements
+ * and library timing updates used ('schedule_change' from a shift edit links to the membership page
+ * and stays in the bell).
+ */
+export const BELL_NOTIFICATION_FILTER = {
+  $nor: [
+    { announcement: { $exists: true } },
+    { type: 'announcement' },
+    { type: 'schedule_change', link: { $in: ['/student/notifications', '/student/library', '/student/announcements'] } },
+  ],
+};
 
 export const MembershipEvent = mongoose.model('MembershipEvent', membershipEventSchema, 'membershipEvents');
 export const Notification = mongoose.model('Notification', notificationSchema, 'notifications');

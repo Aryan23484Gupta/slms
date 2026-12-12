@@ -14,6 +14,7 @@ export default function StudentStack() {
         <Stack.Screen name="locker" options={{ title: 'Locker' }} />
         <Stack.Screen name="referrals" options={{ title: 'Refer & earn' }} />
         <Stack.Screen name="library" options={{ title: 'My library' }} />
+        <Stack.Screen name="announcements" options={{ title: 'Announcements' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="profile" options={{ title: 'Profile' }} />
         <Stack.Screen name="password" options={{ title: 'Change password' }} />

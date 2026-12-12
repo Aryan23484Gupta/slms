@@ -6,6 +6,7 @@ import { initials } from '../utils/format.js';
 import { APP_NAME } from '../utils/constants.js';
 import { useTheme } from '../utils/theme.js';
 import NotificationBell from '../components/NotificationBell.jsx';
+import AnnouncementButton from '../components/AnnouncementButton.jsx';
 import AnnouncementPopup from '../components/AnnouncementPopup.jsx';
 import { Alert, Avatar } from '../components/ui/index.js';
 import { homeFor, useAuth } from '../context/AuthContext.jsx';
@@ -216,6 +217,8 @@ export default function DashboardLayout({ nav, notificationsPath, profilePath, s
           <Link to={homeFor(user?.role)} className="min-w-0 flex-1 truncate text-base font-semibold text-slate-900" title={title}>
             {title}
           </Link>
+          {/* Library announcements (megaphone) sit left of the bell; the bell shows everything else. */}
+          <AnnouncementButton role={user?.role} />
           <NotificationBell pagePath={notificationsPath} />
           <UserChip profilePath={profilePath} />
         </header>
@@ -225,7 +228,7 @@ export default function DashboardLayout({ nav, notificationsPath, profilePath, s
         </main>
       </div>
       {/* Students: today's new library announcements, shown once each when the portal opens. */}
-      {user?.role === 'student' && <AnnouncementPopup notificationsPath={notificationsPath} />}
+      {user?.role === 'student' && <AnnouncementPopup />}
     </div>
   );
 }

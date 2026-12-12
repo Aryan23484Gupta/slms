@@ -169,11 +169,12 @@ function ReviewDialog({ paymentId, onClose, onDone }) {
 }
 
 export default function PaymentVerification() {
-  const [tab, setTab] = useState('submitted');
+  const [params, setParams] = useSearchParams();
+  // ?tab=approved (dashboard "Approved" card) opens that tab instead of "Pending verification".
+  const [tab, setTab] = useState(() => (TABS.some((t) => t.key === params.get('tab')) ? params.get('tab') : 'submitted'));
   const [search, setSearch] = useState('');
   const debounced = useDebounce(search);
   const [page, setPage] = useState(1);
-  const [params, setParams] = useSearchParams();
   const [reviewing, setReviewingState] = useState(() => params.get('payment'));
   const setReviewing = (id) => {
     setReviewingState(id);

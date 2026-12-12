@@ -6,7 +6,7 @@ export { StudentMembership } from './StudentMembership.js';
 export { Seat, SEAT_SORT, SEAT_STATUSES } from './Seat.js';
 export { Attendance } from './Attendance.js';
 export { Payment, PAYMENT_METHODS, PAYMENT_STATUSES, REVENUE_STATUSES, UTR_PATTERN, VERIFICATION_STATUSES } from './Payment.js';
-export { Notification, Announcement, AuditLog, Counter, MembershipEvent, NOTIFICATION_TYPES, MEMBERSHIP_EVENT_TYPES } from './Misc.js';
+export { Notification, Announcement, AuditLog, BELL_NOTIFICATION_FILTER, Counter, MembershipEvent, NOTIFICATION_TYPES, MEMBERSHIP_EVENT_TYPES } from './Misc.js';
 export { Shift } from './Shift.js';
 export { SeatReservation } from './SeatReservation.js';
 export { ShiftChangeRequest } from './ShiftChangeRequest.js';

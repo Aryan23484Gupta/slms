@@ -35,11 +35,11 @@ async function deliverExternal(docs, { wantEmail, wantSms, libraryName }) {
  * Creates in-app notifications and (optionally) sends them by email/SMS/mobile push according to
  * the platform configuration, the library's notification settings and each user's preferences.
  */
-export async function notify({ library, recipients, type = 'system', title, message, link, email = true, sms = false, push = true }) {
+export async function notify({ library, recipients, type = 'system', title, message, link, announcement, email = true, sms = false, push = true }) {
   const ids = [...new Set((recipients || []).filter(Boolean).map((r) => String(r._id ?? r)))];
   if (!ids.length) return [];
   const libraryId = library?._id ?? library;
-  const docs = await Notification.insertMany(ids.map((recipient) => ({ library: libraryId, recipient, type, title, message, link })));
+  const docs = await Notification.insertMany(ids.map((recipient) => ({ library: libraryId, recipient, type, title, message, link, ...(announcement ? { announcement: announcement._id ?? announcement } : {}) })));
 
   let lib = library?.settings ? library : null;
   if (!lib && libraryId) lib = await Library.findById(libraryId).select('name settings').lean();

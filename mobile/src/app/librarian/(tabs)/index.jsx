@@ -85,7 +85,7 @@ export default function LibrarianHome() {
         <Stat label="Active students" icon={UsersIcon} tone="green" value={s ? String(s.activeStudents) : '-'} hint={s ? `${s.expiredStudents} expired · ${s.removedStudents} removed` : undefined} onPress={() => router.navigate({ pathname: '/librarian/students', params: { filter: 'active' } })} />
         <Stat label="Pending applications" icon={HourglassIcon} tone="amber" value={s ? String(s.pendingApplications) : '-'} hint={s ? `${s.cancelledMemberships} cancelled memberships` : undefined} onPress={() => router.push('/librarian/requests')} />
         <Stat label="To verify (UPI)" icon={ShieldCheckIcon} tone="amber" value={s ? String(s.pendingVerifications) : '-'} hint={s ? `${s.awaitingUtr} awaiting UTR` : undefined} onPress={() => router.push('/librarian/verification')} />
-        <Stat label="Approved / rejected" icon={CircleCheckIcon} tone="green" value={s ? `${s.approvedPayments} / ${s.rejectedPayments}` : '-'} hint="UPI payments" onPress={() => router.push('/librarian/verification')} />
+        <Stat label="Approved / rejected" icon={CircleCheckIcon} tone="green" value={s ? `${s.approvedPayments} / ${s.rejectedPayments}` : '-'} hint="UPI payments" onPress={() => router.push('/librarian/verification?view=approved')} />
         <Stat label="Total revenue" icon={WalletIcon} tone="green" value={s ? formatCurrency(s.totalRevenue) : '-'} hint="All time · tap for student-wise" onPress={() => router.push('/librarian/revenue')} />
         <Stat label="Cancelled" icon={CircleXIcon} tone="gray" value={s ? String(s.cancelledMemberships) : '-'} hint="Memberships" />
       </StatGrid>

@@ -19,7 +19,7 @@ const TYPES = {
  * opens and when the tab becomes visible again; each announcement is shown once (the server
  * records it as seen as soon as the popup appears), matching the mobile app.
  */
-export default function AnnouncementPopup({ notificationsPath = '/student/notifications' }) {
+export default function AnnouncementPopup({ announcementsPath = '/student/announcements' }) {
   const { user, library } = useAuth();
   const [items, setItems] = useState([]);
   const busy = useRef(false);
@@ -117,10 +117,10 @@ export default function AnnouncementPopup({ notificationsPath = '/student/notifi
             className="self-center"
             onClick={() => {
               close();
-              navigate(notificationsPath);
+              navigate(announcementsPath);
             }}
           >
-            See all notifications
+            See all announcements
           </Button>
         </div>
       </div>

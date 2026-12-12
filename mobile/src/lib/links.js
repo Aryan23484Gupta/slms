@@ -11,6 +11,7 @@ const STUDENT_ROUTES = [
   ['/student/locker', '/student/locker'],
   ['/student/library', '/student/library'],
   ['/student/notifications', '/student/notifications'],
+  ['/student/announcements', '/student/announcements'],
   ['/student/profile', '/student/profile'],
   ['/student/id-card', '/student/id-card'],
 ];

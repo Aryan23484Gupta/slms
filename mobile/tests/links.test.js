@@ -7,6 +7,7 @@ describe('notification links open the right screen', () => {
     assert.equal(appRouteFor('/student/membership', 'student'), '/student/membership');
     assert.equal(appRouteFor('/student/dashboard', 'student'), '/student');
     assert.equal(appRouteFor('/student/payments?x=1', 'student'), '/student/payments');
+    assert.equal(appRouteFor('/student/announcements', 'student'), '/student/announcements');
     assert.equal(appRouteFor('/librarian/payments', 'student'), null);
   });
 

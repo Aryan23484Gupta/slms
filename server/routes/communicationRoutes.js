@@ -17,6 +17,9 @@ announcementRoutes.get('/', authenticate, authorize('librarian', 'student'), loa
 // Popup of today's new announcements, shown once per announcement per student.
 announcementRoutes.get('/unseen', ...studentOnly, comms.unseenAnnouncements);
 announcementRoutes.post('/seen', ...studentOnly, validate(announcementSeenRules), comms.markAnnouncementsSeen);
+// Header announcement icon (students): unread badge, and "opened the list" marks everything seen.
+announcementRoutes.get('/unread-count', ...studentOnly, comms.announcementUnreadCount);
+announcementRoutes.post('/seen-all', ...studentOnly, comms.markAllAnnouncementsSeen);
 announcementRoutes.post('/', ...librarianOnly, validate(announcementRules), comms.createAnnouncement);
 announcementRoutes.delete('/:id', ...librarianOnly, validate([idParam()]), comms.deleteAnnouncement);
 

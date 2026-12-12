@@ -72,7 +72,7 @@ export function NotificationsScreen() {
             </View>
           </Pressable>
         )}
-        empty={<EmptyState icon={BellIcon} title="No notifications yet" message="Membership reminders, payment confirmations and library announcements show up here." />}
+        empty={<EmptyState icon={BellIcon} title="No notifications yet" message="Membership reminders and payment confirmations show up here. Library announcements are under the megaphone icon." />}
       />
     </Page>
   );

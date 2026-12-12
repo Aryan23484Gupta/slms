@@ -1,4 +1,4 @@
-import { Announcement, Attendance, Library, MembershipPlan, Notification, Payment, Seat, StudentMembership } from '../models/index.js';
+import { Announcement, Attendance, BELL_NOTIFICATION_FILTER, Library, MembershipPlan, Notification, Payment, Seat, StudentMembership } from '../models/index.js';
 import { purchasablePlans } from '../services/durations.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination, sendPaginated, sendSuccess, setContentDisposition } from '../utils/http.js';
@@ -40,8 +40,8 @@ export async function dashboard(req, res) {
     Seat.findOne({ library: library._id, reservedFor: student._id }).select('number floor room status').lean(),
     Payment.aggregate([{ $match: { student: student._id, status: 'pending' } }, { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
     Payment.findOne({ student: student._id, status: { $in: ['paid', 'partially_refunded', 'refunded'] } }).sort({ paidAt: -1 }).lean(),
-    Notification.find({ recipient: student._id }).sort({ createdAt: -1 }).limit(5).lean(),
-    Notification.countDocuments({ recipient: student._id, isRead: false }),
+    Notification.find({ recipient: student._id, ...BELL_NOTIFICATION_FILTER }).sort({ createdAt: -1 }).limit(5).lean(),
+    Notification.countDocuments({ recipient: student._id, isRead: false, ...BELL_NOTIFICATION_FILTER }),
     Announcement.find({ library: library._id }).sort({ createdAt: -1 }).limit(3).lean(),
     student.membership?.membership ? StudentMembership.findById(student.membership.membership).lean() : null,
   ]);

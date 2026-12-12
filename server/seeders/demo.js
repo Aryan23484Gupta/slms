@@ -270,7 +270,7 @@ export async function seedDemo() {
     { title: 'Welcome to Demo Study Library', message: 'Please keep your QR code handy - it is your entry pass.', type: 'general' },
   ]) {
     const ann = await Announcement.create({ library: library._id, ...a, recipientsCount: students.length, createdBy: librarian._id });
-    await Notification.insertMany(students.map((s) => ({ library: library._id, recipient: s._id, type: a.type === 'schedule_change' ? 'schedule_change' : 'announcement', title: ann.title, message: ann.message, link: '/student/notifications' })));
+    await Notification.insertMany(students.map((s) => ({ library: library._id, recipient: s._id, type: a.type === 'schedule_change' ? 'schedule_change' : 'announcement', title: ann.title, message: ann.message, link: '/student/announcements', announcement: ann._id })));
   }
 
   // 2) Other libraries so discovery filters have something to show; one is pending admin approval.

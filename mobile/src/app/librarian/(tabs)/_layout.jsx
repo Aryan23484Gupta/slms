@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tabTheme } from '../../../theme';
 import { APP_NAME } from '../../../config';
 import { useAuth } from '../../../context/AuthContext';
-import { DoorOpenIcon, HouseIcon, ScanLineIcon, UsersIcon } from '../../../components/icons';
+import { CalendarClockIcon, DoorOpenIcon, HouseIcon, UsersIcon } from '../../../components/icons';
 import { refreshUnreadCount } from '../../../hooks/useUnreadCount';
 import { HeaderBell } from '../../../components/HeaderBell';
 import { MenuButton } from '../../../components/NavDrawer';
@@ -30,9 +30,11 @@ export default function LibrarianTabs() {
       screenListeners={{ focus: refreshUnreadCount }}
     >
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon(HouseIcon) }} />
-      <Tabs.Screen name="scan" options={{ title: 'Scan', tabBarIcon: icon(ScanLineIcon), headerShown: false }} />
+      <Tabs.Screen name="shift-management" options={{ title: 'Shift', tabBarIcon: icon(CalendarClockIcon) }} />
       <Tabs.Screen name="inside" options={{ title: 'Inside', tabBarIcon: icon(DoorOpenIcon) }} />
       <Tabs.Screen name="students" options={{ title: 'Students', tabBarIcon: icon(UsersIcon) }} />
+      {/* Scan is no longer a tab; the dashboard's "Scan QR" button still opens it. */}
+      <Tabs.Screen name="scan" options={{ href: null, headerShown: false }} />
       {/* Old More tab: hidden, everything it had is in the side drawer. */}
       <Tabs.Screen name="more" options={{ href: null }} />
     </Tabs>

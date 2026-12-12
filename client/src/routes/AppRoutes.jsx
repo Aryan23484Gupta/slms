@@ -8,14 +8,12 @@ import {
   BookOpenCheck,
   Building2,
   CalendarCheck,
-  CalendarClock,
   Clock,
   CreditCard,
   Gift,
   History,
   IdCard,
   Lock,
-  Megaphone,
   Settings,
   UserRound,
   Wallet,
@@ -70,20 +68,20 @@ const StudentPayments = page(() => import('../pages/student/Payments.jsx'));
 const StudentLibrary = page(() => import('../pages/student/LibraryInfo.jsx'));
 const StudentIdCard = page(() => import('../pages/student/IdCard.jsx'));
 const StudentReferrals = page(() => import('../pages/student/Referrals.jsx'));
+const StudentAnnouncementsPage = page(() => import('../pages/student/Announcements.jsx'));
 
 const AdminLibraries = page(() => import('../pages/admin/Libraries.jsx'));
 const Notifications = page(() => import('../pages/shared/Notifications.jsx'));
 const Account = page(() => import('../pages/shared/Account.jsx'));
 
-// Sidebar keeps only pages the dashboard does not already open (cards, Check-in desk button, header title, bell).
+// Sidebar keeps only pages the dashboard does not already open (cards, Check-in desk button, header title, bell,
+// announcement icon).
 const LIBRARIAN_NAV = [
   { to: '/librarian/memberships', label: 'Memberships & Payments', icon: IdCard },
   { to: '/librarian/payments', label: 'Payments', icon: CreditCard, end: true, match: ['/librarian/revenue'] },
   { to: '/librarian/expenses', label: 'Expenses & Profit', icon: Wallet },
-  { to: '/librarian/shifts', label: 'Shift Management', icon: CalendarClock },
   { to: '/librarian/verify', label: 'Verify ID card', icon: BadgeCheck },
   { to: '/librarian/reports', label: 'Reports', icon: BarChart3 },
-  { to: '/librarian/announcements', label: 'Announcements', icon: Megaphone },
   { to: '/librarian/referrals', label: 'Refer & earn', icon: Gift },
   { to: '/librarian/settings', label: 'Settings', icon: Settings },
 ];
@@ -196,6 +194,7 @@ export default function AppRoutes() {
           <Route path="referrals" element={<StudentReferrals />} />
           <Route path="payments" element={<StudentPayments />} />
           <Route path="notifications" element={<Notifications />} />
+          <Route path="announcements" element={<StudentAnnouncementsPage />} />
           <Route path="library" element={<StudentLibrary />} />
         </Route>
 

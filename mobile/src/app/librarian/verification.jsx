@@ -157,7 +157,8 @@ function ReviewSheet({ paymentId, onClose, onDone }) {
 
 export default function PaymentVerification() {
   const params = useLocalSearchParams();
-  const [view, setView] = useState('submitted');
+  // ?view=approved (dashboard "Approved / rejected" card) opens that list instead of "To verify".
+  const [view, setView] = useState(() => (VIEWS.some((v) => v.value === params.view) ? params.view : 'submitted'));
   const [search, setSearch] = useState('');
   const debounced = useDebounce(search);
   const [reviewing, setReviewing] = useState(params.payment || null);

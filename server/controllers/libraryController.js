@@ -198,8 +198,8 @@ export async function updateLibrary(req, res) {
   if (scheduleChanged && b.notifyStudents) {
     const students = await User.find({ library: library._id, role: 'student', isActive: true }).select('_id').lean();
     const message = 'The library timings have been updated. Please check the library details page for the new weekly schedule.';
-    await Announcement.create({ library: library._id, title: 'Library timings updated', message, type: 'schedule_change', recipientsCount: students.length, createdBy: req.user._id });
-    await notify({ library, recipients: students, type: 'schedule_change', title: 'Library timings updated', message, link: '/student/library' });
+    const announcement = await Announcement.create({ library: library._id, title: 'Library timings updated', message, type: 'schedule_change', recipientsCount: students.length, createdBy: req.user._id });
+    await notify({ library, recipients: students, type: 'schedule_change', title: 'Library timings updated', message, link: '/student/announcements', announcement });
   }
   await audit(req, 'library.update', { entityType: 'Library', entityId: library._id, details: { changed, resubmitted } });
 

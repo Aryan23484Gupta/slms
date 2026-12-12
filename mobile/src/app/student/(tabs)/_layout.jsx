@@ -5,6 +5,7 @@ import { APP_NAME } from '../../../config';
 import { useAuth } from '../../../context/AuthContext';
 import { CalendarCheckIcon, HouseIcon, IdCardIcon, QrCodeIcon } from '../../../components/icons';
 import { refreshUnreadCount } from '../../../hooks/useUnreadCount';
+import { refreshAnnouncementCount } from '../../../hooks/useAnnouncementUnread';
 import { HeaderBell } from '../../../components/HeaderBell';
 import { MenuButton } from '../../../components/NavDrawer';
 import { AnnouncementPopup } from '../../../components/AnnouncementPopup';
@@ -17,7 +18,7 @@ const icon = (Icon) =>
 export default function StudentTabs() {
   const insets = useSafeAreaInsets();
   const { library } = useAuth();
-  // Header: [menu] [library name] ... [bell]. The menu opens the side drawer (it replaced the More tab).
+  // Header: [menu] [library name] ... [megaphone] [bell]. The menu opens the side drawer (it replaced the More tab).
   return (
     <>
       <Tabs
@@ -28,7 +29,12 @@ export default function StudentTabs() {
           headerLeft: () => <MenuButton />,
           headerRight: () => <HeaderBell role="student" />,
         }}
-        screenListeners={{ focus: refreshUnreadCount }}
+        screenListeners={{
+          focus: () => {
+            refreshUnreadCount();
+            refreshAnnouncementCount();
+          },
+        }}
       >
         <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon(HouseIcon) }} />
         <Tabs.Screen name="qr" options={{ title: 'My QR', tabBarIcon: icon(QrCodeIcon) }} />

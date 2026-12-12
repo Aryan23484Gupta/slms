@@ -103,10 +103,10 @@ export function AnnouncementPopup() {
               size="sm"
               onPress={() => {
                 close();
-                router.push('/student/notifications');
+                router.push('/student/announcements');
               }}
             >
-              See all notifications
+              See all announcements
             </Button>
           </View>
         </View>

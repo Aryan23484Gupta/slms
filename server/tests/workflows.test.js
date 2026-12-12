@@ -670,4 +670,47 @@ describe('Membership, UPI verification, removal and ID cards (MongoDB)', { skip:
     const cross = await post('/announcements/seen', { token: S.sB.token, body: { ids: [a1.body.data._id] } });
     assert.equal(cross.body.data.updated, 0);
   });
+
+  test('announcements stay out of the bell and have their own unread count for students', async () => {
+    const signup = await post('/auth/student/signup', { form: { libraryId: S.A.id, name: 'Icon Student', email: 'icon@flow.test', mobile: '9876502079', password: 'Student@123', confirmPassword: 'Student@123' } });
+    assert.equal(signup.status, 201, JSON.stringify(signup.body));
+    const me = signup.body.data.token;
+    const bellBefore = (await get('/notifications/unread-count', { token: me })).body.data.unread;
+    assert.equal((await get('/announcements/unread-count', { token: me })).body.data.unread, 0);
+
+    await new Promise((r) => setTimeout(r, 20));
+    const a1 = await post('/announcements', { token: S.A.token, body: { title: 'Icon test one', message: 'First.' } });
+    const a2 = await post('/announcements', { token: S.A.token, body: { title: 'Icon test two', message: 'Second.', type: 'schedule_change' } });
+    assert.equal(a1.status, 201);
+
+    // The bell ignores them, the announcement icon counts them.
+    assert.equal((await get('/notifications/unread-count', { token: me })).body.data.unread, bellBefore);
+    const bell = await get('/notifications?limit=50', { token: me });
+    assert.ok(!bell.body.data.some((n) => n.title.startsWith('Icon test')));
+    assert.equal((await get('/announcements/unread-count', { token: me })).body.data.unread, 2);
+    const dash = await get('/me/dashboard', { token: me });
+    assert.ok(!(dash.body.data.notifications || []).some((n) => n.title.startsWith('Icon test')));
+
+    const list = await get('/announcements', { token: me });
+    assert.equal(list.body.unread, 2);
+    assert.ok(list.body.data.filter((a) => a.title.startsWith('Icon test')).every((a) => a.isNew === true));
+    assert.ok(list.body.data.every((a) => a.seenBy === undefined));
+
+    // Librarians cannot use the student endpoints and do not get isNew flags.
+    assert.equal((await get('/announcements/unread-count', { token: S.A.token })).status, 403);
+    assert.equal((await post('/announcements/seen-all', { token: S.A.token })).status, 403);
+    assert.ok((await get('/announcements', { token: S.A.token })).body.data.every((a) => a.isNew === undefined));
+
+    const seen = await post('/announcements/seen-all', { token: me });
+    assert.equal(seen.status, 200);
+    assert.equal(seen.body.data.updated, 2);
+    assert.equal((await get('/announcements/unread-count', { token: me })).body.data.unread, 0);
+    // Opened in the list = the app-open popup does not show them again either.
+    assert.deepEqual((await get('/announcements/unseen', { token: me })).body.data, []);
+
+    // Deleting an announcement also removes its notifications.
+    assert.ok((await m.Notification.countDocuments({ announcement: a2.body.data._id })) > 0);
+    assert.equal((await call('DELETE', `/announcements/${a2.body.data._id}`, { token: S.A.token })).status, 200);
+    assert.equal(await m.Notification.countDocuments({ announcement: a2.body.data._id }), 0);
+  });
 });

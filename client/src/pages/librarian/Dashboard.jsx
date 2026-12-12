@@ -147,8 +147,8 @@ export default function LibrarianDashboard() {
         <StatCard label="Cancelled memberships" value={s.cancelledMemberships} icon={XCircle} tone="slate" loading={!data} />
         <StatCard to="/librarian/memberships?tab=requests" label="Pending applications" value={s.pendingApplications} icon={Hourglass} tone="amber" loading={!data} />
         <StatCard to="/librarian/payments/verification" label="Pending verifications" value={s.pendingVerifications} icon={ShieldCheck} tone="amber" loading={!data} hint={data && s.awaitingUtr ? `${s.awaitingUtr} awaiting UTR` : undefined} />
-        <StatCard label="Approved UPI payments" value={s.approvedPayments} icon={CheckCircle2} tone="green" loading={!data} />
-        <StatCard label="Rejected UPI payments" value={s.rejectedPayments} icon={XCircle} tone="red" loading={!data} />
+        <StatCard to="/librarian/payments/verification?tab=approved" label="Approved UPI payments" value={s.approvedPayments} icon={CheckCircle2} tone="green" loading={!data} />
+        <StatCard to="/librarian/payments/verification?tab=rejected" label="Rejected UPI payments" value={s.rejectedPayments} icon={XCircle} tone="red" loading={!data} />
         <StatCard to="/librarian/revenue" label="Total revenue" value={formatCurrency(s.totalRevenue)} icon={IndianRupee} tone="green" loading={!data} hint="All time · tap for student-wise" />
         <StatCard to="/librarian/students?enrollment=removed" label="Removed students" value={s.removedStudents} icon={UserMinus} tone="slate" loading={!data} />
       </div>
@@ -323,6 +323,9 @@ export default function LibrarianDashboard() {
         </Button>
         <Button as={Link} to="/librarian/payments?record=1" variant="secondary" icon={CreditCard}>
           Record payment
+        </Button>
+        <Button as={Link} to="/librarian/shifts" variant="secondary" icon={CalendarClock}>
+          Shift management
         </Button>
       </div>
     </>

@@ -51,7 +51,7 @@ export default function Announcements() {
   };
 
   const remove = async (a) => {
-    const ok = await confirm({ title: 'Delete this announcement?', message: "It is removed from the list. Notifications already delivered stay in students' inboxes.", confirmLabel: 'Delete', tone: 'danger' });
+    const ok = await confirm({ title: 'Delete this announcement?', message: 'It is removed for students too.', confirmLabel: 'Delete', tone: 'danger' });
     if (!ok) return;
     try {
       const { data } = await api.delete(`/announcements/${a._id}`);

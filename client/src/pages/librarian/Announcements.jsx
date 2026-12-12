@@ -107,7 +107,7 @@ export default function Announcements() {
           <Pagination pagination={pagination} onPageChange={setPage} />
         </Card>
       </div>
-      <ConfirmDialog open={Boolean(deleting)} onClose={() => setDeleting(null)} onConfirm={remove} tone="danger" title="Delete this announcement?" message="It is removed from the list. Notifications already delivered stay in students' inboxes." confirmLabel="Delete" />
+      <ConfirmDialog open={Boolean(deleting)} onClose={() => setDeleting(null)} onConfirm={remove} tone="danger" title="Delete this announcement?" message="It is removed for students too." confirmLabel="Delete" />
     </>
   );
 }
