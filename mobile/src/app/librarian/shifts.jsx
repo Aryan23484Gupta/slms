@@ -20,7 +20,6 @@ import { AppText, Avatar, Badge, Banner, Button, Card, Chips, EmptyState, ErrorS
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TABS = [
   { value: 'shifts', label: 'Shifts' },
-  { value: 'attendance', label: 'Attendance' },
   { value: 'requests', label: 'Requests' },
   { value: 'stats', label: 'Analytics' },
 ];
@@ -643,7 +642,6 @@ export default function ShiftManagement() {
     <Screen onRefresh={list.refresh} refreshing={list.refreshing} keyboard>
       <Segmented options={TABS.map((t) => (t.value === 'requests' && pending ? { ...t, label: `Requests (${pending})` } : t))} value={tab} onChange={setTab} />
       {tab === 'shifts' ? <ShiftsTab list={list} /> : null}
-      {tab === 'attendance' ? <AttendanceTab shifts={shifts} /> : null}
       {tab === 'requests' ? <RequestsTab onChanged={list.refetch} /> : null}
       {tab === 'stats' ? <StatsTab shifts={shifts} /> : null}
     </Screen>

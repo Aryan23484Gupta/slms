@@ -10,7 +10,7 @@ import { Button } from './ui/Button';
  * server is asleep): the data on screen is the copy saved on the phone.
  */
 export function OfflineBanner() {
-  const { offline: sessionOffline, refresh } = useAuth();
+  const { offline: sessionOffline, refresh, user } = useAuth();
   const { offline, since } = useConnectivity();
   const [busy, setBusy] = useState(false);
   if (!offline && !sessionOffline) return null;
@@ -18,7 +18,7 @@ export function OfflineBanner() {
     <Banner
       tone="warning"
       title="You're offline"
-      message={`Showing saved data${since ? ` from ${formatDateTime(since)}` : ''}. Changes need a connection; a student's entry QR code still works.`}
+      message={`Showing saved data${since ? ` from ${formatDateTime(since)}` : ''}. Changes need a connection; ${user?.role === 'librarian' ? 'QR check-in and check-out still work and sync when the internet is back.' : "a student's entry QR code still works."}`}
       action={
         <Button
           size="sm"

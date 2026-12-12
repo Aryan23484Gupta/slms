@@ -19,6 +19,7 @@ const TITLES = {
   SEAT_UNAVAILABLE: 'Seat not available',
   NO_SEATS: 'No free seats',
   LIBRARY_NOT_OPERATIONAL: 'Library not active',
+  SCAN_TOO_OLD: 'Scan too old',
 };
 
 export const scanErrorTitle = (code) => TITLES[code] || "Couldn't record this scan";

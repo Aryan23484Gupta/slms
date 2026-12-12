@@ -68,12 +68,17 @@ export async function closeStaleSession(student, library, now = new Date()) {
   return closeSession(open, { library: owner, at: new Date(stayStart(open).getTime() + maxMs), autoClosed: true });
 }
 
-export async function checkIn({ library, student, method = 'manual', actor, seatId, shiftId }) {
+/**
+ * `at` is when the scan happened: now for live scans, or the original scan time for scans the app saved
+ * while offline and sent later (see syncOfflineScans). Every rule (plan hours, shift, opening hours,
+ * membership on that day) is checked against that time.
+ */
+export async function checkIn({ library, student, method = 'manual', actor, seatId, shiftId, at }) {
   if (String(student.library) !== String(library._id)) throw ApiError.forbidden('This student is not registered with your library', { code: 'WRONG_LIBRARY' });
   if (!student.isActive) throw ApiError.forbidden(`${student.name}'s account is deactivated`, { code: 'ACCOUNT_INACTIVE' });
   if (student.enrollment?.status === 'removed') throw ApiError.forbidden(`${student.name} has been removed from this library`, { code: 'STUDENT_REMOVED' });
 
-  const now = new Date();
+  const now = at ? new Date(at) : new Date();
   const settings = library.settings || {};
   if (settings.restrictToOpeningHours && !isLibraryOpen(library, now)) {
     throw ApiError.forbidden('The library is closed right now', { code: 'LIBRARY_CLOSED' });
@@ -139,7 +144,7 @@ export async function checkIn({ library, student, method = 'manual', actor, seat
 
   let seat;
   try {
-    seat = await occupySeatForCheckIn({ library, student, attendance, seatId, shiftSeatId: shift?.seat });
+    seat = await occupySeatForCheckIn({ library, student, attendance, seatId, shiftSeatId: shift?.seat, at: now });
   } catch (err) {
     // Roll back the check-in.
     if (resumed) await Attendance.updateOne({ _id: resumed._id }, { $set: { status: 'out', checkOut: now }, $unset: { resumedAt: 1 }, $inc: { visits: -1 } });
@@ -155,10 +160,13 @@ export async function checkIn({ library, student, method = 'manual', actor, seat
   return { action: 'check-in', attendance, seat, membership, shift };
 }
 
-export async function checkOut({ library, student, actor }) {
+export async function checkOut({ library, student, actor, at }) {
   const open = await Attendance.findOne({ library: library._id, student: student._id, status: 'in' });
   if (!open) throw ApiError.badRequest(`${student.name} is not checked in`, { code: 'NOT_CHECKED_IN' });
-  const closed = await closeSession(open, { library, at: new Date(), actor });
+  const when = at ? new Date(at) : new Date();
+  // An offline check-out older than the current visit belongs to an earlier visit that is already closed.
+  if (when < stayStart(open)) throw ApiError.conflict(`${student.name} was not inside at that time`, { code: 'NOT_CHECKED_IN' });
+  const closed = await closeSession(open, { library, at: when, actor });
   if (!closed) throw ApiError.conflict(`${student.name} was already checked out`, { code: 'NOT_CHECKED_IN' });
   if (open.seat) await refreshSeatSummary(library._id);
   return { action: 'check-out', attendance: closed };
@@ -168,24 +176,24 @@ export async function checkOut({ library, student, actor }) {
  * QR "auto" mode decides between check-in and check-out. A cooldown stops a code that stays in
  * front of the camera from immediately reversing the previous scan.
  */
-export async function scanAction({ library, student, requested = 'auto', actor, seatId, shiftId }) {
+export async function scanAction({ library, student, requested = 'auto', actor, seatId, shiftId, at }) {
   const open = await Attendance.findOne({ student: student._id, status: 'in' });
-  if (requested === 'check-in') return checkIn({ library, student, method: 'qr', actor, seatId, shiftId });
-  if (requested === 'check-out') return checkOut({ library, student, actor });
+  if (requested === 'check-in') return checkIn({ library, student, method: 'qr', actor, seatId, shiftId, at });
+  if (requested === 'check-out') return checkOut({ library, student, actor, at });
 
   const cooldownMs = config.scanCooldownSeconds * 1000;
-  const now = Date.now();
+  const now = at ? new Date(at).getTime() : Date.now();
   if (open) {
     if (now - stayStart(open).getTime() < cooldownMs) {
       throw ApiError.conflict(`${student.name} just checked in`, { code: 'DUPLICATE_SCAN' });
     }
-    return checkOut({ library, student, actor });
+    return checkOut({ library, student, actor, at });
   }
   const last = await Attendance.findOne({ student: student._id, status: 'out' }).sort({ checkOut: -1 }).select('checkOut').lean();
-  if (last?.checkOut && now - last.checkOut.getTime() < cooldownMs) {
+  if (last?.checkOut && Math.abs(now - last.checkOut.getTime()) < cooldownMs) {
     throw ApiError.conflict(`${student.name} just checked out`, { code: 'DUPLICATE_SCAN' });
   }
-  return checkIn({ library, student, method: 'qr', actor, seatId, shiftId });
+  return checkIn({ library, student, method: 'qr', actor, seatId, shiftId, at });
 }
 
 /** Scheduler: auto-close every session open longer than its library's maxSessionHours. */

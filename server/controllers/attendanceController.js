@@ -1,4 +1,4 @@
-import { Attendance, User } from '../models/index.js';
+import { Attendance, OfflineScan, User } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination, searchRegex, sendPaginated, sendSuccess } from '../utils/http.js';
 import { DAY_MS, dateKey, formatDate, formatMinutes, formatTime, isDateKey, resolveRange } from '../utils/dates.js';
@@ -87,7 +87,7 @@ const CARD_REFUSAL = {
  * period): an expired, cancelled or removed member's card is refused for entry. A member who is already
  * inside can still be checked out with it, so the visit is closed properly.
  */
-async function scanIdCard(req, res, token) {
+async function scanIdCard(req, token, { requested, at }) {
   const student = await User.findOne({ cardToken: token, role: 'student' });
   if (!student) {
     throw ApiError.badRequest('This ID card is not valid (it may have been replaced). Ask the student for their latest card.', { code: 'CARD_INVALID' });
@@ -99,7 +99,6 @@ async function scanIdCard(req, res, token) {
     throw ApiError.forbidden(`ID card not valid: ${student.name} has been removed from this library`, { code: 'STUDENT_REMOVED' });
   }
   const status = cardStatus(student);
-  const requested = req.body.action || 'auto';
   if (status !== 'active') {
     const inside = await Attendance.exists({ student: student._id, status: 'in' });
     if (!inside || requested === 'check-in') {
@@ -110,15 +109,16 @@ async function scanIdCard(req, res, token) {
       });
     }
   }
-  const result = await scanAction({ library: req.library, student, requested, actor: req.user, seatId: req.body.seatId, shiftId: req.body.shiftId });
+  const result = await scanAction({ library: req.library, student, requested, actor: req.user, seatId: req.body.seatId, shiftId: req.body.shiftId, at });
   const { message, data } = describe(result, student, req.library);
-  return sendSuccess(res, { ...data, source: 'id-card' }, message, result.action === 'check-in' ? 201 : 200);
+  return { status: result.action === 'check-in' ? 201 : 200, message, data: { ...data, source: 'id-card' } };
 }
 
-export async function scanQr(req, res) {
-  const cardToken = cardTokenFromScan(req.body.qrData);
-  if (cardToken) return scanIdCard(req, res, cardToken);
-  const parsed = parseQrPayload(req.body.qrData);
+/** Records one QR scan (student QR or ID card). `at` is the original time of a scan made offline. */
+async function performScan(req, { qrData, requested = 'auto', at }) {
+  const cardToken = cardTokenFromScan(qrData);
+  if (cardToken) return scanIdCard(req, cardToken, { requested, at });
+  const parsed = parseQrPayload(qrData);
   if (!parsed) throw ApiError.badRequest('This is not a valid Smart Library student QR code', { code: 'INVALID_QR' });
   if (parsed.libraryId !== String(req.libraryId)) {
     throw ApiError.forbidden('This student is registered with a different library', { code: 'WRONG_LIBRARY' });
@@ -128,9 +128,116 @@ export async function scanQr(req, res) {
   if ((student.qrVersion || 1) !== parsed.version) {
     throw ApiError.badRequest('This QR code has been replaced. Ask the student to open their latest QR code.', { code: 'QR_REVOKED' });
   }
-  const result = await scanAction({ library: req.library, student, requested: req.body.action || 'auto', actor: req.user, seatId: req.body.seatId, shiftId: req.body.shiftId });
+  const result = await scanAction({ library: req.library, student, requested, actor: req.user, seatId: req.body.seatId, shiftId: req.body.shiftId, at });
   const { message, data } = describe(result, student, req.library);
-  return sendSuccess(res, data, message, result.action === 'check-in' ? 201 : 200);
+  return { status: result.action === 'check-in' ? 201 : 200, message, data };
+}
+
+export async function scanQr(req, res) {
+  const { status, message, data } = await performScan(req, { qrData: req.body.qrData, requested: req.body.action || 'auto' });
+  return sendSuccess(res, data, message, status);
+}
+
+/** Offline scans older than this are not recorded (the visit is long over and the rules may have changed). */
+export const OFFLINE_SCAN_MAX_AGE_MS = 72 * 3_600_000;
+const PROCESSING_TIMEOUT_MS = 2 * 60_000;
+
+/** The parts of a scan result the app needs to show what happened to a saved scan. */
+const syncSummary = (data) =>
+  data
+    ? {
+        action: data.action,
+        student: data.student ? { _id: data.student._id, name: data.student.name, memberNo: data.student.memberNo, avatar: data.student.avatar } : undefined,
+        warning: data.warning,
+      }
+    : {};
+
+/** Student named by a QR code, for failed offline scans (so the desk knows whose scan it was). */
+async function studentForQr(req, qrData) {
+  const token = cardTokenFromScan(qrData);
+  const parsed = token ? null : parseQrPayload(qrData);
+  const filter = token ? { cardToken: token } : parsed ? { _id: parsed.studentId } : null;
+  if (!filter) return undefined;
+  const s = await User.findOne({ ...filter, library: req.libraryId, role: 'student' }).select('name memberNo avatar').lean();
+  return s ? { _id: s._id, name: s.name, memberNo: s.memberNo, avatar: s.avatar } : undefined;
+}
+
+/**
+ * POST /attendance/sync - QR scans the librarian app saved while it had no internet. They are recorded
+ * in the order they were scanned, each at its original scan time, with the same rules as a live scan.
+ * Each scan carries the phone's id for it, so sending the same scan again (lost reply, retry) never
+ * records it twice: the first result is returned with `duplicate: true`.
+ */
+export async function syncOfflineScans(req, res) {
+  const now = Date.now();
+  const scans = [...req.body.scans].sort((a, b) => new Date(a.scannedAt) - new Date(b.scannedAt));
+  const results = [];
+  for (const scan of scans) {
+    const id = String(scan.id).trim();
+    let at = new Date(scan.scannedAt);
+    if (at.getTime() > now) at = new Date(now); // phone clock ahead of the server
+
+    let entry;
+    try {
+      entry = await OfflineScan.create({ library: req.libraryId, clientId: id, scannedAt: at, syncedBy: req.user._id });
+    } catch (err) {
+      if (err?.code !== 11000) throw err;
+      const saved = await OfflineScan.findOne({ library: req.libraryId, clientId: id }).lean();
+      if (saved?.status === 'done') {
+        results.push({ ...saved.result, id, duplicate: true });
+        continue;
+      }
+      if (saved && now - new Date(saved.updatedAt).getTime() < PROCESSING_TIMEOUT_MS) {
+        results.push({ id, ok: false, retry: true, code: 'SYNC_IN_PROGRESS', message: 'This scan is being recorded. It will be checked again shortly.' });
+        continue;
+      }
+      // A previous attempt stopped half way (server restart): try once more.
+      entry = await OfflineScan.findOneAndUpdate({ library: req.libraryId, clientId: id }, { $set: { status: 'processing', syncedBy: req.user._id } }, { returnDocument: 'after' });
+    }
+
+    let result;
+    if (now - at.getTime() > OFFLINE_SCAN_MAX_AGE_MS) {
+      result = { id, ok: false, code: 'SCAN_TOO_OLD', message: 'This scan is more than 3 days old and was not recorded.', student: await studentForQr(req, scan.qrData) };
+    } else {
+      try {
+        const done = await performScan(req, { qrData: scan.qrData, requested: scan.action || 'auto', at });
+        result = { id, ok: true, message: done.message, ...syncSummary(done.data) };
+      } catch (err) {
+        if (!(err instanceof ApiError)) {
+          await OfflineScan.deleteOne({ _id: entry._id }); // unexpected failure: let the phone send it again
+          results.push({ id, ok: false, retry: true, code: 'SERVER_ERROR', message: 'Could not record this scan right now. It will be sent again.' });
+          continue;
+        }
+        result = { id, ok: false, code: err.code, message: err.message, student: await studentForQr(req, scan.qrData) };
+      }
+    }
+    result.scannedAt = at.toISOString();
+    await OfflineScan.updateOne({ _id: entry._id }, { $set: { status: 'done', result } });
+    results.push(result);
+  }
+  const recorded = results.filter((r) => r.ok).length;
+  return sendSuccess(res, { results }, `${recorded} of ${results.length} offline scan${results.length === 1 ? '' : 's'} recorded`);
+}
+
+/**
+ * GET /attendance/offline-roster - the library's students (name, member no., photo, inside now), saved by
+ * the app so an offline scan can still show whose QR code it was.
+ */
+export async function offlineRoster(req, res) {
+  const [students, inside] = await Promise.all([
+    User.find({ library: req.libraryId, role: 'student', 'enrollment.status': { $ne: 'removed' } })
+      .select('name memberNo avatar')
+      .sort({ memberNo: 1 })
+      .limit(5000)
+      .lean(),
+    Attendance.distinct('student', { library: req.libraryId, status: 'in' }),
+  ]);
+  const insideSet = new Set(inside.map(String));
+  return sendSuccess(res, {
+    libraryId: req.libraryId,
+    generatedAt: new Date().toISOString(),
+    students: students.map((s) => ({ _id: s._id, name: s.name, memberNo: s.memberNo, avatar: s.avatar, inside: insideSet.has(String(s._id)) })),
+  });
 }
 
 export async function presentNow(req, res) {

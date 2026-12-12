@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { colors, radius, tones } from '../theme';
-import { CircleAlertIcon, CircleCheckIcon, DoorOpenIcon, InfoIcon, TriangleAlertIcon } from './icons';
+import { CircleAlertIcon, CircleCheckIcon, DoorOpenIcon, InfoIcon, TriangleAlertIcon, WifiOffIcon } from './icons';
 import { AppText, Avatar, Button } from './ui';
 
 /** Large, colour-plus-icon feedback after a scan, readable at a glance across the desk. */
@@ -32,6 +32,14 @@ export function ScanResult({ result, onNext }) {
           <TriangleAlertIcon color={tones.amber.fg} size={16} />
           <AppText variant="small" color={tones.amber.fg} style={styles.flex}>
             {result.warning}
+          </AppText>
+        </View>
+      ) : null}
+      {result.queued ? (
+        <View style={styles.warning}>
+          <WifiOffIcon color={tones.amber.fg} size={16} />
+          <AppText variant="small" color={tones.amber.fg} style={styles.flex}>
+            Saved offline · waiting to sync
           </AppText>
         </View>
       ) : null}

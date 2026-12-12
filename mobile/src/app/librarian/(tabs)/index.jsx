@@ -8,6 +8,7 @@ import { formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes
 import { ArmchairIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, LockIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UserPlusIcon, UsersIcon, WalletIcon } from '../../../components/icons';
 import { BarChart } from '../../../components/BarChart';
 import { LibraryStatusBanner } from '../../../components/LibraryStatusBanner';
+import { OfflineScanStatus } from '../../../components/OfflineScanStatus';
 import { AppText, Avatar, Banner, Button, Card, EmptyState, ErrorState, IconButton, Screen, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 /** The home screen's recent lists show only the latest few items. */
@@ -48,6 +49,7 @@ export default function LibrarianHome() {
           Add student
         </Button>
       </View>
+      <OfflineScanStatus compact />
 
       {s?.pendingVerifications ? (
         <Banner

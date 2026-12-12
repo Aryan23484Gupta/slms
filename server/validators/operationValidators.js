@@ -66,6 +66,14 @@ export const scanRules = [
   optionalId('seatId', 'seat'),
   optionalId('shiftId', 'shift'),
 ];
+// Scans saved by the app while offline, sent in one batch when the connection is back.
+export const offlineSyncRules = [
+  body('scans').isArray({ min: 1, max: 100 }).withMessage('Send 1-100 scans at a time'),
+  body('scans.*.id', 'Each scan needs an id').isString().trim().matches(/^[A-Za-z0-9_-]{8,64}$/),
+  body('scans.*.qrData', 'QR data is required').isString().trim().notEmpty().isLength({ max: 300 }),
+  body('scans.*.action').optional().isIn(['auto', 'check-in', 'check-out']).withMessage('Invalid scan action'),
+  body('scans.*.scannedAt', 'Scan time is required').isISO8601(),
+];
 export const attendanceListRules = [
   ...paginationRules,
   exportFormatRule,

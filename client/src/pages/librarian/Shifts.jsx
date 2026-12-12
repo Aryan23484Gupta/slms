@@ -888,28 +888,36 @@ function AnalyticsTab({ shifts }) {
 
 // ---------------------------------------------------------------- page
 
-const TABS = ['shifts', 'attendance', 'requests', 'analytics'];
+const TABS = ['shifts', 'requests', 'analytics'];
 
 export default function Shifts() {
   const [params, setParams] = useSearchParams();
-  const tab = TABS.includes(params.get('tab')) ? params.get('tab') : 'shifts';
   const list = useFetch('/shifts');
   const shifts = list.data?.shifts || [];
+  // Attendance is no longer a tab here: the dashboard's Attendance button opens
+  // ?tab=attendance, which shows only the shift-wise attendance view.
+  if (params.get('tab') === 'attendance') {
+    return (
+      <>
+        <PageHeader title="Attendance" description="Shift-wise attendance for the day. Check students in or out and export the list." />
+        <AttendanceTab shifts={shifts} />
+      </>
+    );
+  }
+  const tab = TABS.includes(params.get('tab')) ? params.get('tab') : 'shifts';
   return (
     <>
-      <PageHeader title="Shift Management" description="Create shifts with a monthly price, choose the month options students can buy, allocate seats, track attendance and handle shift change requests." />
+      <PageHeader title="Shift Management" description="Create shifts with a monthly price, choose the month options students can buy, allocate seats, and handle shift change requests." />
       <Tabs
         value={tab}
         onChange={(t) => setParams({ tab: t }, { replace: true })}
         tabs={[
           { key: 'shifts', label: 'Shifts', count: shifts.length || undefined },
-          { key: 'attendance', label: 'Attendance' },
           { key: 'requests', label: 'Change requests', count: list.data?.pendingRequests || undefined },
           { key: 'analytics', label: 'Analytics' },
         ]}
       />
       {tab === 'shifts' && <ShiftsTab body={list.data} loading={list.loading} error={list.error} refetch={list.refetch} />}
-      {tab === 'attendance' && <AttendanceTab shifts={shifts} />}
       {tab === 'requests' && <RequestsTab onChanged={list.refetch} />}
       {tab === 'analytics' && <AnalyticsTab shifts={shifts} />}
     </>
