@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { body, query } from 'express-validator';
 import * as expenses from '../controllers/expenseController.js';
-import { librarianOnly } from '../middleware/auth.js';
+import { librarianOnly, libraryOwnerOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { EXPENSE_CATEGORIES } from '../models/index.js';
 import { dayKeyBody, idParam, optionalText } from '../validators/common.js';
@@ -31,8 +31,10 @@ const dateRule = dayKeyBody('date').custom(realDay).withMessage('Enter a valid d
 
 router.get('/', validate([monthQuery, query('category').optional({ values: 'falsy' }).isIn(EXPENSE_CATEGORIES).withMessage('Unknown category')]), expenses.list);
 router.get('/summary', validate([monthQuery, query('months').optional().isInt({ min: 1, max: 12 }).withMessage('months must be 1-12')]), expenses.summary);
-router.post('/', validate([categoryRule(true), amountRule(true), dateRule, optionalText('note', 'Note', 300)]), expenses.create);
-router.put('/:id', validate([idParam(), categoryRule(false), amountRule(false), dateRule, optionalText('note', 'Note', 300)]), expenses.update);
-router.delete('/:id', validate([idParam()]), expenses.remove);
+// Only the library's owner may add, edit or delete expenses; other librarians can view them.
+const ownerOnly = libraryOwnerOnly('Only the library owner can add or change expenses');
+router.post('/', ownerOnly, validate([categoryRule(true), amountRule(true), dateRule, optionalText('note', 'Note', 300)]), expenses.create);
+router.put('/:id', ownerOnly, validate([idParam(), categoryRule(false), amountRule(false), dateRule, optionalText('note', 'Note', 300)]), expenses.update);
+router.delete('/:id', ownerOnly, validate([idParam()]), expenses.remove);
 
 export default router;

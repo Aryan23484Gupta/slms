@@ -15,6 +15,9 @@ function monthBounds(ym) {
   return { first, last: addDaysKey(addMonthsKey(first, 1), -1) };
 }
 
+/** Same rule as requireLibraryOwner: libraries without a recorded owner let any of their librarians edit. */
+const canEdit = (req) => !req.library.owner || String(req.library.owner) === String(req.user._id);
+
 const currentMonth = (library) => dateKey(new Date(), library.timezone).slice(0, 7);
 const monthOf = (value, library) => (MONTH.test(String(value || '')) ? String(value) : currentMonth(library));
 
@@ -41,7 +44,7 @@ export async function list(req, res) {
     Expense.countDocuments(filter),
     Expense.aggregate([{ $match: filter }, { $group: { _id: null, amount: { $sum: '$amount' } } }]),
   ]);
-  return sendPaginated(res, items, { page, limit, total }, { month, totals: { amount: round2(sums[0]?.amount), count: total } });
+  return sendPaginated(res, items, { page, limit, total }, { month, totals: { amount: round2(sums[0]?.amount), count: total }, canEdit: canEdit(req) });
 }
 
 export async function create(req, res) {
@@ -134,5 +137,6 @@ export async function summary(req, res) {
     byCategory,
     trend,
     categories: EXPENSE_CATEGORIES,
+    canEdit: canEdit(req),
   });
 }

@@ -177,6 +177,24 @@ describe('Expenses and monthly profit (MongoDB)', { skip: !available }, () => {
     assert.equal((await call('DELETE', `/expenses/${S.salary}`, { token: S.A.token })).status, 404, 'already gone');
   });
 
+  test('only the library owner can add, edit or delete; other librarians can still see them', async () => {
+    const helper = await m.User.create({ role: 'librarian', name: 'Helper', email: 'helper@flow.test', mobile: '9555511111', password: 'Helper@123', library: S.A.id });
+    const login = await post('/auth/librarian/login', { body: { identifier: helper.email, password: 'Helper@123' } });
+    assert.equal(login.status, 200, JSON.stringify(login.body));
+    const t = login.body.data.token;
+    const add = await post('/expenses', { token: t, body: { category: 'rent', amount: 100 } });
+    assert.equal(add.status, 403);
+    assert.equal(add.body.code, 'OWNER_ONLY');
+    assert.equal((await put(`/expenses/${S.rent}`, { token: t, body: { amount: 1 } })).status, 403);
+    assert.equal((await call('DELETE', `/expenses/${S.rent}`, { token: t })).status, 403);
+    const view = await get(`/expenses?month=${thisMonth()}`, { token: t });
+    assert.equal(view.status, 200);
+    assert.equal(view.body.canEdit, false);
+    assert.equal((await get('/expenses/summary', { token: t })).body.data.canEdit, false);
+    assert.equal((await get('/expenses/summary', { token: S.A.token })).body.data.canEdit, true);
+    assert.equal((await get(`/expenses?month=${thisMonth()}`, { token: S.A.token })).body.canEdit, true);
+  });
+
   test('monthly profit = net revenue - expenses, with a category split and a 6-month trend', async () => {
     const pay = await post('/memberships/assign', { token: S.A.token, body: { studentId: S.s1.id, planId: S.plan, paymentMethod: 'cash', paymentStatus: 'paid' } });
     assert.equal(pay.status, 201, JSON.stringify(pay.body));

@@ -109,6 +109,8 @@ export default function ExpensesScreen() {
   const maxCategory = useMemo(() => Math.max(1, ...(s?.byCategory || []).map((c) => c.amount)), [s]);
   const atLatest = month >= thisMonth();
   const profit = s?.profit ?? 0;
+  // Only the library owner can add, edit or delete expenses (the server enforces it too).
+  const canEdit = Boolean(s?.canEdit ?? list.body?.canEdit);
 
   const reload = () => {
     summary.refetch();
@@ -144,7 +146,14 @@ export default function ExpensesScreen() {
       {summary.error && !s ? <ErrorState message={summary.error} onRetry={reload} /> : null}
 
       <StatGrid>
-        <Stat label="Revenue" icon={WalletIcon} tone="green" value={s ? money(s.revenue) : '-'} hint={s?.isCurrentMonth ? 'So far this month' : undefined} onPress={() => router.push('/librarian/revenue')} />
+        <Stat
+          label="Revenue"
+          icon={WalletIcon}
+          tone="green"
+          value={s ? money(s.revenue) : '-'}
+          hint={s?.isCurrentMonth ? 'So far this month' : undefined}
+          onPress={() => router.push('/librarian/revenue')}
+        />
         <Stat label="Expenses" icon={ReceiptIcon} tone="amber" value={s ? money(s.expenses) : '-'} />
         <Stat
           label={profit < 0 ? 'Loss' : 'Profit'}
@@ -155,9 +164,15 @@ export default function ExpensesScreen() {
         />
       </StatGrid>
 
-      <Button icon={PlusIcon} onPress={() => setSheet({ editing: null })}>
-        Add expense
-      </Button>
+      {canEdit ? (
+        <Button icon={PlusIcon} onPress={() => setSheet({ editing: null })}>
+          Add expense
+        </Button>
+      ) : s ? (
+        <AppText variant="small" align="center">
+          Only the library owner can add or change expenses.
+        </AppText>
+      ) : null}
 
       <Card
         title="Expenses this month"
@@ -182,8 +197,12 @@ export default function ExpensesScreen() {
                   <AppText variant="subheading" color={colors.ink}>
                     {formatCurrency(x.amount)}
                   </AppText>
-                  <IconButton icon={PencilIcon} size={18} color={colors.muted} onPress={() => setSheet({ editing: x })} accessibilityLabel={`Edit ${categoryLabel(x.category)} expense`} />
-                  <IconButton icon={Trash2Icon} size={18} color={colors.muted} onPress={() => remove(x)} accessibilityLabel={`Delete ${categoryLabel(x.category)} expense`} />
+                  {canEdit ? (
+                    <>
+                      <IconButton icon={PencilIcon} size={18} color={colors.muted} onPress={() => setSheet({ editing: x })} accessibilityLabel={`Edit ${categoryLabel(x.category)} expense`} />
+                      <IconButton icon={Trash2Icon} size={18} color={colors.muted} onPress={() => remove(x)} accessibilityLabel={`Delete ${categoryLabel(x.category)} expense`} />
+                    </>
+                  ) : null}
                 </View>
               }
             />

@@ -126,6 +126,8 @@ export default function Expenses() {
   if (summary.error && !s) return <ErrorState message={summary.error} onRetry={summary.refetch} />;
 
   const profit = s?.profit ?? 0;
+  // Only the library owner can add, edit or delete expenses (the server enforces it too).
+  const canEdit = Boolean(s?.canEdit ?? list.body?.canEdit);
   const atLatest = month >= thisMonth();
 
   return (
@@ -134,11 +136,15 @@ export default function Expenses() {
         title="Expenses & profit"
         description="Log rent, electricity, salaries and other costs. Profit = money received from students - expenses."
         actions={
-          <Button icon={Plus} onClick={() => setDialog({ editing: null })}>
-            Add expense
-          </Button>
+          canEdit ? (
+            <Button icon={Plus} onClick={() => setDialog({ editing: null })}>
+              Add expense
+            </Button>
+          ) : null
         }
-      />
+      >
+        {s && !canEdit ? <p className="mt-1 text-xs text-slate-500">Only the library owner can add or change expenses.</p> : null}
+      </PageHeader>
 
       <div className="mb-4 flex items-center gap-2">
         <Button variant="secondary" size="icon" icon={ChevronLeft} onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Previous month" />
@@ -154,13 +160,7 @@ export default function Expenses() {
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Revenue" value={money(s?.revenue)} icon={IndianRupee} tone="green" loading={!s} hint={s?.isCurrentMonth ? 'So far this month' : undefined} to="/librarian/revenue" />
         <StatCard label="Expenses" value={money(s?.expenses)} icon={Wallet} tone="amber" loading={!s} />
-        <StatCard
-          label={profit < 0 ? 'Loss' : 'Profit'}
-          value={money(profit)}
-          icon={profit < 0 ? TrendingDown : TrendingUp}
-          tone={profit < 0 ? 'red' : 'green'}
-          loading={!s}
-        />
+        <StatCard label={profit < 0 ? 'Loss' : 'Profit'} value={money(profit)} icon={profit < 0 ? TrendingDown : TrendingUp} tone={profit < 0 ? 'red' : 'green'} loading={!s} />
         <StatCard label="Profit margin" value={s?.margin == null ? '-' : `${s.margin}%`} icon={Percent} tone="violet" loading={!s} hint={s?.margin == null ? 'No revenue this month' : undefined} />
       </div>
 
@@ -170,16 +170,7 @@ export default function Expenses() {
           flush
           title="Expenses this month"
           description={list.body?.totals ? `${list.body.totals.count} item${list.body.totals.count === 1 ? '' : 's'} · ${formatCurrency(list.body.totals.amount)}` : undefined}
-          actions={
-            <Select
-              aria-label="Filter by category"
-              className="w-44"
-              options={EXPENSE_CATEGORIES}
-              placeholder="All categories"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            />
-          }
+          actions={<Select aria-label="Filter by category" className="w-44" options={EXPENSE_CATEGORIES} placeholder="All categories" value={category} onChange={(e) => setCategory(e.target.value)} />}
         >
           {list.error && !list.data ? (
             <div className="p-5">
@@ -203,10 +194,12 @@ export default function Expenses() {
                     </p>
                   </div>
                   <span className="text-sm font-semibold whitespace-nowrap text-slate-900">{formatCurrency(x.amount)}</span>
-                  <div className="flex shrink-0">
-                    <Button variant="ghost" size="icon" icon={Pencil} onClick={() => setDialog({ editing: x })} aria-label={`Edit ${categoryLabel(x.category)} expense`} />
-                    <Button variant="ghost" size="icon" icon={Trash2} onClick={() => setDeleting(x)} aria-label={`Delete ${categoryLabel(x.category)} expense`} />
-                  </div>
+                  {canEdit && (
+                    <div className="flex shrink-0">
+                      <Button variant="ghost" size="icon" icon={Pencil} onClick={() => setDialog({ editing: x })} aria-label={`Edit ${categoryLabel(x.category)} expense`} />
+                      <Button variant="ghost" size="icon" icon={Trash2} onClick={() => setDeleting(x)} aria-label={`Delete ${categoryLabel(x.category)} expense`} />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -216,9 +209,11 @@ export default function Expenses() {
               title={category ? 'No expenses in this category' : 'No expenses logged for this month'}
               description="Add rent, electricity bills, staff salaries and other costs to see your real profit."
               action={
-                <Button size="sm" icon={Plus} onClick={() => setDialog({ editing: null })}>
-                  Add expense
-                </Button>
+                canEdit ? (
+                  <Button size="sm" icon={Plus} onClick={() => setDialog({ editing: null })}>
+                    Add expense
+                  </Button>
+                ) : undefined
               }
             />
           )}
@@ -275,7 +270,11 @@ export default function Expenses() {
               </table>
             </div>
             <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-              Revenue is money received after refunds, the same as on the <Link to="/librarian/dashboard" className="text-primary hover:underline">dashboard</Link>.
+              Revenue is money received after refunds, the same as on the{' '}
+              <Link to="/librarian/dashboard" className="text-primary hover:underline">
+                dashboard
+              </Link>
+              .
             </p>
           </Card>
         </div>
