@@ -1,4 +1,4 @@
-import { Library, MembershipPlan, Payment, StudentMembership, User } from '../models/index.js';
+import { Library, MembershipPlan, Payment, Seat, StudentMembership, User } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination, searchRegex, sendPaginated, sendSuccess, setContentDisposition, toObjectId } from '../utils/http.js';
 import { dateKey, endOfDay, formatDateTime, resolveRange } from '../utils/dates.js';
@@ -8,6 +8,7 @@ import { createPayment, refundPayment } from '../services/payments.js';
 import { cancelMembership, confirmPaymentAndActivate, createMembershipRequest } from '../services/memberships.js';
 import { purchasablePlanFilter } from '../services/libraries.js';
 import { receiptPdf, rupees, sendTableExport } from '../services/documents.js';
+import { receiptLogo } from '../services/receipt.js';
 import * as razorpay from '../services/razorpay.js';
 import { config } from '../config/env.js';
 import { findLibraryStudent } from './studentController.js';
@@ -205,11 +206,23 @@ export async function downloadReceipt(req, res) {
     User.findById(payment.student).lean(),
     payment.membership ? StudentMembership.findById(payment.membership).lean() : null,
   ]);
+  const term = membership && membership.status !== 'pending' ? membership : null;
+  const [seat, termPayments, logo] = await Promise.all([
+    term?.seat && !term.shifts?.some((s) => s.seatNumber) ? Seat.findById(term.seat).select('number').lean() : null,
+    term ? Payment.find({ membership: term._id, status: { $in: RECEIPT_STATUSES } }).select('amount refundedAmount').lean() : null,
+    receiptLogo(library.logo),
+  ]);
+  const settledAmount = termPayments ? termPayments.reduce((sum, p) => sum + Math.max(0, (p.amount || 0) - (p.refundedAmount || 0)), 0) : undefined;
   const pdf = receiptPdf({
     library,
     student,
     payment,
-    membership: membership && membership.status !== 'pending' ? membership : null,
+    membership: term,
+    memberCode: membershipCode(library, student),
+    seatNumber: seat?.number || null,
+    termFee: term ? Math.max(term.amount || 0, settledAmount || 0) : undefined,
+    settledAmount,
+    logo,
     locationText: [library.city?.name, library.state?.name, library.pincode].filter(Boolean).join(', '),
   });
   res.setHeader('Content-Type', 'application/pdf');

@@ -21,6 +21,7 @@ const { isLibraryOpen } = await import('../services/libraries.js');
 const { openDaysInRange, attendancePercent } = await import('../services/stats.js');
 const razorpay = await import('../services/razorpay.js');
 const { tablePdf, tableXlsx, receiptPdf } = await import('../services/documents.js');
+const { amountInWords, inr, receiptContent } = await import('../services/receipt.js');
 const push = await import('../services/push.js');
 const { createApp } = await import('../app.js');
 const { signAuthToken } = await import('../utils/security.js');
@@ -195,6 +196,49 @@ describe('documents', () => {
       locationText: 'Hyderabad, Telangana',
     });
     assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+  });
+
+  test('payment receipt: refunds, balance and non-membership payments', () => {
+    const library = { name: 'Demo Library', address: 'Street 1', contactNumber: '0401234567', libraryId: 'LIB-TEST', timezone: IST };
+    const student = { name: 'Asha', memberNo: 7, mobile: '9876543210' };
+    const partial = receiptPdf({
+      library,
+      student,
+      memberCode: 'HQ7K2M-0007',
+      payment: { receiptNo: 'ABC-000002', amount: 1500, refundedAmount: 500, method: 'cash', status: 'partially_refunded', purpose: 'renewal', paidAt: new Date() },
+      membership: { planSnapshot: { name: 'Monthly' }, startDate: new Date(), endDate: new Date(Date.now() + 29 * 86_400_000), shifts: [{ name: 'Morning', startTime: '06:00', endTime: '12:00', seatNumber: 'A-1' }] },
+      termFee: 1500,
+      settledAmount: 1000,
+    });
+    assert.equal(partial.subarray(0, 4).toString(), '%PDF');
+    const locker = receiptPdf({ library, student, payment: { receiptNo: 'ABC-000003', amount: 200, refundedAmount: 200, method: 'upi', status: 'refunded', purpose: 'locker', description: 'Locker L-1', paidAt: new Date() } });
+    assert.equal(locker.subarray(0, 4).toString(), '%PDF');
+  });
+
+  test('receipt amount in words uses the Indian system', () => {
+    assert.equal(amountInWords(350), 'Rupees Three Hundred Fifty Only');
+    assert.equal(amountInWords(125050.5), 'Rupees One Lakh Twenty Five Thousand Fifty and Fifty Paise Only');
+    assert.equal(amountInWords(23400000), 'Rupees Two Crore Thirty Four Lakh Only');
+    assert.equal(inr(150000), '₹1,50,000');
+    assert.equal(inr(10.5), '₹10.50');
+  });
+
+  test('receipt content shows plan, seat, shift and balance', () => {
+    const content = receiptContent({
+      library: { name: 'Bit Brains Digital Library', address: 'Buxar', timezone: IST },
+      student: { name: 'Satyam', mobile: '7856082823' },
+      memberCode: 'KH7I8Y-0012',
+      payment: { receiptNo: 'R-1', amount: 350, refundedAmount: 0, method: 'cash', status: 'paid', purpose: 'membership', paidAt: new Date() },
+      membership: { planSnapshot: { name: 'Monthly plan' }, startDate: new Date(), endDate: new Date(), shifts: [{ name: 'Shift 4', startTime: '18:00', endTime: '22:00', seatNumber: 'SF-38' }] },
+      termFee: 500,
+      settledAmount: 350,
+    });
+    assert.equal(content.libraryInitials, 'BB');
+    assert.equal(content.contactLine, '+91 78560 82823   ·   Member ID KH7I8Y-0012');
+    assert.equal(content.itemTitle, 'Library membership fee');
+    assert.match(content.itemLines[0], /Monthly plan {2}· {2}Seat SF-38 {2}· {2}Shift 4 {2}· {2}6:00 PM – 10:00 PM/);
+    assert.equal(content.balance, 150);
+    assert.equal(content.status, 'PAID');
   });
 });
 

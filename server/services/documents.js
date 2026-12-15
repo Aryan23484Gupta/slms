@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
 import ExcelJS from 'exceljs';
-import { formatDate, formatDateTime } from '../utils/dates.js';
+import { formatDateTime } from '../utils/dates.js';
 import { setContentDisposition } from '../utils/http.js';
 
 const BRAND = [37, 99, 235];
@@ -105,68 +105,5 @@ export async function sendTableExport(res, format, options) {
   res.send(buffer);
 }
 
-/** Payment receipt PDF. */
-export function receiptPdf({ library, student, payment, membership, locationText }) {
-  const tz = library.timezone;
-  const doc = new jsPDF({ unit: 'pt', format: 'a5' });
-  const width = doc.internal.pageSize.getWidth();
-
-  doc.setFillColor(...BRAND);
-  doc.rect(0, 0, width, 70, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
-  doc.text(library.name, 30, 32, { maxWidth: width - 160 });
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.text([library.address, locationText, `Phone: ${library.contactNumber}`].filter(Boolean).join('\n'), 30, 46, { maxWidth: width - 160 });
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.text(payment.status === 'refunded' ? 'RECEIPT (REFUNDED)' : 'PAYMENT RECEIPT', width - 30, 32, { align: 'right' });
-
-  doc.setTextColor(...INK);
-  autoTable(doc, {
-    startY: 90,
-    theme: 'plain',
-    styles: { fontSize: 9.5, cellPadding: 3.5, textColor: INK },
-    columnStyles: { 0: { textColor: MUTED, cellWidth: 120 }, 1: { fontStyle: 'bold' } },
-    body: [
-      ['Receipt No.', payment.receiptNo || '-'],
-      ['Date', formatDateTime(payment.paidAt || payment.createdAt, tz)],
-      ['Student', student.name],
-      ['Member No.', student.memberNo ? String(student.memberNo) : '-'],
-      ['Mobile', student.mobile],
-      ['Payment for', payment.description || payment.purpose],
-      ...(membership ? [['Validity', `${formatDate(membership.startDate, tz)} to ${formatDate(membership.endDate, tz)}`]] : []),
-      ['Payment method', payment.method.toUpperCase()],
-      ...(payment.reference ? [['Reference', payment.reference]] : []),
-      ...(payment.gateway?.paymentId ? [['Gateway payment ID', payment.gateway.paymentId]] : []),
-    ],
-    margin: { left: 30, right: 30 },
-  });
-
-  let y = doc.lastAutoTable.finalY + 14;
-  doc.setDrawColor(226, 232, 240);
-  doc.line(30, y, width - 30, y);
-  y += 22;
-  doc.setFontSize(11);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Amount paid', 30, y);
-  doc.text(rupees(payment.amount), width - 30, y, { align: 'right' });
-  if (payment.refundedAmount > 0) {
-    y += 18;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    doc.setTextColor(220, 38, 38);
-    doc.text('Refunded', 30, y);
-    doc.text(`- ${rupees(payment.refundedAmount)}`, width - 30, y, { align: 'right' });
-    doc.setTextColor(...INK);
-  }
-  y += 34;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(...MUTED);
-  doc.text('This is a computer-generated receipt and does not require a signature.', 30, y);
-  doc.text(`Library ID: ${library.libraryId}`, 30, y + 12);
-  return Buffer.from(doc.output('arraybuffer'));
-}
+/** Payment receipt PDF (rendered in ./receipt.js). */
+export { receiptPdf } from './receipt.js';
