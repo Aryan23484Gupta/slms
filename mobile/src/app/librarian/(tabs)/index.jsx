@@ -41,7 +41,7 @@ export default function LibrarianHome() {
       {error && !d ? <ErrorState message={error} onRetry={refresh} /> : null}
 
       <View style={styles.quick}>
-        <Button icon={ScanLineIcon} size="lg" onPress={() => router.push('/librarian/scan')} style={styles.flex}>
+        <Button icon={ScanLineIcon} size="lg" onPress={() => router.push('/librarian/scanner')} style={styles.flex}>
           Scan QR
         </Button>
         <Button icon={UserPlusIcon} size="lg" variant="secondary" onPress={() => router.push('/librarian/add-student')} style={styles.flex}>
