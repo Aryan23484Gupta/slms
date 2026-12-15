@@ -7,3 +7,5 @@ server/uploads/*
 !server/uploads/.gitkeep
 coverage/
 .DS_Store
+tutorial/
+scripts/
