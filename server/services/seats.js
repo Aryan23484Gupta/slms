@@ -13,8 +13,8 @@ import { seatsBookedAt } from './shifts.js';
  */
 
 /** Seat for a check-in: the student's reserved seat, a chosen seat, or an automatically allocated one. */
-export async function occupySeatForCheckIn({ library, student, attendance, seatId, shiftSeatId, at }) {
-  const now = at ? new Date(at) : new Date();
+export async function occupySeatForCheckIn({ library, student, attendance, seatId, shiftSeatId }) {
+  const now = new Date();
   const occupy = { status: 'occupied', currentOccupant: student._id, currentAttendance: attendance._id, occupiedSince: now };
 
   // Shift membership: sit in the seat booked for this shift when nobody else is in it.

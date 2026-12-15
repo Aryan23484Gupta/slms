@@ -1,13 +1,10 @@
 import { Stack } from 'expo-router';
 import { headerTheme } from '../../theme';
 import { NavDrawerProvider } from '../../components/NavDrawer';
-import { OfflineScanSync } from '../../components/OfflineScanSync';
 
 export default function LibrarianStack() {
   return (
     <NavDrawerProvider role="librarian">
-      {/* Sends QR scans saved while offline once the internet is back. */}
-      <OfflineScanSync />
       <Stack screenOptions={headerTheme}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
         <Stack.Screen name="student/[id]" options={{ title: 'Student' }} />

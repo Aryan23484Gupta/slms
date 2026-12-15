@@ -6,10 +6,6 @@ import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api, { getErrorCode, getErrorMessage } from '../../../api/client';
-import { isUnreachable } from '../../../lib/offlineCache';
-import { getConnectivity, markOffline, markOnline } from '../../../lib/connectivity';
-import { getOfflineScans, queueScan, syncNow } from '../../../lib/offlineScans';
-import { OfflineScanStatus } from '../../../components/OfflineScanStatus';
 import { colors, radius } from '../../../theme';
 import { createScanGate } from '../../../lib/links';
 import { isSoftScanError, scanErrorTitle } from '../../../lib/scanMessages';
@@ -23,13 +19,6 @@ const MODES = [
   { value: 'check-in', label: 'Check in' },
   { value: 'check-out', label: 'Check out' },
 ];
-
-// Shown when a code is refused on the phone itself while offline.
-const OFFLINE_REFUSAL = {
-  INVALID_QR: 'This is not a Smart Library student QR code or ID card.',
-  WRONG_LIBRARY: 'This student is registered with a different library.',
-  STUDENT_NOT_FOUND: 'This student is not in the student list saved on this phone. Try again when the internet is back.',
-};
 
 function feedback(ok) {
   if (Platform.OS === 'web') return;
@@ -91,23 +80,9 @@ export default function Scan() {
       locked.current = true;
       setBusy(true);
       try {
-        // Scans saved offline go first, so this one is recorded after them.
-        if (getOfflineScans().pending.length && !getConnectivity().offline) await syncNow();
-        if (getOfflineScans().pending.length || getConnectivity().offline) {
-          await saveOffline(value);
-          syncNow();
-          return;
-        }
-        const { data } = await api.post('/attendance/scan-qr', { qrData: value, action: mode }, { timeout: 10000 });
-        markOnline();
+        const { data } = await api.post('/attendance/scan-qr', { qrData: value, action: mode });
         show({ ok: true, action: data.data.action, title: data.data.action === 'check-in' ? 'Checked in' : 'Checked out', message: data.message, warning: data.data.warning, student: data.data.student });
       } catch (err) {
-        if (isUnreachable(err)) {
-          // No internet (or the server is asleep): keep the scan on the phone and send it later.
-          markOffline();
-          await saveOffline(value);
-          return;
-        }
         const code = getErrorCode(err);
         show({ ok: false, soft: isSoftScanError(code), title: scanErrorTitle(code), message: getErrorMessage(err) });
       } finally {
@@ -116,27 +91,6 @@ export default function Scan() {
     },
     [gate, mode, show],
   );
-
-  async function saveOffline(value) {
-    const saved = await queueScan({ qrData: value, mode });
-    if (saved.error) {
-      show({ ok: false, title: scanErrorTitle(saved.error), message: OFFLINE_REFUSAL[saved.error] || 'This code cannot be used here.' });
-      return;
-    }
-    if (saved.duplicate) {
-      show({ ok: false, soft: true, title: scanErrorTitle('DUPLICATE_SCAN'), message: `${saved.student?.name || 'This student'} was just scanned. The first scan is saved.`, student: saved.student });
-      return;
-    }
-    const title = saved.action === 'check-out' ? 'Check-out saved' : saved.action === 'check-in' ? 'Check-in saved' : 'Scan saved';
-    show({
-      ok: true,
-      queued: true,
-      action: saved.action,
-      title,
-      message: 'No internet right now. The scan is saved on this phone with its time and will sync automatically when the connection is back.',
-      student: saved.student,
-    });
-  }
 
   const manual = async (student, action) => {
     setBusyStudent(student._id);
@@ -215,7 +169,6 @@ export default function Scan() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Segmented options={MODES} value={mode} onChange={setMode} />
         {result ? <ScanResult result={result} onNext={next} /> : camera}
-        <OfflineScanStatus />
         {!result ? (
           <AppText variant="small" align="center">
             {mode === 'auto' ? 'Point the camera at the student’s QR code or ID card. Inside students are checked out, others are checked in.' : `Every scan is recorded as ${mode === 'check-in' ? 'a check-in' : 'a check-out'}.`}
