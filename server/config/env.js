@@ -30,6 +30,7 @@ export const config = {
   isTest: nodeEnv === 'test',
   port: int(env.PORT, 5000),
   mongoUri: env.MONGODB_URI || 'mongodb://127.0.0.1:27017/slms',
+  mongoMaxPoolSize: int(env.MONGODB_MAX_POOL_SIZE, 20),
   jwtSecret: env.JWT_SECRET,
   jwtExpiresIn: env.JWT_EXPIRES_IN || '7d',
   qrSecret: env.QR_SECRET || env.JWT_SECRET,
@@ -38,7 +39,9 @@ export const config = {
   // Base URL printed in ID card QR codes (the web app's /verify/:token page). Defaults to CLIENT_URL.
   verifyBaseUrl: (env.VERIFY_BASE_URL || clientUrl).replace(/\/$/, ''),
   corsOrigins: list(env.CORS_ORIGINS, [clientUrl]),
-  trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : bool(env.TRUST_PROXY)) : false,
+  // Behind one reverse proxy (Render, Railway, Heroku...) the client IP is in X-Forwarded-For. Without this,
+  // every user shares the proxy's IP and one person's failed logins lock everybody out. Render sets RENDER=true.
+  trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : bool(env.TRUST_PROXY)) : env.RENDER ? 1 : false,
   timezone: env.APP_TIMEZONE || 'Asia/Kolkata',
   uploadDir: path.resolve(root, env.UPLOAD_DIR || 'uploads'),
   // Payment screenshots: never served statically, only through authorised endpoints.
@@ -58,6 +61,8 @@ export const config = {
   rateLimit: {
     disabled: bool(env.RATE_LIMIT_DISABLED, nodeEnv === 'test'),
     loginMax: int(env.RATE_LIMIT_LOGIN_MAX, 10),
+    // Failed logins per account (any IP) in 15 minutes: stops password guessing spread over many IPs.
+    accountLoginMax: int(env.RATE_LIMIT_ACCOUNT_LOGIN_MAX, 10),
     authMax: int(env.RATE_LIMIT_AUTH_MAX, 30),
     apiMax: int(env.RATE_LIMIT_API_MAX, 600),
     verifyMax: int(env.RATE_LIMIT_VERIFY_MAX, 30),

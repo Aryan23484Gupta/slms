@@ -57,8 +57,10 @@ export async function createPayment({
  * Atomically moves a pending payment to paid. Idempotent: returns { changed: false } when the
  * payment was already processed (e.g. gateway verification and webhook arriving together).
  */
-export async function markPaymentPaid(paymentId, { library, actor, method, reference, gatewayPaymentId, requireVerification }) {
+export async function markPaymentPaid(paymentId, { library, actor, method, reference, gatewayPaymentId, requireVerification, session = null, creditReferral = true }) {
   const now = new Date();
+  // The receipt number comes from its own counter, outside any transaction, so a retried transaction
+  // can't make two payments share one number (a rolled-back attempt only leaves a gap in the sequence).
   const set = { status: 'paid', paidAt: now, receiptNo: await nextReceiptNo(library) };
   if (actor) set.confirmedBy = actor._id;
   if (method) set.method = method;
@@ -66,7 +68,7 @@ export async function markPaymentPaid(paymentId, { library, actor, method, refer
   if (gatewayPaymentId) set['gateway.paymentId'] = gatewayPaymentId;
   const filter = { _id: paymentId, library: library._id, status: 'pending' };
   if (requireVerification) filter['verification.status'] = requireVerification;
-  const current = await Payment.findOne(filter).select('verification utr').lean();
+  const current = await Payment.findOne(filter).select('verification utr').session(session).lean();
   const update = { $set: set };
   // A student-submitted UPI payment confirmed by the librarian counts as an approved verification.
   if (current && actor && current.verification?.status && current.verification.status !== 'not_required') {
@@ -76,9 +78,9 @@ export async function markPaymentPaid(paymentId, { library, actor, method, refer
     if (current.utr && !reference) set.reference = current.utr;
     update.$push = { 'verification.history': { action: 'approved', utr: current.utr, amount: current.verification.submittedAmount, by: actor._id, byRole: actor.role, at: now } };
   }
-  const updated = current ? await Payment.findOneAndUpdate(filter, update, { returnDocument: 'after' }) : null;
-  if (!updated) return { payment: await Payment.findById(paymentId), changed: false };
-  await creditReferralForPayment(updated);
+  const updated = current ? await Payment.findOneAndUpdate(filter, update, { returnDocument: 'after', session }) : null;
+  if (!updated) return { payment: await Payment.findById(paymentId).session(session), changed: false };
+  if (creditReferral) await creditReferralForPayment(updated);
   return { payment: updated, changed: true };
 }
 

@@ -1,5 +1,5 @@
 import bcrypt from 'bcrypt';
-import { Counter, Library, User } from '../models/index.js';
+import { Counter, Library, RevokedToken, User } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { normalizePhone, sendSuccess } from '../utils/http.js';
 import { hashToken, randomToken, signAuthToken } from '../utils/security.js';
@@ -154,6 +154,15 @@ export async function studentLogin(req, res) {
 }
 
 export async function logout(req, res) {
+  // End this sign-in token now (it would otherwise stay valid until it expires).
+  const { jti, exp } = req.tokenPayload || {};
+  if (jti && exp) {
+    await RevokedToken.updateOne(
+      { _id: String(jti) },
+      { $setOnInsert: { user: req.user._id, expiresAt: new Date(exp * 1000) } },
+      { upsert: true },
+    );
+  }
   if (req.body?.allDevices) await User.updateOne({ _id: req.user._id }, { $inc: { tokenVersion: 1 }, $unset: { pushTokens: 1 } });
   else if (typeof req.body?.pushToken === 'string') await removePushToken(req.user._id, req.body.pushToken);
   await audit(req, 'auth.logout', { details: { allDevices: Boolean(req.body?.allDevices) } });
@@ -172,7 +181,9 @@ export async function forgotPassword(req, res) {
       { $set: { resetPasswordToken: hashToken(token), resetPasswordExpires: new Date(Date.now() + 30 * 60 * 1000) } },
     );
     const url = `${config.clientUrl}/reset-password?token=${token}`;
-    await sendEmail({
+    // Not awaited: waiting for the mail server only when an account exists would let response times
+    // reveal which email addresses have accounts. sendEmail never throws (failures are logged).
+    sendEmail({
       to: user.email,
       subject: 'Reset your Smart Library password',
       text: `Hi ${user.name},\n\nUse this link to set a new password (valid for 30 minutes):\n${url}\n\nIf you did not request this, you can ignore this email.`,

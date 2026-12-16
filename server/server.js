@@ -41,6 +41,7 @@ async function main() {
     });
     setTimeout(() => process.exit(1), 10_000).unref();
   };
+  process.on('unhandledRejection', (reason) => console.error('[process] unhandled promise rejection', reason));
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 }

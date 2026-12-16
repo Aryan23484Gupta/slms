@@ -431,6 +431,11 @@ describe('API workflows (MongoDB)', { skip: !available }, () => {
     // Signing out on the phone removes it.
     assert.equal((await post('/auth/logout', { token: S.libToken, body: { pushToken: device } })).status, 200);
     assert.deepEqual(await tokensOf(librarian._id), []);
+    // Logging out also ends that sign-in token on the server; sign in again for the later tests.
+    assert.equal((await get('/auth/me', { token: S.libToken })).status, 401, 'a logged-out token is rejected');
+    const again = await post('/auth/librarian/login', { body: { identifier: 'ravi@lib.test', password: 'Library@123' } });
+    assert.equal(again.status, 200);
+    S.libToken = again.body.data.token;
   });
 
   test('scheduler: expiry, reminders and forgotten check-outs', async () => {

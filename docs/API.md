@@ -1,3 +1,5 @@
+> Superseded by [API_DOCUMENTATION.md](API_DOCUMENTATION.md) (December 2026). This file is kept unchanged below for history.
+
 # SLMS REST API
 
 Base URL: `/api` (development: `http://localhost:5000/api`). All request and response bodies are JSON unless noted.

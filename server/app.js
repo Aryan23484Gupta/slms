@@ -8,6 +8,7 @@ import apiRoutes from './routes/index.js';
 import { gatewayWebhook } from './controllers/paymentController.js';
 import { apiLimiter } from './middleware/rateLimiters.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
+import { rejectOperatorKeys } from './middleware/sanitize.js';
 
 export function createApp() {
   const app = express();
@@ -51,6 +52,7 @@ export function createApp() {
 
   app.use(express.json({ limit: '200kb' }));
   app.use(express.urlencoded({ extended: false, limit: '200kb' }));
+  app.use(rejectOperatorKeys);
 
   // Uploaded images (logos, library photos, avatars). Allowed cross-origin so a separately hosted SPA can show them.
   app.use(
@@ -63,6 +65,11 @@ export function createApp() {
     express.static(config.uploadDir, { maxAge: '7d', index: false, dotfiles: 'deny' }),
   );
 
+  // API responses carry personal data (names, phone numbers, payments): never let browsers or proxies cache them.
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   app.use('/api', apiLimiter, apiRoutes);
   app.use('/api', notFound);
 

@@ -17,6 +17,28 @@ function limiter(options) {
 /** Login: only failed attempts count towards the limit. */
 export const loginLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: config.rateLimit.loginMax, skipSuccessfulRequests: true });
 
+/**
+ * Login, counted per account instead of per IP: password guessing spread over many IP addresses still
+ * locks that one account for 15 minutes. Successful logins don't count, so the real owner is unaffected
+ * unless the account is under attack.
+ */
+export const accountLoginLimiter = limiter({
+  windowMs: 15 * 60 * 1000,
+  limit: config.rateLimit.accountLoginMax,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => {
+    const identifier = String(req.body?.identifier ?? '').trim().toLowerCase().slice(0, 254);
+    const library = String(req.body?.libraryId ?? '').slice(0, 24);
+    return `login:${req.path}:${library}:${identifier}`;
+  },
+  handler: (req, res, next, opts) =>
+    res.status(opts.statusCode).json({
+      success: false,
+      code: 'ACCOUNT_LOCKED',
+      message: 'Too many failed sign-in attempts for this account. Please wait 15 minutes or reset your password.',
+    }),
+});
+
 /** Signup, forgot/reset password. */
 export const authLimiter = limiter({ windowMs: 60 * 60 * 1000, limit: config.rateLimit.authMax });
 

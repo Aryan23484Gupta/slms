@@ -40,7 +40,8 @@ export function signAuthToken(user) {
       v: user.tokenVersion || 0,
     },
     config.jwtSecret,
-    { expiresIn: config.jwtExpiresIn, issuer: 'slms', algorithm: 'HS256' },
+    // jwtid: a random id per sign-in, so "Log out" can revoke this one token (see RevokedToken).
+    { expiresIn: config.jwtExpiresIn, issuer: 'slms', algorithm: 'HS256', jwtid: randomToken(16) },
   );
 }
 

@@ -5,7 +5,7 @@ import { closeAllStaleSessions } from './attendance.js';
 import { notify, notifyLibrarians } from './notifications.js';
 import { recordMembershipEvent } from './membershipEvents.js';
 import { releaseReservationIfUnused, reserveSeatForMembership } from './seats.js';
-import { syncStudentMembership } from './memberships.js';
+import { activatePaidPendingMemberships, syncStudentMembership } from './memberships.js';
 
 const BATCH = 500;
 const libraryCache = new Map();
@@ -146,6 +146,7 @@ export async function sendPaymentReminders(now = new Date()) {
 export async function runMaintenance(now = new Date()) {
   libraryCache.clear();
   const result = {
+    paidPendingActivated: await activatePaidPendingMemberships(getLibrary),
     activated: await activateUpcoming(now),
     expired: await expireMemberships(now),
     expiryReminders: await sendExpiryReminders(now),

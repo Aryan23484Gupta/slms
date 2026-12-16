@@ -76,8 +76,15 @@ export const timeField = (field, label = 'Time') => body(field).optional({ value
 
 export const booleanField = (field) => body(field).optional().isBoolean().withMessage(`${field} must be true or false`).toBoolean();
 
-export const dayKeyQuery = (field) => query(field).optional({ values: 'falsy' }).matches(DAY_KEY).withMessage(`${field} must be a date (YYYY-MM-DD)`);
-export const dayKeyBody = (field, label = 'Date') => body(field).optional({ values: 'falsy' }).matches(DAY_KEY).withMessage(`${label} must be a date (YYYY-MM-DD)`);
+// A real calendar day: 2026-02-31 or 2026-99-99 are refused instead of silently falling back to a default range.
+const isRealDay = (value) => {
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+};
+export const dayKeyQuery = (field) =>
+  query(field).optional({ values: 'falsy' }).matches(DAY_KEY).withMessage(`${field} must be a date (YYYY-MM-DD)`).bail().custom(isRealDay).withMessage(`${field} must be a real date`);
+export const dayKeyBody = (field, label = 'Date') =>
+  body(field).optional({ values: 'falsy' }).matches(DAY_KEY).withMessage(`${label} must be a date (YYYY-MM-DD)`).bail().custom(isRealDay).withMessage(`${label} must be a real date`);
 
 export const paginationRules = [
   query('page').optional().isInt({ min: 1 }).withMessage('page must be a positive number'),

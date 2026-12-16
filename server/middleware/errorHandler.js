@@ -48,6 +48,10 @@ export function errorHandler(err, req, res, next) {
     const field = keys.find((k) => !['library', 'role'].includes(k)) || keys[0] || 'value';
     message = DUPLICATE_MESSAGES[field] || 'This record already exists';
     code = field === 'utr' ? 'DUPLICATE_UTR' : 'DUPLICATE';
+    if (String(err.message || '').includes('one_pending_membership_per_student')) {
+      message = 'There is already a membership request waiting for payment. Confirm or cancel it first.';
+      code = 'REQUEST_PENDING';
+    }
   } else if (err?.name === 'MulterError') {
     status = 400;
     const maxMb = err.field && MEDIA_FIELDS.has(err.field) ? 2 : config.maxUploadMb;

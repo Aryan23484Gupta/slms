@@ -3,7 +3,8 @@ import { Locker, MembershipPlan, StudentMembership, User, Payment, Seat, SeatRes
 import { ApiError } from '../utils/ApiError.js';
 import { DAY_MS, addDaysKey, dateKey, diffDaysKey, endOfDay, formatDate, startOfDay } from '../utils/dates.js';
 import { createPayment, markPaymentPaid } from './payments.js';
-import { claimReferralRewards, releaseReferralRewards } from './referrals.js';
+import { claimReferralRewards, creditReferralForPayment, releaseReferralRewards } from './referrals.js';
+import { withTransaction } from '../config/db.js';
 import { releaseReservationIfUnused, reserveSeatForMembership } from './seats.js';
 import { notify, notifyLibrarians } from './notifications.js';
 import { recordMembershipEvent } from './membershipEvents.js';
@@ -804,11 +805,13 @@ async function buildMembershipRequest({ library, student, plan, method, gateway,
   return { membership, payment };
 }
 
-/** Activates a pending (student-requested) membership, starting today or after the current plan ends. */
-export async function activatePendingMembership(membershipId, { library, seatId } = {}) {
-  const membership = await StudentMembership.findById(membershipId);
-  if (!membership || membership.status !== 'pending') return membership;
-  const now = new Date();
+/**
+ * Moves a pending membership to active/upcoming with its final dates. Database-only (no notifications),
+ * so it can run inside the payment-confirmation transaction. Returns null when it was not pending.
+ */
+async function claimPendingActivation(membershipId, { library, now = new Date(), session = null }) {
+  const membership = await StudentMembership.findById(membershipId).session(session);
+  if (!membership || membership.status !== 'pending') return null;
   const tz = library.timezone;
   // The plan starts on the day the payment is confirmed (or after the current plan ends), never on
   // the day it was requested. A later start the librarian picked when assigning it is kept.
@@ -818,12 +821,24 @@ export async function activatePendingMembership(membershipId, { library, seatId 
     if (requested > startKey) startKey = requested;
   }
   const { startDate, endDate } = membershipWindow(startKey, membership.planSnapshot.durationDays + (membership.referralReward?.bonusDays || 0), tz);
-  const updated = await StudentMembership.findOneAndUpdate(
+  return StudentMembership.findOneAndUpdate(
     { _id: membership._id, status: 'pending' },
     { $set: { startDate, endDate, status: effectiveStatus({ status: 'active', startDate, endDate }, now), activatedAt: now } },
-    { returnDocument: 'after' },
+    { returnDocument: 'after', session },
   );
+}
+
+/** Activates a pending (student-requested) membership, starting today or after the current plan ends. */
+export async function activatePendingMembership(membershipId, { library, seatId } = {}) {
+  const now = new Date();
+  const updated = await claimPendingActivation(membershipId, { library, now });
   if (!updated) return StudentMembership.findById(membershipId);
+  return finishActivation(updated, { library, seatId, now });
+}
+
+/** Seats, the student's membership summary and notices for a membership that has just been activated. */
+async function finishActivation(updated, { library, seatId, now = new Date() }) {
+  const { startDate, endDate } = updated;
   const student = await User.findById(updated.student);
   let shiftWarning;
   if (updated.shifts?.length) {
@@ -852,14 +867,28 @@ export async function activatePendingMembership(membershipId, { library, seatId 
 
 /** Confirms a pending payment (cash/UPI by the librarian, or online by the gateway) and activates its membership. */
 export async function confirmPaymentAndActivate(paymentId, { library, actor, method, reference, gatewayPaymentId, requireVerification }) {
-  const { payment, changed } = await markPaymentPaid(paymentId, { library, actor, method, reference, gatewayPaymentId, requireVerification });
+  // Atomic step: "payment paid" and "membership active" commit together (MongoDB transaction on Atlas /
+  // replica sets), so a crash can never leave a paid payment with a membership stuck in "pending".
+  // Notifications, seat booking and referral credit run after the commit.
+  const now = new Date();
+  const { payment, changed, activated } = await withTransaction(async (session) => {
+    const marked = await markPaymentPaid(paymentId, { library, actor, method, reference, gatewayPaymentId, requireVerification, session, creditReferral: false });
+    let claimed = null;
+    if (marked.changed && marked.payment?.membership) claimed = await claimPendingActivation(marked.payment.membership, { library, now, session });
+    return { ...marked, activated: claimed };
+  });
   if (!payment) throw ApiError.notFound('Payment not found');
+  // Detach the documents from the finished transaction's session before they are saved again.
+  payment.$session(null);
+  activated?.$session(null);
+  if (changed) await creditReferralForPayment(payment);
   const verified = changed && payment.verification?.status === 'approved';
   let membership = null;
-  if (changed && payment.membership) {
+  if (changed && activated) {
+    membership = await finishActivation(activated, { library, now });
+  } else if (changed && payment.membership) {
     const linked = await StudentMembership.findById(payment.membership);
-    if (linked?.status === 'pending') membership = await activatePendingMembership(linked._id, { library });
-    else if (linked) {
+    if (linked) {
       membership = linked;
       await notify({
         library,
@@ -1092,4 +1121,29 @@ export async function resumeMembership({ library, membership, actor, reason }) {
 export async function currentShiftMembership(studentId, now = new Date()) {
   const list = await StudentMembership.find({ student: studentId, status: { $in: MANAGEABLE }, endDate: { $gte: now } }).sort({ startDate: 1 });
   return list.find((m) => effectiveStatus(m, now) === 'active') || list.find((m) => effectiveStatus(m, now) === 'suspended') || list[0] || null;
+}
+
+/**
+ * Self-healing for deployments without transactions (standalone MongoDB) or a crash between steps:
+ * a membership still "pending" although its payment is already paid is activated now.
+ */
+export async function activatePaidPendingMemberships(getLibrary) {
+  const stuck = await Payment.find({ status: 'paid', membership: { $exists: true } })
+    .where('paidAt').gte(new Date(Date.now() - 30 * DAY_MS))
+    .select('membership library')
+    .lean();
+  if (!stuck.length) return 0;
+  const pending = await StudentMembership.find({ _id: { $in: stuck.map((p) => p.membership) }, status: 'pending' }).select('_id library').lean();
+  let fixed = 0;
+  for (const m of pending) {
+    try {
+      const library = await getLibrary(m.library);
+      if (!library) continue;
+      const result = await activatePendingMembership(m._id, { library });
+      if (result && result.status !== 'pending') fixed += 1;
+    } catch (err) {
+      console.error('[memberships] could not activate paid membership', String(m._id), err.message);
+    }
+  }
+  return fixed;
 }

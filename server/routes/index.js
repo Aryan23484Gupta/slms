@@ -24,9 +24,15 @@ import { storageDriver } from '../services/storage.js';
 
 const router = Router();
 
+// Liveness (keep-alive pings, uptime monitors): answers while the process runs.
 router.get('/health', (req, res) =>
   res.json({ success: true, status: 'ok', database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected', storage: storageDriver(), time: new Date() }),
 );
+// Readiness (use as the Render health check path): 503 while MongoDB is unreachable.
+router.get('/health/ready', (req, res) => {
+  const connected = mongoose.connection.readyState === 1;
+  res.status(connected ? 200 : 503).json({ success: connected, status: connected ? 'ready' : 'unavailable', database: connected ? 'connected' : 'disconnected' });
+});
 router.get('/config', publicConfig);
 // ID card check: signed-in librarians only, and only for students of their own library.
 router.get('/verify/:token', verifyLimiter, ...librarianOnly, verifyCard);

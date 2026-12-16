@@ -65,6 +65,11 @@ export async function seedAdmin() {
     console.log('Admin: skipped - ADMIN_PASSWORD still has the example value. Set a strong password in server/.env and run the seed again.');
     return null;
   }
+  // The platform admin can approve or suspend every library, so production needs a long password.
+  if (config.isProd && (password.length < 12 || !/[A-Za-z]/.test(password) || !/\d/.test(password))) {
+    console.log('Admin: skipped - in production ADMIN_PASSWORD must be at least 12 characters with letters and numbers.');
+    return null;
+  }
   const admins = await User.find({ role: 'admin' }).select('+password').sort({ createdAt: 1 });
   let existing = admins.find((admin) => admin.email === email.trim().toLowerCase());
 
@@ -82,7 +87,10 @@ export async function seedAdmin() {
       existing.email = email;
       existing.name = name;
       existing.mobile = mobile;
-      if (!passwordMatches) existing.password = password;
+      if (!passwordMatches) {
+        existing.password = password;
+        existing.tokenVersion = (existing.tokenVersion || 0) + 1; // sign out sessions made with the old password
+      }
       await existing.save();
       console.log('Admin: synced configured email and password');
     } else {
@@ -100,7 +108,13 @@ async function run() {
   await connectDB();
   await seedLocations();
   await seedAdmin();
-  if (args.includes('--demo')) await seedDemo();
+  if (args.includes('--demo')) {
+    // Demo accounts share a published password: never create them in a production database by accident.
+    if (config.isProd && process.env.ALLOW_DEMO_SEED !== 'true') {
+      throw new Error('Refusing to seed demo data with NODE_ENV=production. Set ALLOW_DEMO_SEED=true only for a throwaway staging database.');
+    }
+    await seedDemo();
+  }
   await disconnectDB();
 }
 

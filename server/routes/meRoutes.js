@@ -7,6 +7,7 @@ import { membershipRequestRules, reportRangeRules, shiftRequestRules, shiftWindo
 import * as shifts from '../controllers/shiftController.js';
 import * as lockers from '../controllers/lockerController.js';
 import { uploadImages } from '../middleware/upload.js';
+import { uploadLimiter } from '../middleware/rateLimiters.js';
 import { body, query } from 'express-validator';
 
 // Student self-service. Everything is scoped to req.user + the library on their account.
@@ -23,14 +24,14 @@ router.get('/shifts/:id/seats', validate([idParam(), ...shiftWindowRules, query(
 router.get('/shift-requests', shifts.myShiftRequests);
 router.post('/shift-requests', validate(shiftRequestRules), shifts.createShiftRequest);
 router.delete('/shift-requests/:id', validate([idParam()]), shifts.cancelMyShiftRequest);
-router.post('/membership/request', ...uploadImages('payments', 'screenshot'), validate(membershipRequestRules), me.requestMembership);
+router.post('/membership/request', uploadLimiter, ...uploadImages('payments', 'screenshot'), validate(membershipRequestRules), me.requestMembership);
 router.delete('/membership/request/:id', validate([idParam()]), me.cancelMyRequest);
 router.get('/attendance', validate(reportRangeRules), me.myAttendance);
 router.get('/study-hours', validate(reportRangeRules), me.myStudyHours);
 router.get('/seat', me.mySeat);
 router.get('/payments', validate(paginationRules), me.myPayments);
 router.get('/payments/:id/upi', validate([idParam()]), me.myUpiDetails);
-router.post('/payments/:id/utr', validate([idParam()]), ...uploadImages('payments', 'screenshot'), validate(submitUtrRules), me.submitMyUtr);
+router.post('/payments/:id/utr', validate([idParam()]), uploadLimiter, ...uploadImages('payments', 'screenshot'), validate(submitUtrRules), me.submitMyUtr);
 router.get('/history', me.myHistory);
 router.get('/locker', lockers.mine);
 router.post('/locker/request', validate([body('note').optional().isString().trim().isLength({ max: 300 }).withMessage('Note must be at most 300 characters')]), lockers.request);

@@ -18,11 +18,11 @@ router.get('/', validate(listLibrariesRules), lib.listLibraries);
 router.get('/mine', ...librarianOnly, lib.getMyLibrary);
 router.put('/mine/logo', ...librarianOnly, requireLibraryOwner, uploadLimiter, ...uploadMedia('logo'), lib.uploadLogo);
 router.delete('/mine/logo', ...librarianOnly, requireLibraryOwner, uploadLimiter, lib.removeLogo);
-router.post('/mine/images', ...librarianOnly, requireLibraryOwner, ...uploadImages('libraries', 'images', 6), lib.addImages);
+router.post('/mine/images', ...librarianOnly, requireLibraryOwner, uploadLimiter, ...uploadImages('libraries', 'images', 6), lib.addImages);
 router.delete('/mine/images', ...librarianOnly, requireLibraryOwner, validate([body('url').isString().notEmpty()]), lib.removeImage);
 
 // Admin onboarding
-router.post('/', ...adminOnly, ...uploadMedia('logo'), validate(librarianSignupRules), lib.createLibrary);
+router.post('/', ...adminOnly, uploadLimiter, ...uploadMedia('logo'), validate(librarianSignupRules), lib.createLibrary);
 
 router.get('/:id', optionalAuth, lib.getLibrary);
 router.get('/:id/seats', optionalAuth, lib.getLibrarySeats);

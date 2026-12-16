@@ -1,4 +1,4 @@
-import { User, Library } from '../models/index.js';
+import { User, Library, RevokedToken } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { verifyAuthToken } from '../utils/security.js';
 
@@ -14,20 +14,24 @@ async function resolveUser(token) {
   } catch {
     throw ApiError.unauthorized('Your session has expired. Please log in again.');
   }
-  const user = await User.findById(payload.sub).select('+tokenVersion');
-  if (!user || (user.tokenVersion || 0) !== payload.v || user.role !== payload.role) {
+  const [user, revoked] = await Promise.all([
+    User.findById(payload.sub).select('+tokenVersion'),
+    payload.jti ? RevokedToken.exists({ _id: String(payload.jti) }) : null,
+  ]);
+  if (!user || revoked || (user.tokenVersion || 0) !== payload.v || user.role !== payload.role) {
     throw ApiError.unauthorized('Your session is no longer valid. Please log in again.');
   }
-  return user;
+  return { user, payload };
 }
 
 /** Requires a valid JWT. Sets req.user and req.libraryId (library scope comes from the DB, never the client). */
 export async function authenticate(req, res, next) {
   const token = readToken(req);
   if (!token) throw ApiError.unauthorized();
-  const user = await resolveUser(token);
+  const { user, payload } = await resolveUser(token);
   if (!user.isActive) throw ApiError.forbidden('Your account has been deactivated. Please contact your library.');
   req.user = user;
+  req.tokenPayload = payload;
   req.libraryId = user.library || null;
   next();
 }
@@ -37,7 +41,7 @@ export async function optionalAuth(req, res, next) {
   const token = readToken(req);
   if (token) {
     try {
-      const user = await resolveUser(token);
+      const { user } = await resolveUser(token);
       if (user.isActive) {
         req.user = user;
         req.libraryId = user.library || null;

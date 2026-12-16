@@ -14,3 +14,4 @@ export { Lock } from './Lock.js';
 export { Locker, LOCKER_STATUSES } from './Locker.js';
 export { Expense, EXPENSE_CATEGORIES } from './Expense.js';
 export { Referral, REFERRAL_STATUSES, REFERRAL_REWARD_TYPES } from './Referral.js';
+export { RevokedToken } from './RevokedToken.js';
