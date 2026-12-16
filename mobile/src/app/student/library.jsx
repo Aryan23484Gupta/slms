@@ -2,6 +2,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useFetch } from '../../hooks/useFetch';
 import { ContactCard, FacilitiesCard, HoursCard, LibraryHeader, PlansCard, RulesCard, SeatsCard } from '../../components/LibraryInfo';
 import { AppText, ErrorState, Loading, Screen } from '../../components/ui';
+import { AdSlot } from '../../components/ads/AdSlot';
 
 export default function MyLibrary() {
   const { library: mine } = useAuth();
@@ -19,6 +20,7 @@ export default function MyLibrary() {
       <FacilitiesCard library={library} />
       <RulesCard library={library} />
       <PlansCard plans={library.plans} payments={library.payments} />
+      <AdSlot placement="student_library" />
     </Screen>
   );
 }

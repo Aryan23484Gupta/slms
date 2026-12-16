@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, Error
 import { UpiPayPanel, UtrForm } from '../../components/UpiPayment.jsx';
 import ShiftPicker, { shiftTime } from '../../components/ShiftPicker.jsx';
 import { ShiftChangeCard } from './ShiftChange.jsx';
+import AdSlot from '../../components/AdSlot.jsx';
 import { capitalize, durationLabel, formatClock, formatCurrency, formatDate, formatDateTime, paymentDisplayStatus } from '../../utils/format.js';
 
 const accessText = (p) => (p?.accessRules?.fullDay === false ? `${formatClock(p.accessRules.startTime)} - ${formatClock(p.accessRules.endTime)}` : 'Full day');
@@ -532,6 +533,7 @@ export default function StudentMembership() {
           empty={<EmptyState title="No memberships yet" />}
         />
       </Card>
+      <AdSlot placement="student_history" />
 
       <EnrollDialog plan={choosing} data={d} onClose={() => setChoosing(null)} onChanged={refetch} />
       <PayPendingDialog pending={paying} onClose={() => setPaying(null)} onChanged={refetch} />

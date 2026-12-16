@@ -5,6 +5,7 @@ import { colors, radius } from '../../../theme';
 import { formatDayKey, formatHours, formatMinutes, plural, todayKey } from '../../../lib/format';
 import { CalendarCheckIcon } from '../../../components/icons';
 import { BarChart } from '../../../components/BarChart';
+import { AdSlot } from '../../../components/ads/AdSlot';
 import { VisitRow } from '../../../components/VisitRow';
 import { AppText, Card, Chips, EmptyState, ErrorState, Page, Screen, Segmented, Stat, StatGrid } from '../../../components/ui';
 
@@ -55,7 +56,16 @@ function Visits() {
       ListEmptyComponent={
         list.error ? <ErrorState message={list.error} onRetry={list.retry} /> : list.loading ? <ActivityIndicator color={colors.primary} style={styles.spinner} /> : <EmptyState icon={CalendarCheckIcon} title="No visits in this period" message="Your check-ins at the library desk show up here." />
       }
-      ListFooterComponent={list.loading && list.items.length ? <ActivityIndicator color={colors.primary} style={styles.spinner} /> : null}
+      ListFooterComponent={
+        <>
+          {list.loading && list.items.length ? <ActivityIndicator color={colors.primary} style={styles.spinner} /> : null}
+          {list.items.length ? (
+            <View style={styles.adFooter}>
+              <AdSlot placement="student_study_hours" />
+            </View>
+          ) : null}
+        </>
+      }
       onEndReached={list.loadMore}
       onEndReachedThreshold={0.4}
       refreshing={list.refreshing}
@@ -92,6 +102,7 @@ function StudyHours() {
         <Stat label="Best day" value={s?.bestDay ? formatHours(s.bestDay.hours) : '-'} hint={s?.bestDay ? formatDayKey(s.bestDay.date) : undefined} tone="green" />
         <Stat label="Current streak" value={s ? plural(s.streak, 'day') : '-'} hint={s ? `${s.attendancePercent}% attendance` : undefined} tone="amber" />
       </StatGrid>
+      <AdSlot placement="student_study_hours" />
     </Screen>
   );
 }
@@ -116,6 +127,7 @@ export default function StudentAttendance() {
 }
 
 const styles = StyleSheet.create({
+  adFooter: { marginTop: 12, gap: 12 },
   switcher: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: colors.background },
   content: { padding: 16, paddingTop: 12 },
   header: { gap: 14, marginBottom: 10 },

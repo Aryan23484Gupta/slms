@@ -4,8 +4,69 @@ import { Building2, CheckCircle2, ExternalLink, Search } from 'lucide-react';
 import api, { getErrorMessage } from '../../services/api.js';
 import { useDebounce, useFetch } from '../../hooks/useFetch.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { Button, Card, ConfirmDialog, DataTable, EmptyState, Input, KeyValue, Modal, PageHeader, Pagination, StatCard, StatusBadge, Tabs } from '../../components/ui/index.js';
+import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, Input, KeyValue, Modal, PageHeader, Pagination, Select, StatCard, StatusBadge, Tabs } from '../../components/ui/index.js';
+import { AD_SOURCE_OPTIONS } from './Ads.jsx';
 import { formatDate, formatDateTime } from '../../utils/format.js';
+
+const istDay = (d) => (d ? new Date(new Date(d).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10) : '');
+const plusDays = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+/** { label, tone } of a library's ad plan: paid and running, paid but expired, or free. */
+export function adPlanBadge(lib) {
+  const plan = lib?.adPlan || {};
+  if (plan.tier !== 'paid') return { label: 'Free (ads)', tone: 'slate' };
+  if (plan.paidUntil && new Date(plan.paidUntil) > new Date()) return { label: `Paid till ${formatDate(plan.paidUntil)}`, tone: 'green' };
+  return { label: 'Plan expired (ads back)', tone: 'amber' };
+}
+
+/** Ads & plan for one library: ad source override and the paid (ad-free) plan with its valid-until date. */
+function AdsPlanSection({ lib, onSaved }) {
+  const toast = useToast();
+  const [form, setForm] = useState({ adSource: 'inherit', tier: 'free', paidUntil: '', note: '' });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (lib) setForm({ adSource: lib.adSource || 'inherit', tier: lib.adPlan?.tier || 'free', paidUntil: istDay(lib.adPlan?.paidUntil), note: lib.adPlan?.note || '' });
+  }, [lib]);
+  const save = async (patch = {}) => {
+    const body = { ...form, ...patch };
+    setBusy(true);
+    try {
+      const { data } = await api.patch(`/admin/libraries/${lib._id}/ads`, { adSource: body.adSource, tier: body.tier, paidUntil: body.tier === 'paid' ? body.paidUntil || null : null, note: body.note });
+      toast.success(data.message);
+      setForm(body);
+      onSaved?.();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const badge = adPlanBadge({ adPlan: { tier: form.tier, paidUntil: form.paidUntil ? `${form.paidUntil}T23:59:59+05:30` : null } });
+  return (
+    <div className="rounded-lg border border-slate-200 p-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-slate-900">Ads &amp; plan</p>
+        <Badge tone={badge.tone}>{badge.label}</Badge>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Select label="Ad source for this library" value={form.adSource} onChange={(e) => setForm({ ...form, adSource: e.target.value })} options={[{ value: 'inherit', label: 'Same as global setting' }, ...AD_SOURCE_OPTIONS]} />
+        <Select label="Plan" value={form.tier} onChange={(e) => setForm({ ...form, tier: e.target.value, paidUntil: e.target.value === 'paid' && !form.paidUntil ? plusDays(30) : form.paidUntil })} options={[{ value: 'free', label: 'Free (with ads)' }, { value: 'paid', label: 'Paid (no ads)' }]} />
+        {form.tier === 'paid' && <Input label="Paid until" type="date" value={form.paidUntil} onChange={(e) => setForm({ ...form, paidUntil: e.target.value })} hint="Ads come back by themselves after this day." />}
+        <Input label="Note (payment ref)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="UPI ref, amount..." />
+      </div>
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        {form.tier === 'paid' && (
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => save({ paidUntil: (() => { const base = form.paidUntil && new Date(form.paidUntil) > new Date() ? new Date(form.paidUntil) : new Date(); base.setDate(base.getDate() + 30); return base.toISOString().slice(0, 10); })() })}>
+            Extend 30 days
+          </Button>
+        )}
+        <Button size="sm" loading={busy} onClick={() => save()}>
+          Save ads &amp; plan
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function ReviewDialog({ libraryId, onClose, onChanged }) {
   const toast = useToast();
@@ -78,6 +139,7 @@ function ReviewDialog({ libraryId, onClose, onChanged }) {
               { label: 'Join code', value: lib.code },
             ]}
           />
+          <AdsPlanSection lib={lib} onSaved={onChanged} />
           {lib.description && <p className="rounded-lg bg-slate-50 p-3 text-sm whitespace-pre-line text-slate-700">{lib.description}</p>}
           <Link to={`/libraries/${lib._id}`} target="_blank" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
             Preview public page <ExternalLink className="size-3.5" />
@@ -146,6 +208,7 @@ export default function AdminLibraries() {
             { key: 'owner', header: 'Owner', render: (l) => <div><p>{l.owner?.name}</p><p className="text-xs text-slate-500">{l.owner?.mobile}</p></div> },
             { key: 'createdAt', header: 'Registered', render: (l) => formatDate(l.createdAt) },
             { key: 'status', header: 'Status', render: (l) => <StatusBadge status={l.status} /> },
+            { key: 'ads', header: 'Ads plan', render: (l) => { const b = adPlanBadge(l); return <Badge tone={b.tone}>{b.label}</Badge>; } },
             {
               key: 'actions',
               header: '',
@@ -158,7 +221,7 @@ export default function AdminLibraries() {
           ]}
           rows={data || []}
           loading={loading}
-          minWidth={820}
+          minWidth={940}
           empty={<EmptyState icon={Building2} title="No libraries in this list" />}
         />
         <Pagination pagination={pagination} onPageChange={setPage} />

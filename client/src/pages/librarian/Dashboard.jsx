@@ -26,6 +26,7 @@ import {
 import { useFetch } from '../../hooks/useFetch.js';
 import { activeShifts, shiftFreeSummary } from '../../components/ShiftFreeSeats.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { LibrarianAdsStrip } from '../../components/AdSlot.jsx';
 import { ColumnChart, SeatSegmentedBar } from '../../components/charts/Charts.jsx';
 import { Alert, Avatar, Button, Card, EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../../components/ui/index.js';
 import { formatCompact, formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus } from '../../utils/format.js';
@@ -337,6 +338,7 @@ export default function LibrarianDashboard() {
           Shift management
         </Button>
       </div>
+      <LibrarianAdsStrip />
     </>
   );
 }

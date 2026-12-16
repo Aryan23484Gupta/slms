@@ -5,6 +5,7 @@ import { useFetch } from '../../hooks/useFetch.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import QrCodeCard from '../../components/QrCodeCard.jsx';
 import ImageUploadDialog from '../../components/ImageUploadDialog.jsx';
+import AdSlot from '../../components/AdSlot.jsx';
 import { Alert, Avatar, Badge, Button, Card, EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../../components/ui/index.js';
 import { formatClock, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime } from '../../utils/format.js';
 
@@ -173,6 +174,7 @@ export default function StudentDashboard() {
               </p>
             )}
           </Card>
+          <AdSlot placement="student_home" className="" />
           <Card title="Announcements" flush actions={<Link to="/student/notifications" className="text-xs font-medium text-primary hover:underline">All notifications</Link>}>
             {d?.announcements?.length ? (
               <ul className="divide-y divide-slate-100">

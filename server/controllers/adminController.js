@@ -29,7 +29,7 @@ export async function listLibraries(req, res) {
   }
   const [items, total] = await Promise.all([
     Library.find(filter)
-      .select('libraryId code name address pincode contactNumber email status statusReason isActive createdAt approvedAt seatSummary state city owner')
+      .select('libraryId code name address pincode contactNumber email status statusReason isActive createdAt approvedAt seatSummary state city owner adPlan adSource')
       .populate('state', 'name')
       .populate('city', 'name')
       .populate('owner', 'name email mobile')

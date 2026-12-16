@@ -119,6 +119,15 @@ module.exports = () => ({
       },
     ],
     ['expo-notifications', { color: BRAND }],
+    // Google AdMob. The App ID is fixed inside the APK; until ADMOB_ANDROID_APP_ID / ADMOB_IOS_APP_ID are
+    // set, Google's sample App ID is used (test ads only). Ad unit IDs come from the admin panel at runtime.
+    [
+      'react-native-google-mobile-ads',
+      {
+        androidAppId: env.ADMOB_ANDROID_APP_ID || 'ca-app-pub-3940256099942544~3347511713',
+        iosAppId: env.ADMOB_IOS_APP_ID || 'ca-app-pub-3940256099942544~1458002511',
+      },
+    ],
     // Smaller APK: 64-bit ARM only (every Android phone from about 2019 on), R8 minify + resource shrinking.
     [
       'expo-build-properties',

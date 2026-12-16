@@ -1,0 +1,224 @@
+import { AD_OVERRIDES, AD_PLACEMENTS, AD_SOURCES, Library, LocalAd } from '../models/index.js';
+import { ApiError } from '../utils/ApiError.js';
+import { getPagination, sendPaginated, sendSuccess } from '../utils/http.js';
+import { audit } from '../services/audit.js';
+import { deleteImage, keepRequestImages, storeRequestImage } from '../services/storage.js';
+import { adsForPlacement, clearAdSettingsCache, getAdSettings, GOOGLE_TEST_UNITS, planStatus, recordAdEvent, runningAdsFilter } from '../services/ads.js';
+
+// ---------------------------------------------------------------- students and librarians
+
+/** GET /ads?placement=student_home - what to show on that page for the caller's library. */
+export async function getPlacement(req, res) {
+  const data = await adsForPlacement(req.library, String(req.query.placement || ''), { role: req.user.role });
+  return sendSuccess(res, data);
+}
+
+/** GET /ads/all - every placement at once (one request when the app opens). */
+export async function getAllPlacements(req, res) {
+  const entries = await Promise.all(AD_PLACEMENTS.map(async (p) => [p, await adsForPlacement(req.library, p, { role: req.user.role })]));
+  return sendSuccess(res, Object.fromEntries(entries));
+}
+
+async function trackable(req) {
+  const ad = await LocalAd.findOne({ _id: req.params.id, ...runningAdsFilter(req.library._id, req.body?.placement || AD_PLACEMENTS[0]) }).select('_id').lean();
+  if (ad) return ad;
+  // Placement is optional for tracking; fall back to "running for this library on any page".
+  const any = await LocalAd.findOne({
+    _id: req.params.id,
+    isActive: true,
+    $or: [{ allLibraries: true }, { libraries: req.library._id }],
+  })
+    .select('_id')
+    .lean();
+  if (!any) throw ApiError.notFound('Ad not found');
+  return any;
+}
+
+/** POST /ads/:id/view and /ads/:id/tap - counted once per user per day. */
+export const trackEvent = (type) => async (req, res) => {
+  const ad = await trackable(req);
+  const counted = await recordAdEvent(ad, req.user, req.library, type);
+  return sendSuccess(res, { counted });
+};
+
+// ---------------------------------------------------------------- platform admin: settings
+
+const settingsView = (s) => ({
+  source: s.source,
+  pages: Object.fromEntries(AD_PLACEMENTS.map((p) => [p, { enabled: s.pages?.[p]?.enabled !== false, source: s.pages?.[p]?.source || 'inherit' }])),
+  admob: {
+    appId: { android: s.admob?.appId?.android || '', ios: s.admob?.appId?.ios || '' },
+    bannerUnit: { android: s.admob?.bannerUnit?.android || '', ios: s.admob?.bannerUnit?.ios || '' },
+    nativeUnit: { android: s.admob?.nativeUnit?.android || '', ios: s.admob?.nativeUnit?.ios || '' },
+  },
+  removeAdsPrice: s.removeAdsPrice,
+  contactPhone: s.contactPhone || '',
+  placements: AD_PLACEMENTS,
+  sources: AD_SOURCES,
+  testUnits: GOOGLE_TEST_UNITS,
+  updatedAt: s.updatedAt,
+});
+
+export async function getSettings(req, res) {
+  return sendSuccess(res, settingsView(await getAdSettings({ fresh: true })));
+}
+
+const AD_UNIT = /^ca-app-pub-\d{16}[/~]\d{10}$/;
+
+export async function updateSettings(req, res) {
+  const s = await getAdSettings({ fresh: true });
+  const b = req.body || {};
+  if (b.source !== undefined) s.source = b.source;
+  if (b.pages && typeof b.pages === 'object') {
+    for (const p of AD_PLACEMENTS) {
+      const page = b.pages[p];
+      if (!page) continue;
+      if (page.enabled !== undefined) s.set(`pages.${p}.enabled`, !!page.enabled);
+      if (page.source !== undefined) {
+        if (!AD_OVERRIDES.includes(page.source)) throw ApiError.unprocessable(`Unknown ad source for ${p}`);
+        s.set(`pages.${p}.source`, page.source);
+      }
+    }
+  }
+  if (b.admob && typeof b.admob === 'object') {
+    for (const key of ['appId', 'bannerUnit', 'nativeUnit']) {
+      for (const os of ['android', 'ios']) {
+        const value = b.admob?.[key]?.[os];
+        if (value === undefined) continue;
+        const v = String(value || '').trim();
+        if (v && !AD_UNIT.test(v)) {
+          throw ApiError.unprocessable('AdMob IDs look like ca-app-pub-1234567890123456/1234567890 (units) or ~ (app ID)', [{ field: `admob.${key}.${os}`, message: 'Invalid AdMob ID' }]);
+        }
+        s.set(`admob.${key}.${os}`, v);
+      }
+    }
+  }
+  if (b.removeAdsPrice !== undefined) s.removeAdsPrice = Number(b.removeAdsPrice);
+  if (b.contactPhone !== undefined) s.contactPhone = String(b.contactPhone || '').replace(/[^\d+]/g, '').slice(0, 20);
+  s.updatedBy = req.user._id;
+  await s.save();
+  clearAdSettingsCache();
+  await audit(req, 'ads.settings_updated', { entityType: 'AdSettings', entityId: s._id, details: { source: s.source } });
+  return sendSuccess(res, settingsView(s), 'Ad settings saved');
+}
+
+// ---------------------------------------------------------------- platform admin: library plans
+
+/** PATCH /admin/libraries/:id/ads { adSource, tier, paidUntil, note } */
+export async function updateLibraryAds(req, res) {
+  const library = await Library.findById(req.params.id);
+  if (!library) throw ApiError.notFound('Library not found');
+  const b = req.body || {};
+  if (b.adSource !== undefined) library.adSource = b.adSource;
+  if (b.tier !== undefined) {
+    library.set('adPlan.tier', b.tier);
+    if (b.tier === 'paid') {
+      if (!b.paidUntil && !library.adPlan?.paidUntil) throw ApiError.unprocessable('Set the date the paid plan is valid until', [{ field: 'paidUntil', message: 'Required for a paid plan' }]);
+    }
+  }
+  if (b.paidUntil !== undefined) library.set('adPlan.paidUntil', b.paidUntil ? endOfDay(b.paidUntil) : undefined);
+  if (b.note !== undefined) library.set('adPlan.note', b.note || undefined);
+  library.set('adPlan.updatedAt', new Date());
+  await library.save();
+  await audit(req, 'library.ads_updated', { library: library._id, entityType: 'Library', entityId: library._id, details: { adSource: library.adSource, tier: library.adPlan?.tier, paidUntil: library.adPlan?.paidUntil } });
+  return sendSuccess(res, { _id: library._id, adSource: library.adSource, adPlan: library.adPlan, planStatus: planStatus(library) }, 'Library ads updated');
+}
+
+/** "2027-01-15" -> end of that day in India, so the plan covers the whole last day. */
+function endOfDay(value) {
+  const s = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(`${s}T23:59:59.999+05:30`);
+  return new Date(value);
+}
+
+// ---------------------------------------------------------------- platform admin: local ads
+
+const AD_FIELDS = ['sponsor', 'title', 'text', 'link', 'phone', 'cta', 'allLibraries', 'isActive'];
+
+function applyAdFields(ad, b) {
+  for (const f of AD_FIELDS) if (b[f] !== undefined) ad[f] = typeof b[f] === 'string' ? b[f].trim() || undefined : b[f];
+  if (b.startDate !== undefined) ad.startDate = startOfDayIst(b.startDate);
+  if (b.endDate !== undefined) ad.endDate = endOfDay(b.endDate);
+  if (b.libraries !== undefined) ad.libraries = Array.isArray(b.libraries) ? b.libraries : [];
+  if (b.placements !== undefined) ad.placements = Array.isArray(b.placements) && b.placements.length ? b.placements : undefined;
+  if (ad.endDate && ad.startDate && ad.endDate < ad.startDate) throw ApiError.unprocessable('End date must be on or after the start date', [{ field: 'endDate', message: 'End date is before start date' }]);
+  if (!ad.allLibraries && !ad.libraries?.length) throw ApiError.unprocessable('Choose at least one library, or target all libraries', [{ field: 'libraries', message: 'Choose libraries' }]);
+  if (!ad.link && !ad.phone && !ad.imageUrl && !ad.text && !ad.title) throw ApiError.unprocessable('Add a title, text, banner, link or phone number');
+}
+
+function startOfDayIst(value) {
+  const s = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(`${s}T00:00:00.000+05:30`);
+  return new Date(value);
+}
+
+const adStatus = (ad, now = new Date()) => {
+  if (!ad.isActive) return 'paused';
+  if (new Date(ad.startDate) > now) return 'scheduled';
+  if (new Date(ad.endDate) < now) return 'ended';
+  return 'running';
+};
+const adView = (ad) => {
+  const o = typeof ad.toJSON === 'function' ? ad.toJSON() : ad;
+  return { ...o, status: adStatus(o), ctr: o.views ? Math.round((o.taps / o.views) * 1000) / 10 : 0 };
+};
+
+export async function listLocalAds(req, res) {
+  const { page, limit, skip } = getPagination(req.query, { defaultLimit: 50, maxLimit: 200 });
+  const [items, total] = await Promise.all([
+    LocalAd.find().sort({ createdAt: -1 }).skip(skip).limit(limit).populate('libraries', 'name code').lean(),
+    LocalAd.countDocuments(),
+  ]);
+  return sendPaginated(res, items.map(adView), { page, limit, total });
+}
+
+export async function createLocalAd(req, res) {
+  const ad = new LocalAd({ createdBy: req.user._id, allLibraries: true });
+  applyAdFields(ad, req.body || {});
+  await ad.save();
+  await audit(req, 'ads.local_created', { entityType: 'LocalAd', entityId: ad._id, details: { sponsor: ad.sponsor } });
+  return sendSuccess(res, adView(ad), 'Ad created', 201);
+}
+
+export async function updateLocalAd(req, res) {
+  const ad = await LocalAd.findById(req.params.id);
+  if (!ad) throw ApiError.notFound('Ad not found');
+  applyAdFields(ad, req.body || {});
+  await ad.save();
+  await audit(req, 'ads.local_updated', { entityType: 'LocalAd', entityId: ad._id, details: { sponsor: ad.sponsor } });
+  return sendSuccess(res, adView(ad), 'Ad updated');
+}
+
+export async function deleteLocalAd(req, res) {
+  const ad = await LocalAd.findByIdAndDelete(req.params.id);
+  if (!ad) throw ApiError.notFound('Ad not found');
+  if (ad.imageUrl) await deleteImage({ url: ad.imageUrl, path: ad.imagePath });
+  await audit(req, 'ads.local_deleted', { entityType: 'LocalAd', entityId: ad._id, details: { sponsor: ad.sponsor, views: ad.views, taps: ad.taps } });
+  return sendSuccess(res, { _id: ad._id }, 'Ad deleted');
+}
+
+/** PUT /admin/ads/local/:id/image (multipart, field "image") */
+export async function uploadLocalAdImage(req, res) {
+  if (!req.file) throw ApiError.badRequest('Choose a banner image to upload');
+  const ad = await LocalAd.findById(req.params.id);
+  if (!ad) throw ApiError.notFound('Ad not found');
+  const previous = { url: ad.imageUrl, path: ad.imagePath };
+  const stored = await storeRequestImage(req, 'adBanner');
+  ad.imageUrl = stored.url;
+  ad.imagePath = stored.path;
+  await ad.save();
+  keepRequestImages(req);
+  if (previous.url) await deleteImage(previous);
+  return sendSuccess(res, adView(ad), 'Banner uploaded');
+}
+
+export async function removeLocalAdImage(req, res) {
+  const ad = await LocalAd.findById(req.params.id);
+  if (!ad) throw ApiError.notFound('Ad not found');
+  const previous = { url: ad.imageUrl, path: ad.imagePath };
+  ad.imageUrl = undefined;
+  ad.imagePath = undefined;
+  await ad.save();
+  if (previous.url) await deleteImage(previous);
+  return sendSuccess(res, adView(ad), 'Banner removed');
+}

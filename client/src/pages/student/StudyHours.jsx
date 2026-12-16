@@ -3,6 +3,7 @@ import { useFetch } from '../../hooks/useFetch.js';
 import { ColumnChart } from '../../components/charts/Charts.jsx';
 import { Card, ErrorState, PageHeader, StatCard } from '../../components/ui/index.js';
 import { formatDayKey, formatHours } from '../../utils/format.js';
+import AdSlot from '../../components/AdSlot.jsx';
 
 const PERIODS = [
   { key: 'day', label: 'Daily (30 days)' },
@@ -55,6 +56,7 @@ export default function StudentStudyHours() {
           <div className="h-72 animate-pulse rounded-lg bg-slate-100" />
         )}
       </Card>
+      <AdSlot placement="student_study_hours" />
     </>
   );
 }

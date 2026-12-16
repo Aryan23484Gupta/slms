@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import api, { getAuthToken, onUnauthorized, setAuthToken } from '../api/client';
+import { clearAdsCache } from '../lib/ads';
 import { KEYS, storage } from '../lib/storage';
 import { clearCache, isUnreachable, setCacheScope } from '../lib/offlineCache';
 import { markOffline, markOnline, subscribeConnectivity, getConnectivity } from '../lib/connectivity';
@@ -45,6 +46,7 @@ export function AuthProvider({ children }) {
   const clearSession = useCallback(async () => {
     setAuthToken(null);
     setCacheScope(null);
+    clearAdsCache();
     await Promise.all([storage.remove(KEYS.token), storage.remove(KEYS.profile), storage.remove(KEYS.qrPayload), clearCache()]);
     setState(SIGNED_OUT);
   }, []);
@@ -111,6 +113,7 @@ export function AuthProvider({ children }) {
   /** Called with the { token, user, library } payload returned by login/signup endpoints. */
   const signIn = useCallback(async ({ token, user, library }) => {
     setAuthToken(token);
+    clearAdsCache();
     await storage.set(KEYS.token, token);
     await storage.setJSON(KEYS.profile, slimProfile(user, library));
     setCacheScope(user?._id);

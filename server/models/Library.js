@@ -116,6 +116,17 @@ const librarySchema = new Schema(
       rewardValue: { type: Number, default: 7, min: 0, max: 100_000 },
     },
 
+    // Ads (platform admin only). Free plan = ads shown; paid plan with a future paidUntil = no ads.
+    // When paidUntil passes, ads come back by themselves (checked on every ad request, no job needed).
+    adPlan: {
+      tier: { type: String, enum: ['free', 'paid'], default: 'free' },
+      paidUntil: Date,
+      note: { type: String, trim: true, maxlength: 300 },
+      updatedAt: Date,
+    },
+    // Per-library override of the platform's ad source ('inherit' = use the global / per-page setting).
+    adSource: { type: String, enum: ['inherit', 'off', 'local', 'google', 'both'], default: 'inherit' },
+
     // Payment options shown to students. The UPI ID is the library's own (never hardcoded in the apps).
     paymentSettings: {
       acceptCash: { type: Boolean, default: true },

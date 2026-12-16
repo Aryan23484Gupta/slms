@@ -8,6 +8,7 @@ import { formatClock, formatCurrency, formatDate, formatDateTime, formatMinutes,
 import { ArmchairIcon, CalendarCheckIcon, ClockIcon, CreditCardIcon, IdCardIcon, MegaphoneIcon, QrCodeIcon, TriangleAlertIcon } from '../../../components/icons';
 import { shiftTime } from '../../../components/ShiftPicker';
 import { ImageUploadSheet } from '../../../components/ImageUploadSheet';
+import { AdBottom, AdMain } from '../../../components/ads/AdSlot';
 import { AppText, Avatar, Badge, Banner, Button, Card, EmptyState, ErrorState, Screen, Skeleton, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 export default function StudentHome() {
@@ -166,6 +167,8 @@ export default function StudentHome() {
         ) : null}
       </Card>
 
+      <AdMain placement="student_home" />
+
       <Card title="Announcements" action={<Button variant="ghost" size="sm" onPress={() => router.push('/student/notifications')}>All notifications</Button>}>
         {d?.announcements?.length ? (
           d.announcements.map((a, i) => (
@@ -184,6 +187,7 @@ export default function StudentHome() {
           <EmptyState title="No announcements" style={styles.compactEmpty} />
         )}
       </Card>
+      <AdBottom placement="student_home" />
     </Screen>
   );
 }

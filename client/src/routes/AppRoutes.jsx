@@ -14,6 +14,7 @@ import {
   History,
   IdCard,
   Lock,
+  Megaphone,
   Settings,
   UserRound,
   Wallet,
@@ -71,6 +72,7 @@ const StudentReferrals = page(() => import('../pages/student/Referrals.jsx'));
 const StudentAnnouncementsPage = page(() => import('../pages/student/Announcements.jsx'));
 
 const AdminLibraries = page(() => import('../pages/admin/Libraries.jsx'));
+const AdminAds = page(() => import('../pages/admin/Ads.jsx'));
 const Notifications = page(() => import('../pages/shared/Notifications.jsx'));
 const Account = page(() => import('../pages/shared/Account.jsx'));
 
@@ -100,6 +102,7 @@ const STUDENT_NAV = [
 
 const ADMIN_NAV = [
   { to: '/admin/libraries', label: 'Library approvals', icon: Building2 },
+  { to: '/admin/ads', label: 'Ads', icon: Megaphone },
   { to: '/admin/notifications', label: 'Notifications', icon: Bell },
   { to: '/admin/account', label: 'Account', icon: UserRound },
 ];
@@ -207,6 +210,7 @@ export default function AppRoutes() {
         >
           <Route index element={<Navigate to="libraries" replace />} />
           <Route path="libraries" element={<AdminLibraries />} />
+          <Route path="ads" element={<AdminAds />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="account" element={<Account />} />
         </Route>

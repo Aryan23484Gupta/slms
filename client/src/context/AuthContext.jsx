@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import api, { onUnauthorized, tokenStore } from '../services/api.js';
+import { clearAdsCache } from '../components/AdSlot.jsx';
 
 const AuthContext = createContext(null);
 
@@ -32,6 +33,7 @@ export function AuthProvider({ children }) {
   /** Called with the { token, user, library } payload returned by login/signup endpoints. */
   const signIn = useCallback(({ token, user, library }) => {
     tokenStore.set(token);
+    clearAdsCache();
     setState({ user, library, loading: false });
   }, []);
 
@@ -42,6 +44,7 @@ export function AuthProvider({ children }) {
       /* the token is discarded either way */
     }
     tokenStore.clear();
+    clearAdsCache();
     setState({ user: null, library: null, loading: false });
   }, []);
 

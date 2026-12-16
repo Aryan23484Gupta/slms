@@ -3,6 +3,7 @@ import { CalendarCheck } from 'lucide-react';
 import { useFetch } from '../../hooks/useFetch.js';
 import { Badge, Card, DataTable, DateRangeFilter, EmptyState, PageHeader, Pagination, StatCard, rangeFor } from '../../components/ui/index.js';
 import { formatDayKey, formatMinutes, formatTime } from '../../utils/format.js';
+import AdSlot from '../../components/AdSlot.jsx';
 
 export default function StudentAttendance() {
   const [range, setRange] = useState({ preset: '30d', ...rangeFor('30d') });
@@ -52,6 +53,7 @@ export default function StudentAttendance() {
         />
         <Pagination pagination={pagination} onPageChange={setPage} />
       </Card>
+      <AdSlot placement="student_study_hours" />
       <p className="mt-3 text-xs text-slate-500">Late-night visits that end after midnight are counted on the day you checked in. “Auto” means the visit was closed automatically because no check-out was recorded.</p>
     </>
   );

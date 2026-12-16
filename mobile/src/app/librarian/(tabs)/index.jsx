@@ -8,6 +8,7 @@ import { formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes
 import { ArmchairIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, LockIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UserPlusIcon, UsersIcon, WalletIcon } from '../../../components/icons';
 import { BarChart } from '../../../components/BarChart';
 import { LibraryStatusBanner } from '../../../components/LibraryStatusBanner';
+import { LibrarianAdsStrip } from '../../../components/ads/AdSlot';
 import { activeShifts, shiftFreeSummary } from '../../../components/ShiftFreeSeats';
 import { AppText, Avatar, Banner, Button, Card, EmptyState, ErrorState, IconButton, Screen, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
@@ -189,6 +190,7 @@ export default function LibrarianHome() {
           <EmptyState title="No check-ins yet" style={styles.compact} />
         )}
       </Card>
+      <LibrarianAdsStrip />
     </Screen>
   );
 }

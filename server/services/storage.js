@@ -24,7 +24,11 @@ export const MEDIA_FOLDERS = Object.freeze({
   studentAvatar: 'profiles/students',
   librarianAvatar: 'profiles/librarians',
   libraryLogo: 'libraries/logos',
+  adBanner: 'ads/banners',
 });
+
+/** Sponsor banners are shown full width, so they keep more pixels than avatars and logos. */
+const MAX_SIDE_FOR = { adBanner: 1200 };
 
 /** Admins share the staff folder with librarians. */
 export const avatarKindFor = (role) => (role === 'student' ? 'studentAvatar' : 'librarianAvatar');
@@ -89,7 +93,7 @@ export function imageDimensions(buf) {
 }
 
 /** Decodes, rotates, shrinks and re-encodes an uploaded image. Throws 400 for anything that isn't a usable image. */
-export async function normalizeImage(buffer) {
+export async function normalizeImage(buffer, maxSide = MAX_OUTPUT_SIDE) {
   const dims = imageDimensions(buffer);
   if (!dims || !dims.width || !dims.height) throw ApiError.badRequest('The uploaded file is not a valid image');
   if (dims.width > MAX_INPUT_SIDE || dims.height > MAX_INPUT_SIDE || dims.width * dims.height > MAX_INPUT_PIXELS) {
@@ -101,7 +105,7 @@ export async function normalizeImage(buffer) {
   } catch {
     throw ApiError.badRequest('The uploaded file is not a valid image');
   }
-  const scale = Math.min(1, MAX_OUTPUT_SIDE / Math.max(image.width, image.height));
+  const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
   const width = Math.max(1, Math.round(image.width * scale));
   const height = Math.max(1, Math.round(image.height * scale));
   const canvas = createCanvas(width, height);
@@ -117,7 +121,7 @@ export async function storeImage(kind, file) {
   const folder = MEDIA_FOLDERS[kind];
   if (!folder) throw new Error(`Unknown image kind: ${kind}`);
   if (!file?.buffer?.length) throw ApiError.badRequest('Choose an image to upload');
-  const data = await normalizeImage(file.buffer);
+  const data = await normalizeImage(file.buffer, MAX_SIDE_FOR[kind] || MAX_OUTPUT_SIDE);
   const objectPath = `${folder}/${crypto.randomBytes(16).toString('hex')}.${OUTPUT.ext}`;
 
   if (usingSupabase()) {
