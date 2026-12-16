@@ -1,33 +1,34 @@
-import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../theme';
 import { OfflineBanner } from '../OfflineBanner';
+import { KeyboardScrollContext, useKeyboardAwareScroll } from './KeyboardAware';
 
 /**
  * Scrollable page body with pull-to-refresh and keyboard handling.
  * `tabs` screens sit above the tab bar, so they need no extra bottom inset.
+ * Every Screen keeps the focused text field above the keyboard (the old `keyboard` prop is no longer needed).
  */
-export function Screen({ children, refreshing = false, onRefresh, tabs = false, keyboard = false, contentStyle, style, scrollRef, testID }) {
+export function Screen({ children, refreshing = false, onRefresh, tabs = false, contentStyle, style, scrollRef, testID }) {
   const insets = useSafeAreaInsets();
-  const body = (
-    <ScrollView
-      ref={scrollRef}
-      testID={testID}
-      style={[styles.scroll, style]}
-      contentContainerStyle={[styles.content, { paddingBottom: (tabs ? 0 : insets.bottom) + 24 }, contentStyle]}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined}
-    >
-      <OfflineBanner />
-      {children}
-    </ScrollView>
-  );
-  if (!keyboard) return body;
+  const kb = useKeyboardAwareScroll({ forwardRef: scrollRef });
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}>
-      {body}
-    </KeyboardAvoidingView>
+    <KeyboardScrollContext.Provider value={kb.context}>
+      <ScrollView
+        ref={kb.scrollRef}
+        testID={testID}
+        style={[styles.scroll, style]}
+        contentContainerStyle={[styles.content, { paddingBottom: (tabs ? 0 : insets.bottom) + 24 }, contentStyle, kb.bottomSpace ? { paddingBottom: kb.bottomSpace + 24 } : null]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        onScroll={kb.onScroll}
+        scrollEventThrottle={kb.scrollEventThrottle}
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined}
+      >
+        <OfflineBanner />
+        {children}
+      </ScrollView>
+    </KeyboardScrollContext.Provider>
   );
 }
 
@@ -42,7 +43,6 @@ export const listStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   scroll: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16, gap: 16 },
   page: { flex: 1, backgroundColor: colors.background },

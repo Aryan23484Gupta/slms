@@ -10,6 +10,7 @@ import { formatDate, formatTime } from '../../lib/format';
 import { colors, radius, seatColors } from '../../theme';
 import { ArmchairIcon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon, UserPlusIcon, WrenchIcon } from '../../components/icons';
 import { SeatSummaryBar } from '../../components/SeatSummaryBar';
+import { ShiftFreeSeats } from '../../components/ShiftFreeSeats';
 import { AppText, Avatar, Banner, Button, Card, Chips, EmptyState, ErrorState, KeyValue, Loading, Screen, Segmented, Sheet, StatusBadge, TextField } from '../../components/ui';
 
 const STATUS_LABEL = { occupied: 'Occupied', reserved: 'Reserved', available: 'Available', maintenance: 'Maintenance' };
@@ -354,6 +355,7 @@ export default function Seats() {
       <Card title="Occupancy now">
         <SeatSummaryBar summary={data?.summary} />
       </Card>
+      <ShiftFreeSeats />
       {data?.summary?.total > 0 && data.summary.available === 0 ? <Banner tone="warning" message="All seats are taken or unavailable right now." /> : null}
       <Button icon={PlusIcon} onPress={() => setDialog('add')}>
         Add seats

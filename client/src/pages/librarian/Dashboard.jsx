@@ -24,6 +24,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useFetch } from '../../hooks/useFetch.js';
+import { activeShifts, shiftFreeSummary } from '../../components/ShiftFreeSeats.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { ColumnChart, SeatSegmentedBar } from '../../components/charts/Charts.jsx';
 import { Alert, Avatar, Button, Card, EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../../components/ui/index.js';
@@ -64,14 +65,18 @@ export default function LibrarianDashboard() {
   const lockers = useFetch('/lockers');
   const lockerSummary = lockers.data?.summary;
   const lockerHint = lockerSummary ? (lockerSummary.total ? `of ${lockerSummary.total} · ${lockerSummary.occupied} in use` : 'No lockers set up') : undefined;
+  // Free seats per shift (today), same numbers as Shift Management. Empty when the library has no shifts.
+  const shiftList = useFetch('/shifts');
+  const shifts = activeShifts(shiftList.data);
 
   useEffect(() => {
     const timer = setInterval(() => {
       refetch();
       lockers.refetch();
+      shiftList.refetch();
     }, 60_000);
     return () => clearInterval(timer);
-  }, [refetch, lockers.refetch]);
+  }, [refetch, lockers.refetch, shiftList.refetch]);
 
   if (error && !data) return <ErrorState message={error} onRetry={refetch} />;
   const s = data?.stats || {};
@@ -84,7 +89,7 @@ export default function LibrarianDashboard() {
         description={`Live overview for ${library?.name || 'your library'}`}
         actions={
           <>
-            <Button variant="secondary" icon={RefreshCw} onClick={() => (refetch(), lockers.refetch())} loading={loading && Boolean(data)}>
+            <Button variant="secondary" icon={RefreshCw} onClick={() => (refetch(), lockers.refetch(), shiftList.refetch())} loading={loading && Boolean(data)}>
               Refresh
             </Button>
             <Button as={Link} to="/librarian/students?new=1" variant="secondary" icon={UserPlus}>
@@ -132,7 +137,7 @@ export default function LibrarianDashboard() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatCard to="/librarian/attendance?view=inside" label="Inside now" value={s.presentNow} icon={UserCheck} tone="green" loading={!data} hint={data ? `${s.todayVisitors} visited today` : undefined} />
         <StatCard to="/librarian/students" label="Students" value={formatCompact(s.totalStudents)} icon={Users} loading={!data} hint={data ? `${s.activeAccounts} active accounts` : undefined} />
-        <StatCard to="/librarian/seats" label="Free seats" value={s.availableSeats} icon={Armchair} tone="green" loading={!data} hint={data ? `of ${s.totalSeats} · ${s.occupiedSeats} occupied` : undefined} />
+        <StatCard to="/librarian/seats" label="Free seats" value={s.availableSeats} icon={Armchair} tone="green" loading={!data} hint={data ? (shifts.length ? `By shift: ${shiftFreeSummary(shifts)}` : `of ${s.totalSeats} · ${s.occupiedSeats} occupied`) : undefined} />
         <StatCard to="/librarian/lockers" label="Free locker" value={lockerSummary ? lockerSummary.available : '-'} icon={Lock} tone="blue" loading={!lockers.data && !lockers.error} hint={lockerHint} />
         <StatCard to="/librarian/payments?status=pending" label="Pending dues" value={formatCurrency(s.pendingPayments?.amount || 0)} icon={Wallet} tone={s.pendingPayments?.count ? 'amber' : 'green'} loading={!data} hint={data ? `${s.pendingPayments?.count || 0} to confirm` : undefined} />
         <StatCard to="/librarian/payments?range=today" label="Collected today" value={formatCurrency(s.todayRevenue)} icon={IndianRupee} tone="green" loading={!data} hint={data ? `${formatCurrency(s.monthlyRevenue)} this month` : undefined} />

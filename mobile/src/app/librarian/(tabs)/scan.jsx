@@ -13,6 +13,7 @@ import { CameraIcon, FlashlightIcon, FlashlightOffIcon, KeyboardIcon, SearchIcon
 import { ScanResult } from '../../../components/ScanResult';
 import { StudentSearchSheet } from '../../../components/StudentSearchSheet';
 import { AppText, Button, IconButton, Segmented, TextField } from '../../../components/ui';
+import { KeyboardScrollContext, useKeyboardAwareScroll } from '../../../components/ui/KeyboardAware';
 
 const MODES = [
   { value: 'auto', label: 'Auto' },
@@ -37,6 +38,7 @@ export default function Scan() {
   const [typed, setTyped] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [busyStudent, setBusyStudent] = useState(null);
+  const kb = useKeyboardAwareScroll();
   const gate = useRef(createScanGate(5000)).current;
   const resumeTimer = useRef(null);
   const locked = useRef(false);
@@ -166,7 +168,14 @@ export default function Scan() {
         </AppText>
         {permission?.granted && Platform.OS !== 'web' ? <IconButton icon={torch ? FlashlightOffIcon : FlashlightIcon} onPress={() => setTorch((t) => !t)} accessibilityLabel={torch ? 'Turn torch off' : 'Turn torch on'} /> : null}
       </View>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollContext.Provider value={kb.context}>
+      <ScrollView
+        ref={kb.scrollRef}
+        onScroll={kb.onScroll}
+        scrollEventThrottle={kb.scrollEventThrottle}
+        contentContainerStyle={[styles.content, kb.bottomSpace ? { paddingBottom: kb.bottomSpace + 24 } : null]}
+        keyboardShouldPersistTaps="handled"
+      >
         <Segmented options={MODES} value={mode} onChange={setMode} />
         {result ? <ScanResult result={result} onNext={next} /> : camera}
         {!result ? (
@@ -193,6 +202,7 @@ export default function Scan() {
           accessibilityLabel="Type or paste a QR code"
         />
       </ScrollView>
+      </KeyboardScrollContext.Provider>
       <StudentSearchSheet visible={searchOpen} onClose={() => setSearchOpen(false)} onAction={manual} busyId={busyStudent} />
     </View>
   );

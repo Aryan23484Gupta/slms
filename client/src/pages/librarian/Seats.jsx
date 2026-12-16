@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import SeatLayout, { SeatLegend } from '../../components/SeatLayout.jsx';
 import StudentPicker from '../../components/StudentPicker.jsx';
+import ShiftFreeSeats from '../../components/ShiftFreeSeats.jsx';
 import { SeatSegmentedBar } from '../../components/charts/Charts.jsx';
 import { Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState, Input, KeyValue, Modal, PageHeader, Select, StatusBadge, Textarea } from '../../components/ui/index.js';
 import { formatDate, formatTime } from '../../utils/format.js';
@@ -242,6 +243,7 @@ export default function Seats() {
       <div className="grid gap-5 xl:grid-cols-4">
         <div className="space-y-5 xl:col-span-3">
           <Card title="Occupancy now">{data ? <SeatSegmentedBar summary={data.summary} /> : <div className="h-16 animate-pulse rounded bg-slate-100" />}</Card>
+          <ShiftFreeSeats />
           <Card
             title="Seating layout"
             actions={

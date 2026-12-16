@@ -8,6 +8,7 @@ import { formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes
 import { ArmchairIcon, CircleCheckIcon, CircleXIcon, CreditCardIcon, DoorOpenIcon, HourglassIcon, IdCardIcon, LockIcon, PhoneIcon, ScanLineIcon, ShieldCheckIcon, UserPlusIcon, UsersIcon, WalletIcon } from '../../../components/icons';
 import { BarChart } from '../../../components/BarChart';
 import { LibraryStatusBanner } from '../../../components/LibraryStatusBanner';
+import { activeShifts, shiftFreeSummary } from '../../../components/ShiftFreeSeats';
 import { AppText, Avatar, Banner, Button, Card, EmptyState, ErrorState, IconButton, Screen, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
 /** The home screen's recent lists show only the latest few items. */
@@ -21,9 +22,13 @@ export default function LibrarianHome() {
   // Free locker count: the same overview the Lockers screen uses.
   const lockerOverview = useFetch('/lockers', null, { refetchOnFocus: true });
   const lockers = lockerOverview.data?.summary;
+  // Free seats per shift (today), same numbers as Shift Management. Empty when the library has no shifts.
+  const shiftList = useFetch('/shifts', null, { refetchOnFocus: true });
+  const shifts = activeShifts(shiftList.data);
   const refreshAll = () => {
     refresh();
     lockerOverview.refresh();
+    shiftList.refresh();
   };
 
   useEffect(() => {
@@ -74,7 +79,7 @@ export default function LibrarianHome() {
       <StatGrid>
         <Stat label="Inside now" icon={DoorOpenIcon} tone="green" value={s ? String(s.presentNow) : '-'} hint={s ? `${s.todayVisitors} visited today` : undefined} onPress={() => router.push('/librarian/inside')} />
         <Stat label="Students" icon={UsersIcon} tone="gray" value={s ? String(s.totalStudents) : '-'} hint={s ? `${s.activeAccounts} active accounts` : undefined} onPress={() => router.navigate({ pathname: '/librarian/students', params: { filter: 'all' } })} />
-        <Stat label="Free seats" icon={ArmchairIcon} tone="blue" value={s ? `${s.availableSeats}` : '-'} hint={s ? `of ${s.totalSeats} · ${s.occupiedSeats} occupied` : undefined} onPress={() => router.push('/librarian/seats')} />
+        <Stat label="Free seats" icon={ArmchairIcon} tone="blue" value={s ? `${s.availableSeats}` : '-'} hint={s ? (shifts.length ? shiftFreeSummary(shifts) : `of ${s.totalSeats} · ${s.occupiedSeats} occupied`) : undefined} onPress={() => router.push('/librarian/seats')} />
         <Stat label="Free locker" icon={LockIcon} tone="violet" value={lockers ? String(lockers.available) : '-'} hint={lockers ? (lockers.total ? `of ${lockers.total} · ${lockers.occupied} in use` : 'No lockers set up') : undefined} onPress={() => router.push('/librarian/lockers')} />
         <Stat label="Pending dues" icon={WalletIcon} tone={s?.pendingPayments?.count ? 'amber' : 'green'} value={s ? formatCurrency(s.pendingPayments.amount) : '-'} hint={s ? `${s.pendingPayments.count} to confirm` : undefined} onPress={() => router.push('/librarian/payments')} />
         <Stat label="Collected today" icon={CreditCardIcon} tone="green" value={s ? formatCurrency(s.todayRevenue) : '-'} hint={s ? `${formatCurrency(s.monthlyRevenue)} this month` : undefined} onPress={() => router.push({ pathname: '/librarian/payments', params: { range: 'today' } })} />

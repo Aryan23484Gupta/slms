@@ -1,14 +1,20 @@
 import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import { colors, radius } from '../theme';
 import { EmptyState, ErrorState } from './ui';
+import { KeyboardScrollContext, useKeyboardAwareScroll } from './ui/KeyboardAware';
 
 /**
  * FlatList whose rows sit together in one rounded card, with pull-to-refresh and "load more".
  * `list` is the object returned by usePagedList.
  */
 export function GroupedList({ list, renderRow, header, empty, keyExtractor = (item) => item._id, footer, inset = 16 }) {
+  const kb = useKeyboardAwareScroll();
   return (
+    <KeyboardScrollContext.Provider value={kb.context}>
     <FlatList
+      ref={kb.scrollRef}
+      onScroll={kb.onScroll}
+      scrollEventThrottle={kb.scrollEventThrottle}
       data={list.items}
       keyExtractor={keyExtractor}
       renderItem={({ item, index }) => (
@@ -31,10 +37,11 @@ export function GroupedList({ list, renderRow, header, empty, keyExtractor = (it
       onEndReachedThreshold={0.4}
       refreshing={Boolean(list.refreshing)}
       onRefresh={list.refresh}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, kb.bottomSpace ? { paddingBottom: kb.bottomSpace + 32 } : null]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     />
+    </KeyboardScrollContext.Provider>
   );
 }
 

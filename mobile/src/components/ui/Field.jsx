@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { FlatList, Modal, Platform, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius } from '../../theme';
 import { CheckIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, SearchIcon, XIcon } from '../icons';
 import { AppText } from './Text';
 import { IconButton } from './Button';
+import { KeyboardScrollContext, useKeyboardScroll } from './KeyboardAware';
 
 export function FieldLabel({ label, required }) {
   if (!label) return null;
@@ -27,8 +28,15 @@ function FieldMessage({ error, hint }) {
   return hint ? <AppText variant="small">{hint}</AppText> : null;
 }
 
-export function TextField({ label, required, error, hint, icon: Icon, right, style, inputStyle, multiline, editable = true, ...props }) {
+export function TextField({ label, required, error, hint, icon: Icon, right, style, inputStyle, multiline, editable = true, ref, ...props }) {
   const [focused, setFocused] = useState(false);
+  const inputRef = useRef(null);
+  const keyboardScroll = useKeyboardScroll();
+  const setInputRef = (node) => {
+    inputRef.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  };
   return (
     <View style={[styles.field, style]}>
       <FieldLabel label={label} required={required} />
@@ -38,13 +46,16 @@ export function TextField({ label, required, error, hint, icon: Icon, right, sty
           placeholderTextColor={colors.faint}
           maxFontSizeMultiplier={1.6}
           {...props}
+          ref={setInputRef}
           style={[styles.input, multiline && styles.inputMultiline, inputStyle]}
           onFocus={(e) => {
             setFocused(true);
+            keyboardScroll?.onFieldFocus(inputRef);
             props.onFocus?.(e);
           }}
           onBlur={(e) => {
             setFocused(false);
+            keyboardScroll?.onFieldBlur(inputRef);
             props.onBlur?.(e);
           }}
           accessibilityLabel={props.accessibilityLabel || label}
@@ -107,6 +118,7 @@ export function SelectField({ label, required, value, options = [], onChange, pl
       <FieldMessage error={error} hint={hint} />
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={close}>
+        <KeyboardScrollContext.Provider value={null}>
         <View style={styles.sheetBackdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 8 }]}>
@@ -152,6 +164,7 @@ export function SelectField({ label, required, value, options = [], onChange, pl
             />
           </View>
         </View>
+        </KeyboardScrollContext.Provider>
       </Modal>
     </View>
   );

@@ -7,6 +7,7 @@ import { KEYS, storage } from '../../lib/storage';
 import { HashIcon, MapPinIcon, SearchIcon } from '../../components/icons';
 import { LibraryCard } from '../../components/LibraryCard';
 import { AppText, Button, EmptyState, ErrorState, Page, SelectField, TextField } from '../../components/ui';
+import { KeyboardScrollContext, useKeyboardAwareScroll } from '../../components/ui/KeyboardAware';
 
 export default function FindLibrary() {
   const [stateId, setStateId] = useState('');
@@ -14,6 +15,7 @@ export default function FindLibrary() {
   const [searchText, setSearchText] = useState('');
   const [code, setCode] = useState('');
   const restored = useRef(false);
+  const kb = useKeyboardAwareScroll();
   const search = useDebounce(searchText.trim(), 400);
 
   const states = useFetch('/locations/states');
@@ -100,7 +102,11 @@ export default function FindLibrary() {
 
   return (
     <Page>
+      <KeyboardScrollContext.Provider value={kb.context}>
       <FlatList
+        ref={kb.scrollRef}
+        onScroll={kb.onScroll}
+        scrollEventThrottle={kb.scrollEventThrottle}
         data={ready ? list.items : []}
         keyExtractor={(item) => item._id}
         renderItem={({ item }) => <LibraryCard library={item} onPress={() => router.push(`/library/${item._id}`)} />}
@@ -117,10 +123,11 @@ export default function FindLibrary() {
         onEndReachedThreshold={0.4}
         refreshing={list.refreshing}
         onRefresh={ready ? list.refresh : undefined}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, kb.bottomSpace ? { paddingBottom: kb.bottomSpace + 24 } : null]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       />
+      </KeyboardScrollContext.Provider>
     </Page>
   );
 }
