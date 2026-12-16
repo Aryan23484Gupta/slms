@@ -25,3 +25,13 @@ test('unit IDs per platform and phone links', () => {
   assert.equal(unitFor({}, 'banner', 'android'), null);
   assert.equal(telUrl('+91 98765-43210'), 'tel:+919876543210');
 });
+
+test('ad plan state for admin lists: free, paid until a date, expired', async () => {
+  const { adPlanState } = await import('../src/lib/adLayout.js');
+  const now = new Date('2026-12-16T12:00:00Z');
+  assert.equal(adPlanState({}, now).state, 'free');
+  assert.equal(adPlanState({ adPlan: { tier: 'free', paidUntil: '2027-01-01' } }, now).state, 'free');
+  assert.equal(adPlanState({ adPlan: { tier: 'paid', paidUntil: '2027-01-01T18:29:59Z' } }, now).state, 'paid');
+  assert.equal(adPlanState({ adPlan: { tier: 'paid', paidUntil: '2026-12-01T18:29:59Z' } }, now).state, 'expired');
+  assert.equal(adPlanState({ adPlan: { tier: 'paid' } }, now).state, 'expired');
+});

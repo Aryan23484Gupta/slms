@@ -3,10 +3,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useDebounce, useFetch, usePagedList } from '../../../hooks/useFetch';
 import { formatDate } from '../../../lib/format';
+import { adPlanState } from '../../../lib/adLayout';
 import { colors } from '../../../theme';
 import { Building2Icon, SearchIcon } from '../../../components/icons';
 import { GroupedList } from '../../../components/GroupedList';
-import { AppText, Chips, EmptyState, Page, Stat, StatGrid, StatusBadge, TextField } from '../../../components/ui';
+import { AppText, Badge, Chips, EmptyState, Page, Stat, StatGrid, StatusBadge, TextField } from '../../../components/ui';
 
 /** Platform admin: verify and approve libraries before students can find them. */
 export default function AdminLibraries() {
@@ -57,7 +58,10 @@ export default function AdminLibraries() {
                 {l.owner?.name} · {l.owner?.mobile} · registered {formatDate(l.createdAt)}
               </AppText>
             </View>
-            <StatusBadge status={l.status} />
+            <View style={styles.badges}>
+              <StatusBadge status={l.status} />
+              <AdPlanBadge lib={l} />
+            </View>
           </Pressable>
         )}
         empty={<EmptyState icon={Building2Icon} title="No libraries in this list" />}
@@ -66,8 +70,16 @@ export default function AdminLibraries() {
   );
 }
 
+/** Paid (ad-free) till a date, plan expired, or free (shows ads). */
+function AdPlanBadge({ lib }) {
+  const { state, tone, paidUntil } = adPlanState(lib);
+  const label = state === 'paid' ? `Ad-free till ${formatDate(paidUntil)}` : state === 'expired' ? 'Ad plan expired' : 'Free (ads)';
+  return <Badge tone={tone}>{label}</Badge>;
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1, gap: 2 },
+  badges: { alignItems: 'flex-end', gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.surface },
   pressed: { backgroundColor: colors.divider },
 });

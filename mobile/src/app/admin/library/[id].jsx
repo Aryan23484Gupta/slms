@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import api, { getErrorMessage } from '../../../api/client';
@@ -9,7 +9,7 @@ import { colors } from '../../../theme';
 import { CircleCheckIcon } from '../../../components/icons';
 import { LibraryLogo } from '../../../components/LibraryCard';
 import { ReasonSheet } from '../../../components/ReasonSheet';
-import { AppText, Button, Card, ErrorState, KeyValue, Loading, Screen, StatusBadge } from '../../../components/ui';
+import { AppText, Badge, Button, Card, ErrorState, KeyValue, Loading, Screen, SelectField, Segmented, StatusBadge, TextField } from '../../../components/ui';
 
 /** Review one library registration: approve, reject, suspend or reactivate. */
 export default function LibraryReview() {
@@ -72,6 +72,7 @@ export default function LibraryReview() {
           ]}
         />
       </Card>
+      <AdsPlanCard lib={lib} onSaved={refetch} />
       {lib.description ? (
         <Card title="About">
           <AppText>{lib.description}</AppText>
@@ -115,7 +116,95 @@ export default function LibraryReview() {
   );
 }
 
+const LIBRARY_AD_SOURCES = [
+  { value: 'inherit', label: 'Same as main switch' },
+  { value: 'off', label: 'Off (no ads)' },
+  { value: 'local', label: 'Local only' },
+  { value: 'google', label: 'Google only' },
+  { value: 'both', label: 'Both' },
+];
+const istDay = (v) => (v ? new Date(new Date(v).getTime() + 5.5 * 3600000).toISOString().slice(0, 10) : '');
+
+/** Ads source for this library and its "Remove ads" plan (paid until a date = no ads). */
+function AdsPlanCard({ lib, onSaved }) {
+  const toast = useToast();
+  const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setForm({
+      adSource: lib.adSource || 'inherit',
+      tier: lib.adPlan?.tier || 'free',
+      paidUntil: istDay(lib.adPlan?.paidUntil),
+      note: lib.adPlan?.note || '',
+    });
+  }, [lib]);
+  if (!form) return null;
+
+  const paidUntil = lib.adPlan?.paidUntil ? new Date(lib.adPlan.paidUntil) : null;
+  const active = lib.adPlan?.tier === 'paid' && paidUntil && paidUntil > new Date();
+  const expired = lib.adPlan?.tier === 'paid' && paidUntil && paidUntil <= new Date();
+  const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
+  const extend = () => {
+    const base = paidUntil && paidUntil > new Date() ? paidUntil : new Date();
+    setForm((f) => ({ ...f, tier: 'paid', paidUntil: istDay(new Date(base.getTime() + 30 * 86400000)) }));
+  };
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api.patch(`/admin/libraries/${lib._id}/ads`, {
+        adSource: form.adSource,
+        tier: form.tier,
+        paidUntil: form.tier === 'paid' ? form.paidUntil || undefined : form.paidUntil || null,
+        note: form.note,
+      });
+      toast.success(data.message || 'Library ads updated');
+      onSaved();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card title="Ads & plan">
+      <View style={styles.badges}>
+        <Badge tone={active ? 'green' : expired ? 'red' : 'gray'}>
+          {active ? `Paid until ${formatDate(paidUntil)}` : expired ? `Plan expired ${formatDate(paidUntil)}` : 'Free plan (shows ads)'}
+        </Badge>
+      </View>
+      <View style={styles.form}>
+        <SelectField label="Ad source for this library" value={form.adSource} options={LIBRARY_AD_SOURCES} onChange={set('adSource')} />
+        <Segmented
+          options={[
+            { value: 'free', label: 'Free (ads)' },
+            { value: 'paid', label: 'Paid (no ads)' },
+          ]}
+          value={form.tier}
+          onChange={set('tier')}
+        />
+        {form.tier === 'paid' ? (
+          <TextField label="Paid until (YYYY-MM-DD)" value={form.paidUntil} onChangeText={set('paidUntil')} hint="Ads come back by themselves after this day." />
+        ) : null}
+        <TextField label="Note" value={form.note} onChangeText={set('note')} placeholder="e.g. Paid ₹499 by UPI" maxLength={300} />
+        <View style={styles.row}>
+          <Button variant="secondary" size="sm" onPress={extend}>
+            +30 days paid
+          </Button>
+          <Button size="sm" loading={busy} onPress={save}>
+            Save ads & plan
+          </Button>
+        </View>
+      </View>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
+  form: { gap: 12, marginTop: 10 },
+  row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   flex: { flex: 1, gap: 2 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   badges: { flexDirection: 'row', marginTop: 4 },

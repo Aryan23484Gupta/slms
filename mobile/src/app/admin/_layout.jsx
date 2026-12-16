@@ -8,6 +8,7 @@ export default function AdminStack() {
       <Stack screenOptions={headerTheme}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
         <Stack.Screen name="library/[id]" options={{ title: 'Library review' }} />
+        <Stack.Screen name="ads" options={{ title: 'Ads' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="profile" options={{ title: 'Profile' }} />
         <Stack.Screen name="password" options={{ title: 'Change password' }} />

@@ -35,4 +35,4 @@ export function subscribeAds(fn) {
 /** One view / tap per person per ad per day is counted by the server; repeats are harmless. */
 export const trackAd = (id, type, placement) => api.post(`/ads/${id}/${type}`, { placement }).catch(() => {});
 
-export { adLayout, telUrl, unitFor } from './adLayout';
+export { adLayout, adPlanState, telUrl, unitFor } from './adLayout';

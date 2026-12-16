@@ -23,6 +23,7 @@ import {
   LockIcon,
   LogOutIcon,
   MailIcon,
+  MegaphoneIcon,
   MenuIcon,
   MoonIcon,
   PhoneIcon,
@@ -100,6 +101,8 @@ const STUDENT_NAV = [
 ];
 
 const ADMIN_NAV = [
+  { key: 'ads', label: 'Ads', icon: MegaphoneIcon, href: '/admin/ads', match: under('/admin/ads') },
+  { section: 'Account' },
   { key: 'password', label: 'Change password', icon: KeyRoundIcon, href: '/admin/password', match: under('/admin/password') },
 ];
 
