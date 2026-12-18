@@ -127,6 +127,14 @@ export function PublicFooter() {
         </div>
       </div>
       <div className="border-t border-slate-100 py-4 text-center text-xs text-slate-400">
+        <div className="mb-1 flex justify-center gap-4">
+          <Link to="/privacy" className="hover:text-slate-700">
+            Privacy Policy
+          </Link>
+          <Link to="/delete-account" className="hover:text-slate-700">
+            Delete account
+          </Link>
+        </div>
         © {new Date().getFullYear()} {APP_NAME}. All rights reserved.
       </div>
     </footer>

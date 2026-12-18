@@ -21,6 +21,8 @@ router.put('/me', authenticate, validate(v.updateProfileRules), auth.updateMe);
 // Profile photo of the signed-in user (stored in Supabase Storage; only the URL/path are kept in MongoDB).
 router.put('/me/avatar', authenticate, uploadLimiter, ...uploadMedia('avatar'), auth.updateMyAvatar);
 router.delete('/me/avatar', authenticate, uploadLimiter, auth.removeMyAvatar);
+// Delete my account (students and librarians; a library owner's request goes to the platform admin).
+router.post('/me/delete', authenticate, authLimiter, validate(v.deleteAccountRules), auth.deleteMyAccount);
 router.put('/change-password', authenticate, validate(v.changePasswordRules), auth.changePassword);
 router.post('/push-token', authenticate, validate(v.pushTokenRules), auth.registerPushToken);
 router.delete('/push-token', authenticate, validate(v.removePushTokenRules), auth.unregisterPushToken);

@@ -33,6 +33,8 @@ const NotFound = page(() => import('../pages/NotFound.jsx'));
 const FindLibrary = page(() => import('../pages/library/FindLibrary.jsx'));
 const LibraryDetails = page(() => import('../pages/library/LibraryDetails.jsx'));
 const VerifyCard = page(() => import('../pages/verify/VerifyCard.jsx'));
+const PrivacyPolicy = page(() => import('../pages/legal/PrivacyPolicy.jsx'));
+const DeleteAccountInfo = page(() => import('../pages/legal/DeleteAccount.jsx'));
 
 const LibrarianLogin = page(() => import('../pages/auth/LibrarianLogin.jsx'));
 const LibrarianSignup = page(() => import('../pages/auth/LibrarianSignup.jsx'));
@@ -134,6 +136,8 @@ export default function AppRoutes() {
           <Route index element={<Landing />} />
           <Route path="libraries" element={<FindLibrary />} />
           <Route path="libraries/:id" element={<LibraryDetails />} />
+          <Route path="privacy" element={<PrivacyPolicy />} />
+          <Route path="delete-account" element={<DeleteAccountInfo />} />
         </Route>
 
         {/* ID card QR links (".../verify/<token>") open the librarian-only check after login. */}

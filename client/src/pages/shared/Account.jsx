@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Camera } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Camera, Trash2 } from 'lucide-react';
 import api, { getErrorMessage, getFieldErrors, tokenStore } from '../../services/api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -131,6 +132,75 @@ export function PasswordForm() {
   );
 }
 
+/** Delete my account (Google Play requirement). Students and staff are closed at once; a library owner's request goes to the admin. */
+export function DeleteAccountCard() {
+  const { user, signOut } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [requested, setRequested] = useState(Boolean(user?.deletionRequestedAt));
+  if (!user || user.role === 'admin') return null;
+  const isLibrarian = user.role === 'librarian';
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const { data } = await api.post('/auth/me/delete', { password, confirm: confirm.trim().toUpperCase() });
+      if (data.data?.status === 'requested') {
+        setRequested(true);
+        setOpen(false);
+        toast.success(data.message);
+      } else {
+        toast.success(data.message);
+        await signOut();
+        navigate('/', { replace: true });
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+      setPassword('');
+    }
+  };
+
+  return (
+    <Card title="Delete account">
+      <div className="space-y-3 text-sm text-slate-600">
+        <p>
+          {isLibrarian
+            ? 'If you own the library, deleting your account also closes the library. We will process the request within 30 days.'
+            : 'Your name, email, mobile number, photo and profile details are erased, your memberships end and you are signed out everywhere. Payment receipts and attendance stay with the library as business records, without your name.'}{' '}
+          <Link to="/delete-account" className="text-primary hover:underline">Learn more</Link>
+        </p>
+        {requested ? (
+          <p className="rounded-lg bg-amber-50 p-3 text-amber-800">Your deletion request has been sent. We will contact you before the library is closed.</p>
+        ) : !open ? (
+          <Button variant="danger-outline" icon={Trash2} onClick={() => setOpen(true)}>
+            Delete my account
+          </Button>
+        ) : (
+          <form onSubmit={submit} className="space-y-3">
+            <PasswordInput label="Your password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+            <Input label='Type DELETE to confirm' value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" required />
+            <div className="flex gap-2">
+              <Button type="submit" variant="danger" loading={busy} disabled={!password || confirm.trim().toUpperCase() !== 'DELETE'}>
+                Delete permanently
+              </Button>
+              <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 export default function Account() {
   return (
     <>
@@ -138,6 +208,7 @@ export default function Account() {
       <div className="grid gap-5 lg:grid-cols-2">
         <ProfileForm />
         <PasswordForm />
+        <DeleteAccountCard />
       </div>
     </>
   );

@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import LocationSelector from '../../components/LocationSelector.jsx';
 import { Alert, Badge, Button, Card, Checkbox, DataTable, EmptyState, Input, PageHeader, PageLoader, Pagination, Select, Tabs, Textarea, Toggle } from '../../components/ui/index.js';
-import { PasswordForm, ProfileForm } from '../shared/Account.jsx';
+import { DeleteAccountCard, PasswordForm, ProfileForm } from '../shared/Account.jsx';
 import ImageUploadDialog from '../../components/ImageUploadDialog.jsx';
 import { DEFAULT_FACILITIES } from '../../utils/constants.js';
 import { WEEKDAYS, formatDateTime } from '../../utils/format.js';
@@ -492,6 +492,7 @@ export default function LibrarySettings() {
         <div className="grid gap-5 lg:grid-cols-2">
           <ProfileForm />
           <PasswordForm />
+          <DeleteAccountCard />
         </div>
       )}
       {tab === 'activity' && <ActivityTab />}

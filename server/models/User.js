@@ -71,6 +71,10 @@ const userSchema = new Schema(
     },
 
     isActive: { type: Boolean, default: true },
+    // Account deletion (Google Play requirement). deletedAt: the user deleted the account and its personal
+    // details were erased. deletionRequestedAt: a library owner asked for deletion (handled by the admin).
+    deletedAt: Date,
+    deletionRequestedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     lastLoginAt: Date,
     tokenVersion: { type: Number, default: 0 },

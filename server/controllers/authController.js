@@ -11,6 +11,7 @@ import { registerLibraryWithOwner, toPublicLibrary } from '../services/libraries
 import { isPushEnabled, removePushToken, savePushToken } from '../services/push.js';
 import { findReferrer, linkReferral, referralSettings } from '../services/referrals.js';
 import { avatarKindFor, deleteImage, keepRequestImages, storeRequestImage } from '../services/storage.js';
+import { deleteOwnAccount } from '../services/accountDeletion.js';
 
 // Compared against when an account doesn't exist so response timing doesn't reveal valid emails.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-1', 4);
@@ -288,6 +289,17 @@ export async function changePassword(req, res) {
   await user.save();
   await audit(req, 'auth.password_changed');
   return sendSuccess(res, { token: signAuthToken(user) }, 'Password changed');
+}
+
+/** POST /auth/me/delete - the signed-in user deletes their own account (password + "DELETE" required). */
+export async function deleteMyAccount(req, res) {
+  const user = await User.findById(req.user._id).select('+password');
+  if (!(await user.comparePassword(req.body.password))) throw ApiError.badRequest('Your password is incorrect');
+  const result = await deleteOwnAccount({ req, user });
+  const message = result.status === 'requested'
+    ? 'Your deletion request was sent. Your library will be closed and your account deleted within 30 days.'
+    : 'Your account was deleted';
+  return sendSuccess(res, result, message);
 }
 
 /** Mobile app: link this device's Expo push token to the signed-in account. */

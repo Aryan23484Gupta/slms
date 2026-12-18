@@ -615,7 +615,7 @@ export async function reactivateMembership(membership, { library, actor, mode, r
  * Removes a student from the library: ends their memberships, frees their seat and revokes their QR
  * codes. The account, payments and membership history are kept (nothing financial is deleted).
  */
-export async function removeStudentFromLibrary({ library, student, actor, reason }) {
+export async function removeStudentFromLibrary({ library, student, actor, reason, notifyStudent = true }) {
   if (isRemoved(student)) throw ApiError.conflict(`${student.name} has already been removed from the library`, { code: 'ALREADY_REMOVED' });
   const now = new Date();
   const updated = await User.findOneAndUpdate(
@@ -648,7 +648,8 @@ export async function removeStudentFromLibrary({ library, student, actor, reason
   const purged = await purgeLibraryAccess({ library, studentId: student._id });
   await recordMembershipEvent({ library, student, type: 'student_removed', actor, reason, details: { cancelledMemberships: cancelled.length, ...purged } });
   // Mainly delivered by email (the account can no longer sign in; push tokens were removed above).
-  await notify({
+  // Skipped when the student deleted their own account.
+  if (notifyStudent) await notify({
     library,
     recipients: [student._id],
     type: 'student_removed',

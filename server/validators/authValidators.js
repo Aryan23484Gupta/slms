@@ -84,3 +84,8 @@ export const changePasswordRules = [
   passwordField('newPassword', 'New password'),
   confirmPasswordField('confirmPassword', 'newPassword'),
 ];
+
+export const deleteAccountRules = [
+  body('password', 'Enter your password').isString().notEmpty(),
+  body('confirm').equals('DELETE').withMessage('Type DELETE to confirm'),
+];

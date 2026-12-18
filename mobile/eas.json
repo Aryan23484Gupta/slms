@@ -27,7 +27,7 @@
         "EXPO_PUBLIC_WEB_URL": "https://slms-76626.vercel.app/",
         "EXPO_PUBLIC_APP_NAME": "Smart Library",
         "APP_NAME": "Smart Library",
-        "ANDROID_PACKAGE": "com.example.smartlibrary",
+        "ANDROID_PACKAGE": "com.digitalibrary.app",
         "IOS_BUNDLE_ID": "com.example.smartlibrary",
         "EAS_PROJECT_ID": "1358252b-f0b3-4f08-a7b6-04b4f513965a"
       }

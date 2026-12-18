@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import api, { getErrorMessage, getFieldErrors } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { usePublicConfig } from '../../hooks/useFetch';
 import { isEmail, isMobile, normalizeMobile, required, runChecks } from '../../lib/validation';
 import { pushSupported } from '../../lib/push';
+import { WEB_URL } from '../../config';
+import { useConfirm } from '../../context/ConfirmContext';
 import { colors } from '../../theme';
 import { ImageUploadSheet } from '../ImageUploadSheet';
-import { AppText, Avatar, Button, Card, Divider, Screen, TextField, Toggle } from '../ui';
+import { AppText, Avatar, Button, Card, Divider, PasswordField, Screen, TextField, Toggle } from '../ui';
 
 const RULES = {
   name: required('Name'),
@@ -103,7 +105,88 @@ export function ProfileScreen() {
       <Button onPress={save} loading={busy} size="lg">
         Save changes
       </Button>
+      <DeleteAccountCard />
     </Screen>
+  );
+}
+
+/** Delete my account (Google Play requirement). A library owner's request goes to the admin. */
+function DeleteAccountCard() {
+  const { user, signOut, updateUser } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!user || user.role === 'admin') return null;
+  const librarian = user.role === 'librarian';
+  const requested = Boolean(user.deletionRequestedAt);
+  const ready = Boolean(password) && typed.trim().toUpperCase() === 'DELETE';
+
+  const submit = async () => {
+    const ok = await confirm({
+      title: 'Delete your account?',
+      message: librarian ? 'If you own the library, this also closes the library. We will contact you first.' : 'This cannot be undone. Your profile is erased and your memberships end.',
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const { data } = await api.post('/auth/me/delete', { password, confirm: 'DELETE' });
+      toast.success(data.message);
+      if (data.data?.status === 'requested') {
+        updateUser({ deletionRequestedAt: new Date().toISOString() });
+        setOpen(false);
+      } else {
+        await signOut();
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+      setPassword('');
+    }
+  };
+
+  const learnMore = WEB_URL ? (
+    <AppText variant="small" weight="600" color={colors.primary} onPress={() => Linking.openURL(`${WEB_URL}/delete-account`)}>
+      What is deleted and what is kept
+    </AppText>
+  ) : null;
+
+  return (
+    <Card title="Delete account">
+      <View style={styles.form}>
+        <AppText variant="small" color={colors.muted}>
+          {librarian
+            ? 'If you own the library, deleting your account also closes the library. We process the request within 30 days.'
+            : 'Your name, email, mobile, photo and profile are erased, your memberships end and you are signed out. Receipts and attendance stay with the library without your name.'}
+        </AppText>
+        {learnMore}
+        {requested ? (
+          <AppText variant="small" weight="600" color={colors.dangerText}>
+            Your deletion request has been sent. We will contact you before the library is closed.
+          </AppText>
+        ) : !open ? (
+          <Button variant="danger-outline" onPress={() => setOpen(true)}>
+            Delete my account
+          </Button>
+        ) : (
+          <>
+            <PasswordField label="Your password" value={password} onChangeText={setPassword} />
+            <TextField label="Type DELETE to confirm" value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} />
+            <Button variant="danger" onPress={submit} loading={busy} disabled={!ready}>
+              Delete permanently
+            </Button>
+            <Button variant="secondary" onPress={() => setOpen(false)} disabled={busy}>
+              Cancel
+            </Button>
+          </>
+        )}
+      </View>
+    </Card>
   );
 }
 
