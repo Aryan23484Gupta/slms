@@ -90,8 +90,8 @@ export async function studentSignup(req, res) {
     throw ApiError.forbidden('This library does not accept online registrations. Please contact the librarian.');
   }
   const [emailTaken, mobileTaken] = await Promise.all([
-    User.exists({ role: 'student', library: library._id, email: b.email }),
-    User.exists({ role: 'student', library: library._id, mobile: b.mobile }),
+    User.exists({ role: 'student', library: library._id, email: b.email, 'enrollment.status': { $ne: 'removed' } }),
+    User.exists({ role: 'student', library: library._id, mobile: b.mobile, 'enrollment.status': { $ne: 'removed' } }),
   ]);
   if (emailTaken) throw ApiError.conflict('This email is already registered with this library. Please log in instead.', { code: 'DUPLICATE' });
   if (mobileTaken) throw ApiError.conflict('This mobile number is already registered with this library. Please log in instead.', { code: 'DUPLICATE' });
@@ -141,12 +141,18 @@ export async function studentLogin(req, res) {
   const { libraryId, identifier, password } = req.body;
   const library = await Library.findById(libraryId);
   if (!library) throw ApiError.notFound('Library not found');
-  const user = await User.findOne({ role: 'student', library: library._id, ...identifierQuery(identifier) }).select('+password');
+  // An enrolled account first; a removed one only to tell its owner why they can't sign in.
+  const user =
+    (await User.findOne({ role: 'student', library: library._id, 'enrollment.status': { $ne: 'removed' }, ...identifierQuery(identifier) }).select('+password')) ||
+    (await User.findOne({ role: 'student', library: library._id, 'enrollment.status': 'removed', ...identifierQuery(identifier) }).sort({ 'enrollment.removedAt': -1 }).select('+password'));
   if (!(await verifyPassword(user, password))) {
     await audit(req, 'auth.login_failed', { library: library._id, details: { role: 'student' }, actor: user || undefined });
     throw ApiError.unauthorized('Invalid email/mobile number or password', { code: 'INVALID_CREDENTIALS' });
   }
   if (library.status !== 'approved' || !library.isActive) throw ApiError.forbidden('This library is not accepting logins right now.');
+  if (user.enrollment?.status === 'removed') {
+    throw ApiError.forbidden(`You were removed from ${library.name}. To rejoin, register again as a new student.`, { code: 'STUDENT_REMOVED' });
+  }
   if (!user.isActive) throw ApiError.forbidden('Your account has been deactivated. Please contact the librarian.');
   await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
   await audit(req, 'auth.login', { actor: user });
@@ -172,7 +178,10 @@ export async function logout(req, res) {
 export async function forgotPassword(req, res) {
   const { role, email, libraryId } = req.body;
   const query = { role, email };
-  if (role === 'student') query.library = libraryId;
+  if (role === 'student') {
+    query.library = libraryId;
+    query['enrollment.status'] = { $ne: 'removed' };
+  }
   const user = await User.findOne(query);
   if (user?.isActive) {
     const token = randomToken(32);
@@ -221,7 +230,7 @@ export async function me(req, res) {
 export async function updateMe(req, res) {
   const user = req.user;
   const b = req.body;
-  const scope = user.role === 'student' ? { role: 'student', library: user.library } : { role: user.role };
+  const scope = user.role === 'student' ? { role: 'student', library: user.library, 'enrollment.status': { $ne: 'removed' } } : { role: user.role };
   if (b.email && b.email !== user.email && (await User.exists({ ...scope, email: b.email, _id: { $ne: user._id } }))) {
     throw ApiError.conflict('This email address is already in use', { code: 'DUPLICATE' });
   }

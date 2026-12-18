@@ -9,6 +9,7 @@ import { colors } from '../../../theme';
 import { CircleCheckIcon } from '../../../components/icons';
 import { LibraryLogo } from '../../../components/LibraryCard';
 import { ReasonSheet } from '../../../components/ReasonSheet';
+import { AdVisibilitySwitches } from '../../../components/AdVisibilitySwitches';
 import { AppText, Badge, Button, Card, ErrorState, KeyValue, Loading, Screen, SelectField, Segmented, StatusBadge, TextField } from '../../../components/ui';
 
 /** Review one library registration: approve, reject, suspend or reactivate. */
@@ -125,7 +126,7 @@ const LIBRARY_AD_SOURCES = [
 ];
 const istDay = (v) => (v ? new Date(new Date(v).getTime() + 5.5 * 3600000).toISOString().slice(0, 10) : '');
 
-/** Ads source for this library and its "Remove ads" plan (paid until a date = no ads). */
+/** Ads source for this library and its "Remove ads" plan (paid until a date = no librarian ads). */
 function AdsPlanCard({ lib, onSaved }) {
   const toast = useToast();
   const [form, setForm] = useState(null);
@@ -175,18 +176,19 @@ function AdsPlanCard({ lib, onSaved }) {
           {active ? `Paid until ${formatDate(paidUntil)}` : expired ? `Plan expired ${formatDate(paidUntil)}` : 'Free plan (shows ads)'}
         </Badge>
       </View>
+      <AdVisibilitySwitches lib={lib} onSaved={onSaved} />
       <View style={styles.form}>
         <SelectField label="Ad source for this library" value={form.adSource} options={LIBRARY_AD_SOURCES} onChange={set('adSource')} />
         <Segmented
           options={[
             { value: 'free', label: 'Free (ads)' },
-            { value: 'paid', label: 'Paid (no ads)' },
+            { value: 'paid', label: 'Paid (no librarian ads)' },
           ]}
           value={form.tier}
           onChange={set('tier')}
         />
         {form.tier === 'paid' ? (
-          <TextField label="Paid until (YYYY-MM-DD)" value={form.paidUntil} onChangeText={set('paidUntil')} hint="Ads come back by themselves after this day." />
+          <TextField label="Paid until (YYYY-MM-DD)" value={form.paidUntil} onChangeText={set('paidUntil')} hint="Hides librarian ads until this day; students still see ads. Ads come back by themselves after it." />
         ) : null}
         <TextField label="Note" value={form.note} onChangeText={set('note')} placeholder="e.g. Paid ₹499 by UPI" maxLength={300} />
         <View style={styles.row}>

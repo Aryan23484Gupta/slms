@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Armchair, CalendarClock, CheckCircle2, Clock, IndianRupee, LogIn, LogOut, Pencil, Plus, Power, RefreshCw, Search, Trash2, Users, XCircle } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Armchair, CalendarClock, CheckCircle2, Clock, Fingerprint, QrCode, IndianRupee, LogIn, LogOut, Pencil, Plus, Power, RefreshCw, Search, Trash2, Users, XCircle } from 'lucide-react';
 import api, { getErrorMessage, getFieldErrors } from '../../services/api.js';
 import { useDebounce, useFetch } from '../../hooks/useFetch.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -899,7 +899,20 @@ export default function Shifts() {
   if (params.get('tab') === 'attendance') {
     return (
       <>
-        <PageHeader title="Attendance" description="Shift-wise attendance for the day. Check students in or out and export the list." />
+        <PageHeader
+          title="Attendance"
+          description="Shift-wise attendance for the day. Check students in or out and export the list."
+          actions={
+            <>
+              <Link to="/librarian/attendance" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                <QrCode className="size-4" /> QR scan
+              </Link>
+              <Link to="/librarian/attendance?view=fingerprint" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                <Fingerprint className="size-4" /> Fingerprint
+              </Link>
+            </>
+          }
+        />
         <AttendanceTab shifts={shifts} />
       </>
     );

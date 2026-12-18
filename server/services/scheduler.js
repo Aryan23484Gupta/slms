@@ -1,7 +1,7 @@
 import { Library, Payment, StudentMembership, User } from '../models/index.js';
 import { config } from '../config/env.js';
 import { DAY_MS, formatDate } from '../utils/dates.js';
-import { closeAllStaleSessions } from './attendance.js';
+import { autoCheckoutExpiredShifts, closeAllStaleSessions } from './attendance.js';
 import { notify, notifyLibrarians } from './notifications.js';
 import { recordMembershipEvent } from './membershipEvents.js';
 import { releaseReservationIfUnused, reserveSeatForMembership } from './seats.js';
@@ -152,6 +152,7 @@ export async function runMaintenance(now = new Date()) {
     expiryReminders: await sendExpiryReminders(now),
     paymentReminders: await sendPaymentReminders(now),
     sessionsClosed: await closeAllStaleSessions(now),
+    shiftCheckouts: await autoCheckoutExpiredShifts(now),
   };
   libraryCache.clear();
   return result;
@@ -159,6 +160,27 @@ export async function runMaintenance(now = new Date()) {
 
 let timer = null;
 let running = false;
+let checkoutTimer = null;
+let checkoutRunning = false;
+
+/** Short timer for automatic check-out at shift end (the full maintenance run is every 15 min). */
+function startAutoCheckout() {
+  if (!config.autoCheckout.enabled || checkoutTimer) return;
+  const run = async () => {
+    if (checkoutRunning) return;
+    checkoutRunning = true;
+    try {
+      const closed = await autoCheckoutExpiredShifts();
+      if (closed) console.log(`[scheduler] auto check-out at shift end: ${closed}`);
+    } catch (err) {
+      console.error('[scheduler] auto check-out failed', err);
+    } finally {
+      checkoutRunning = false;
+    }
+  };
+  checkoutTimer = setInterval(run, config.autoCheckout.intervalSeconds * 1000);
+  checkoutTimer.unref();
+}
 
 /** In-process scheduler. With several API instances, enable it on exactly one (ENABLE_SCHEDULER). */
 export function startScheduler() {
@@ -178,10 +200,13 @@ export function startScheduler() {
   setTimeout(run, 5000).unref();
   timer = setInterval(run, config.scheduler.intervalMinutes * 60_000);
   timer.unref();
+  startAutoCheckout();
   console.log(`[scheduler] running every ${config.scheduler.intervalMinutes} min`);
 }
 
 export function stopScheduler() {
   if (timer) clearInterval(timer);
   timer = null;
+  if (checkoutTimer) clearInterval(checkoutTimer);
+  checkoutTimer = null;
 }

@@ -13,6 +13,8 @@ export const AD_PLACEMENTS = Object.freeze([
 ]);
 export const AD_SOURCES = Object.freeze(['off', 'local', 'google', 'both']);
 export const AD_OVERRIDES = Object.freeze(['inherit', ...AD_SOURCES]);
+export const AD_AUDIENCES = Object.freeze(['students', 'librarians', 'both']);
+export const AD_TARGET_SCOPES = Object.freeze(['all_india', 'states', 'districts']);
 
 const pageSchema = new Schema(
   {
@@ -69,6 +71,15 @@ const localAdSchema = new Schema(
     libraries: [{ type: Schema.Types.ObjectId, ref: 'Library' }],
     placements: { type: [{ type: String, enum: AD_PLACEMENTS }], default: undefined }, // unset/empty = every ad page
     isActive: { type: Boolean, default: true },
+    // Who sees it: students, librarians or both.
+    audience: { type: String, enum: AD_AUDIENCES, default: 'both' },
+    // Where: all of India, chosen states, or chosen districts (a district belongs to one state).
+    // Matched against the registered location of the viewer's library (Library.state / Library.city).
+    targetScope: { type: String, enum: AD_TARGET_SCOPES, default: 'all_india' },
+    targetStates: { type: [{ type: Schema.Types.ObjectId, ref: 'State' }], default: [] },
+    targetDistricts: { type: [{ type: Schema.Types.ObjectId, ref: 'City' }], default: [] },
+    // Normalised sponsor|title|link: two active ads with the same content are refused (see adsController).
+    dedupeKey: { type: String, select: false },
     views: { type: Number, default: 0 },
     taps: { type: Number, default: 0 },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -76,6 +87,10 @@ const localAdSchema = new Schema(
   { timestamps: true },
 );
 localAdSchema.index({ isActive: 1, startDate: 1, endDate: 1 });
+localAdSchema.index({ isActive: 1, targetScope: 1, targetStates: 1 });
+localAdSchema.index({ isActive: 1, targetScope: 1, targetDistricts: 1 });
+// No duplicate advertisements: one active ad per sponsor + title + link.
+localAdSchema.index({ dedupeKey: 1 }, { name: 'one_active_ad_per_content', unique: true, partialFilterExpression: { isActive: true, dedupeKey: { $type: 'string' } } });
 localAdSchema.set('toJSON', { versionKey: false });
 
 /** One view / tap per user per ad per day, so the counts shown to sponsors are honest. Kept 3 days. */

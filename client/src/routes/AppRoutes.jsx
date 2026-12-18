@@ -16,6 +16,7 @@ import {
   Lock,
   Megaphone,
   Settings,
+  UserCog,
   UserRound,
   Wallet,
 } from 'lucide-react';
@@ -73,6 +74,8 @@ const StudentAnnouncementsPage = page(() => import('../pages/student/Announcemen
 
 const AdminLibraries = page(() => import('../pages/admin/Libraries.jsx'));
 const AdminAds = page(() => import('../pages/admin/Ads.jsx'));
+const AdminLibrarians = page(() => import('../pages/admin/Librarians.jsx'));
+const AdminLibrarianDetails = page(() => import('../pages/admin/Librarians.jsx').then((m) => ({ default: m.AdminLibrarianDetails })));
 const Notifications = page(() => import('../pages/shared/Notifications.jsx'));
 const Account = page(() => import('../pages/shared/Account.jsx'));
 
@@ -102,6 +105,7 @@ const STUDENT_NAV = [
 
 const ADMIN_NAV = [
   { to: '/admin/libraries', label: 'Library approvals', icon: Building2 },
+  { to: '/admin/librarians', label: 'Librarians', icon: UserCog },
   { to: '/admin/ads', label: 'Ads', icon: Megaphone },
   { to: '/admin/notifications', label: 'Notifications', icon: Bell },
   { to: '/admin/account', label: 'Account', icon: UserRound },
@@ -210,6 +214,8 @@ export default function AppRoutes() {
         >
           <Route index element={<Navigate to="libraries" replace />} />
           <Route path="libraries" element={<AdminLibraries />} />
+          <Route path="librarians" element={<AdminLibrarians />} />
+          <Route path="librarians/:id" element={<AdminLibrarianDetails />} />
           <Route path="ads" element={<AdminAds />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="account" element={<Account />} />

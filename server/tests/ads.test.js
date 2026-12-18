@@ -236,27 +236,131 @@ describe('Ads (MongoDB)', { skip: !available }, () => {
     assert.equal((await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.A.token, body: { tier: 'paid', paidUntil: day(30) } })).status, 403);
   });
 
-  test('paid plan removes all ads; ads come back by themselves when it expires', async () => {
+  test('active subscription hides librarian ads only; students keep ads; librarian ads return on expiry', async () => {
     assert.equal((await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.admin, body: { tier: 'paid' } })).status, 422, 'needs a date');
     const p = await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.admin, body: { tier: 'paid', paidUntil: day(30), note: 'UPI 499' } });
     assert.equal(p.status, 200, JSON.stringify(p.body));
     assert.equal(p.body.data.planStatus.active, true);
     const s = (await get('/ads?placement=student_home', { token: S.s1.token })).body.data;
-    assert.equal(s.show, false);
+    assert.equal(s.show, true, 'students of a subscribed library still see ads');
     assert.equal(s.plan.active, true);
     const l = (await get('/ads?placement=librarian_dashboard', { token: S.A.token })).body.data;
-    assert.equal(l.show, false, 'paid librarian sees no ads');
-    assert.equal((await get('/ads?placement=student_home', { token: S.s2.token })).body.data.show, true, 'other library unaffected');
+    assert.equal(l.show, false, 'subscribed librarian sees no ads');
+    assert.equal(l.reason, 'subscription');
+    assert.equal((await get('/ads?placement=librarian_dashboard', { token: S.B.token })).body.data.show, true, 'other library unaffected');
     const libs = await get('/admin/libraries', { token: S.admin });
     assert.equal(libs.body.data.find((x) => String(x._id) === S.A.id).adPlan.tier, 'paid');
 
-    // Expired yesterday -> ads are back, and the librarian is told the plan expired.
+    // Expired yesterday -> librarian ads are back, and the librarian is told the plan expired.
     await m.Library.updateOne({ _id: S.A.id }, { $set: { 'adPlan.paidUntil': new Date(Date.now() - 86_400_000) } });
     const back = (await get('/ads?placement=librarian_dashboard', { token: S.A.token })).body.data;
     assert.equal(back.show, true);
     assert.equal(back.plan.expired, true);
     assert.equal((await get('/ads?placement=student_home', { token: S.s1.token })).body.data.show, true);
     await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.admin, body: { tier: 'free', paidUntil: null } });
+  });
+
+  test('admin Student ads / Librarian ads switches per library: OFF always wins, ON follows the subscription', async () => {
+    // Only admins; strict booleans; persisted in MongoDB; immediate.
+    assert.equal((await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.A.token, body: { studentAds: false } })).status, 403);
+    assert.equal((await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.admin, body: { studentAds: 'no' } })).status, 422);
+    const off = await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.admin, body: { studentAds: false } });
+    assert.equal(off.status, 200, JSON.stringify(off.body));
+    assert.deepEqual([off.body.data.adVisibility.students, off.body.data.adVisibility.librarians], [false, true]);
+    assert.equal((await m.Library.findById(S.A.id).lean()).adVisibility.students, false, 'saved in MongoDB');
+    const st = (await get('/ads?placement=student_home', { token: S.s1.token })).body.data;
+    assert.equal(st.show, false);
+    assert.equal(st.reason, 'admin_off');
+    assert.equal((await get('/ads?placement=librarian_dashboard', { token: S.A.token })).body.data.show, true, 'librarian ads independent');
+    assert.equal((await get('/ads?placement=student_home', { token: S.s2.token })).body.data.show, true, 'only the selected library changes');
+
+    // Librarian OFF + no subscription: hidden. Librarian ON + active subscription: hidden. ON + free: shown.
+    await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.admin, body: { studentAds: true, librarianAds: false } });
+    assert.equal((await get('/ads?placement=librarian_dashboard', { token: S.A.token })).body.data.reason, 'admin_off');
+    assert.equal((await get('/ads?placement=student_home', { token: S.s1.token })).body.data.show, true);
+    await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.admin, body: { librarianAds: true, tier: 'paid', paidUntil: day(10) } });
+    assert.equal((await get('/ads?placement=librarian_dashboard', { token: S.A.token })).body.data.reason, 'subscription');
+    // Admin OFF beats everything, even a per-library source override.
+    await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.admin, body: { tier: 'free', paidUntil: null, adSource: 'both', studentAds: false } });
+    assert.equal((await get('/ads?placement=student_home', { token: S.s1.token })).body.data.show, false);
+    await patch(`/admin/libraries/${S.A.id}/ads`, { token: S.admin, body: { adSource: 'inherit', studentAds: true } });
+    // The list shows the switches.
+    const row = (await get('/admin/libraries', { token: S.admin })).body.data.find((x) => String(x._id) === S.A.id);
+    assert.equal(row.adVisibility.students, true);
+  });
+
+  test('sponsor ads: audience, All India / states / districts targeting, duplicates refused', async () => {
+    await put('/admin/ads/settings', { token: S.admin, body: { source: 'local' } });
+    // Libraries in Bihar > Buxar and Uttar Pradesh > Ghazipur.
+    const bihar = await m.State.findOne({ name: 'Bihar' });
+    const up = await m.State.findOne({ name: 'Uttar Pradesh' });
+    const buxar = await m.City.findOne({ state: bihar._id, name: 'Buxar' });
+    const patna = await m.City.findOne({ state: bihar._id, name: 'Patna' });
+    const ghazipur = await m.City.findOne({ state: up._id, name: 'Ghazipur' });
+    const mk = async (n, mobile, state, city) => {
+      const res = await post('/auth/librarian/signup', {
+        form: { name: `Owner ${n}`, email: `ads${n}@flow.test`, mobile, password: 'Library@123', confirmPassword: 'Library@123', libraryName: `Flow Library ${n}`, libraryAddress: 'Road 1', stateId: String(state._id), cityId: String(city._id), pincode: '802101', libraryContact: '06183123456' },
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      await patch(`/admin/libraries/${res.body.data.library._id}/status`, { token: S.admin, body: { status: 'approved' } });
+      const st = await post('/auth/student/signup', { form: { libraryId: res.body.data.library._id, name: `Student ${n}`, email: `st${n}@flow.test`, mobile: `98765${mobile.slice(-5)}`.slice(0, 10), password: 'Student@123', confirmPassword: 'Student@123' } });
+      assert.equal(st.status, 201, JSON.stringify(st.body));
+      return { id: res.body.data.library._id, token: res.body.data.token, student: st.body.data.token };
+    };
+    const BX = await mk('BX', '9876513001', bihar, buxar);
+    const PT = await mk('PT', '9876513002', bihar, patna);
+    const GZ = await mk('GZ', '9876513003', up, ghazipur);
+    // Pause the earlier ads so only the targeted ones compete.
+    await m.LocalAd.updateMany({}, { $set: { isActive: false } });
+    const create = (body) => post('/admin/ads/local', { token: S.admin, body: { startDate: day(0), endDate: day(10), ...body } });
+
+    assert.equal((await create({ sponsor: 'Bad', text: 'x', targetScope: 'states' })).status, 422, 'states scope needs states');
+    assert.equal((await create({ sponsor: 'Bad', text: 'x', targetScope: 'districts', targetStates: [String(up._id)], targetDistricts: [String(buxar._id)] })).status, 422, 'district outside chosen state');
+    assert.equal((await create({ sponsor: 'Bad', text: 'x', audience: 'teachers' })).status, 422);
+
+    const states = await create({ sponsor: 'Coaching Hub', title: 'BPSC batch', text: 'Bihar + UP', targetScope: 'states', targetStates: [String(bihar._id), String(up._id)], audience: 'students' });
+    assert.equal(states.status, 201, JSON.stringify(states.body));
+    const ofState = async (token, placement = 'student_home') => (await get(`/ads?placement=${placement}`, { token })).body.data.local?.sponsor || null;
+    assert.equal(await ofState(BX.student), 'Coaching Hub');
+    assert.equal(await ofState(GZ.student), 'Coaching Hub');
+    assert.equal(await ofState(S.s1.token), null, 'Telangana is outside the chosen states');
+    assert.equal(await ofState(BX.token, 'librarian_dashboard'), null, 'students-only ad is not shown to librarians');
+    await put(`/admin/ads/local/${states.body.data._id}`, { token: S.admin, body: { isActive: false } });
+
+    const district = await create({ sponsor: 'Buxar Stationery', text: 'Pens', targetScope: 'districts', targetStates: [String(bihar._id)], targetDistricts: [String(buxar._id)], audience: 'both' });
+    assert.equal(district.status, 201, JSON.stringify(district.body));
+    assert.equal(await ofState(BX.student), 'Buxar Stationery');
+    assert.equal(await ofState(BX.token, 'librarian_dashboard'), 'Buxar Stationery', 'both audiences');
+    assert.equal(await ofState(PT.student), null, 'Patna is in Bihar but not Buxar');
+    assert.equal(await ofState(GZ.student), null);
+    await put(`/admin/ads/local/${district.body.data._id}`, { token: S.admin, body: { isActive: false } });
+
+    const gz = await create({ sponsor: 'Ghazipur Books', text: 'Books', targetScope: 'districts', targetDistricts: [String(ghazipur._id)], audience: 'librarians' });
+    assert.equal(gz.status, 201);
+    assert.deepEqual(gz.body.data.targetStates.map(String), [String(up._id)], 'state of the district is stored');
+    assert.equal(await ofState(GZ.token, 'librarian_dashboard'), 'Ghazipur Books');
+    assert.equal(await ofState(GZ.student), null, 'librarians-only');
+    await put(`/admin/ads/local/${gz.body.data._id}`, { token: S.admin, body: { isActive: false } });
+
+    const india = await create({ sponsor: 'All India Test Series', title: 'Mock tests', link: 'https://example.com/mock', targetScope: 'all_india' });
+    assert.equal(india.status, 201);
+    for (const t of [BX.student, PT.student, GZ.student, S.s1.token]) assert.equal(await ofState(t), 'All India Test Series');
+
+    // Duplicate: same sponsor + title + link (case/space-insensitive) while the first is active.
+    const twin = await create({ sponsor: '  all india TEST series ', title: 'mock  tests', link: 'https://example.com/mock/', targetScope: 'all_india' });
+    assert.equal(twin.status, 409);
+    assert.equal(twin.body.code, 'DUPLICATE_AD');
+    // Paused copy is allowed, but switching it on while the other runs is refused.
+    const paused = await create({ sponsor: 'All India Test Series', title: 'Mock tests', link: 'https://example.com/mock', isActive: false });
+    assert.equal(paused.status, 201);
+    assert.equal((await put(`/admin/ads/local/${paused.body.data._id}`, { token: S.admin, body: { isActive: true } })).status, 409);
+    // Admin OFF for students still hides a targeted ad.
+    await patch(`/admin/libraries/${BX.id}/ads`, { token: S.admin, body: { studentAds: false } });
+    assert.equal(await ofState(BX.student), null);
+    assert.equal(await ofState(PT.student), 'All India Test Series');
+    await m.LocalAd.updateMany({ sponsor: 'Sharma Book Depot' }, { $set: { isActive: true } });
+    await m.LocalAd.updateMany({ sponsor: 'All India Test Series' }, { $set: { isActive: false } });
+    await put('/admin/ads/settings', { token: S.admin, body: { source: 'both' } });
   });
 
   test('views and taps are counted once per user per day', async () => {

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { config } from './env.js';
+import { runPostIndexMigrations } from '../migrations/index.js';
 
 mongoose.set('strictQuery', true);
 
@@ -18,6 +19,7 @@ export async function connectDB(uri = config.mongoUri) {
   // Make sure every index (including unique/partial ones used for race protection) exists before serving.
   await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
   await ensureGuardIndexes();
+  await runPostIndexMigrations(mongoose.connection.db);
   transactionsSupported = await detectTransactionSupport();
   if (!config.isTest) {
     const { host, port, name } = mongoose.connection;

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { body } from 'express-validator';
 import * as admin from '../controllers/adminController.js';
 import * as ads from '../controllers/adsController.js';
-import { AD_OVERRIDES, AD_PLACEMENTS, AD_SOURCES } from '../models/index.js';
+import { AD_AUDIENCES, AD_OVERRIDES, AD_PLACEMENTS, AD_SOURCES, AD_TARGET_SCOPES } from '../models/index.js';
 import { uploadLimiter } from '../middleware/rateLimiters.js';
 import { uploadMedia } from '../middleware/upload.js';
 import { adminOnly } from '../middleware/auth.js';
@@ -17,6 +17,10 @@ router.get('/stats', admin.platformStats);
 router.get('/libraries', validate(paginationRules), admin.listLibraries);
 router.get('/libraries/:id', validate([idParam()]), admin.getLibraryForReview);
 router.patch('/libraries/:id/status', validate([idParam(), ...libraryStatusRules]), admin.updateLibraryStatus);
+
+// ---- Librarians (registered library owners / staff accounts)
+router.get('/librarians', validate(paginationRules), admin.listLibrarians);
+router.get('/librarians/:id', validate([idParam()]), admin.getLibrarian);
 
 
 // ---- Ads (platform owner): global switch, per-page switches, AdMob IDs, library plans, sponsor ads
@@ -41,6 +45,12 @@ const adRules = (create) => [
   body('libraries.*').isMongoId().withMessage('Invalid library'),
   body('placements').optional().isArray(),
   body('placements.*').isIn(AD_PLACEMENTS).withMessage('Unknown ad page'),
+  body('audience').optional().isIn(AD_AUDIENCES).withMessage('Audience must be students, librarians or both'),
+  body('targetScope').optional().isIn(AD_TARGET_SCOPES).withMessage('Target must be all_india, states or districts'),
+  body('targetStates').optional().isArray({ max: 40 }).withMessage('Choose at most 40 states'),
+  body('targetStates.*').isMongoId().withMessage('Invalid state'),
+  body('targetDistricts').optional().isArray({ max: 300 }).withMessage('Choose at most 300 districts'),
+  body('targetDistricts.*').isMongoId().withMessage('Invalid district'),
 ];
 
 router.get('/ads/settings', ads.getSettings);
@@ -67,6 +77,8 @@ router.patch(
     body('tier').optional().isIn(['free', 'paid']).withMessage('Plan must be free or paid'),
     dayRule('paidUntil', false),
     optionalText('note', 'Note', 300),
+    body('studentAds').optional().isBoolean({ strict: true }).withMessage('studentAds must be true or false'),
+    body('librarianAds').optional().isBoolean({ strict: true }).withMessage('librarianAds must be true or false'),
   ]),
   ads.updateLibraryAds,
 );

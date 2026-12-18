@@ -23,6 +23,9 @@ const userSchema = new Schema(
     studentId: { type: String, trim: true, maxlength: 50 },
     college: { type: String, trim: true, maxlength: 150 },
     memberNo: { type: Number },
+    // User number enrolled on the library's fingerprint device, when it differs from memberNo
+    // (Library.biometric.matchBy = 'fingerprintId').
+    fingerprintId: { type: String, trim: true, maxlength: 9, match: /^\d{1,9}$/ },
     // Refer & earn: the student's own code to share, and the student whose code they joined with.
     referralCode: { type: String, trim: true, uppercase: true },
     referredBy: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -81,8 +84,16 @@ const userSchema = new Schema(
 userSchema.index({ email: 1, role: 1 }, { unique: true, partialFilterExpression: { role: 'librarian' } });
 userSchema.index({ mobile: 1, role: 1 }, { unique: true, partialFilterExpression: { role: 'librarian' } });
 userSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { role: 'admin' } });
-userSchema.index({ library: 1, email: 1 }, { unique: true, partialFilterExpression: { role: 'student' } });
-userSchema.index({ library: 1, mobile: 1 }, { unique: true, partialFilterExpression: { role: 'student' } });
+// Student email / mobile are unique per library among ENROLLED students only, so a student the
+// librarian removed can register again as a new student (the old account keeps its history).
+// These replace the older role-only indexes library_1_email_1 / library_1_mobile_1, which
+// migrations/studentReRegistration.js drops after back-filling enrollment.status.
+userSchema.index({ library: 1, email: 1 }, { name: 'student_email_per_library', unique: true, partialFilterExpression: { role: 'student', 'enrollment.status': 'active' } });
+userSchema.index({ library: 1, mobile: 1 }, { name: 'student_mobile_per_library', unique: true, partialFilterExpression: { role: 'student', 'enrollment.status': 'active' } });
+userSchema.index(
+  { library: 1, fingerprintId: 1 },
+  { name: 'student_fingerprint_per_library', unique: true, partialFilterExpression: { role: 'student', 'enrollment.status': 'active', fingerprintId: { $type: 'string' } } },
+);
 userSchema.index({ library: 1, memberNo: 1 }, { unique: true, partialFilterExpression: { role: 'student' } });
 userSchema.index({ library: 1, role: 1, createdAt: -1 });
 userSchema.index({ library: 1, role: 1, name: 1 });

@@ -1,0 +1,13 @@
+{
+  "server": "https://slms-tjed.onrender.com",
+  "pollSeconds": 30,
+  "devices": [
+    {
+      "name": "Main gate",
+      "ip": "192.168.1.201",
+      "port": 4370,
+      "serialNumber": "BRIDGE-0001",
+      "bridgeKey": "slmsb_paste_the_key_shown_in_SLMS_here"
+    }
+  ]
+}

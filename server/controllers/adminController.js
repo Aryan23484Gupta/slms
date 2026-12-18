@@ -29,7 +29,7 @@ export async function listLibraries(req, res) {
   }
   const [items, total] = await Promise.all([
     Library.find(filter)
-      .select('libraryId code name address pincode contactNumber email status statusReason isActive createdAt approvedAt seatSummary state city owner adPlan adSource')
+      .select('libraryId code name address pincode contactNumber email status statusReason isActive createdAt approvedAt seatSummary state city owner adPlan adSource adVisibility')
       .populate('state', 'name')
       .populate('city', 'name')
       .populate('owner', 'name email mobile')
@@ -85,4 +85,58 @@ export async function updateLibraryStatus(req, res) {
   const copy = STATUS_COPY[status](library, reason);
   await notify({ library, recipients: [library.owner], type: 'library_status', ...copy, link: '/librarian/dashboard' });
   return sendSuccess(res, library, `Library ${status}`);
+}
+
+// ---------------------------------------------------------------- Librarians
+
+const LIBRARIAN_FIELDS = 'name email mobile avatar isActive createdAt lastLoginAt library';
+
+/** GET /admin/librarians?search=&status=active|inactive - every registered librarian with their library. */
+export async function listLibrarians(req, res) {
+  const q = req.query;
+  const { page, limit, skip } = getPagination(q);
+  const filter = { role: 'librarian' };
+  if (q.status === 'active') filter.isActive = true;
+  if (q.status === 'inactive') filter.isActive = false;
+  if (q.search && String(q.search).trim()) {
+    const term = String(q.search).trim();
+    const rx = searchRegex(term);
+    filter.$or = [{ name: rx }, { email: rx }, { mobile: rx }];
+  }
+  const [items, total] = await Promise.all([
+    User.find(filter)
+      .select(LIBRARIAN_FIELDS)
+      .populate({ path: 'library', select: 'name libraryId code status owner city state', populate: [{ path: 'city', select: 'name' }, { path: 'state', select: 'name' }] })
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    User.countDocuments(filter),
+  ]);
+  const rows = items.map((u) => ({ ...u, isOwner: Boolean(u.library?.owner && String(u.library.owner) === String(u._id)) }));
+  return sendPaginated(res, rows, { page, limit, total });
+}
+
+/** GET /admin/librarians/:id - one librarian, their library and its headline numbers. */
+export async function getLibrarian(req, res) {
+  const user = await User.findOne({ _id: req.params.id, role: 'librarian' })
+    .select(LIBRARIAN_FIELDS)
+    .populate({
+      path: 'library',
+      select: 'name libraryId code status statusReason address pincode contactNumber email owner city state createdAt approvedAt adPlan adVisibility seatSummary',
+      populate: [{ path: 'city', select: 'name' }, { path: 'state', select: 'name' }],
+    })
+    .lean();
+  if (!user) throw ApiError.notFound('Librarian not found');
+  let counts = null;
+  if (user.library?._id) {
+    const libId = user.library._id;
+    const [students, activeStudents, staff] = await Promise.all([
+      User.countDocuments({ library: libId, role: 'student', 'enrollment.status': { $ne: 'removed' } }),
+      User.countDocuments({ library: libId, role: 'student', 'enrollment.status': { $ne: 'removed' }, 'membership.status': 'active' }),
+      User.countDocuments({ library: libId, role: 'librarian' }),
+    ]);
+    counts = { students, activeStudents, staff };
+  }
+  return sendSuccess(res, { ...user, isOwner: Boolean(user.library?.owner && String(user.library.owner) === String(user._id)), counts });
 }

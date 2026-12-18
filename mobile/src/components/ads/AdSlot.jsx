@@ -184,7 +184,8 @@ export function AdSlot({ placement, style }) {
 /** Librarian dashboard: the ads, plus "Remove ads ₹499/month" (free plan) or "Plan expired" (lapsed paid plan). */
 export function LibrarianAdsStrip() {
   const data = useAds('librarian_dashboard');
-  if (!data) return null;
+  // The admin switched librarian ads off for this library: no ads and no "remove ads" offer.
+  if (!data || data.reason === 'admin_off') return null;
   const { plan, removeAds } = data;
   const price = removeAds?.price ?? 499;
   const contact = removeAds?.contactPhone;
@@ -202,7 +203,7 @@ export function LibrarianAdsStrip() {
           <MegaphoneIcon color={colors.warning} size={18} />
           <View style={styles.flex}>
             <AppText variant="label">{plan?.expired ? `Ad-free plan expired${plan.paidUntil ? ` on ${formatDate(plan.paidUntil)}` : ''}` : `Remove ads for ₹${price}/month`}</AppText>
-            <AppText variant="tiny">{plan?.expired ? 'Renew to remove ads for your library and students.' : 'Your library and students see no ads.'}</AppText>
+            <AppText variant="tiny">{plan?.expired ? 'Renew to remove ads from your dashboard.' : 'Your dashboard shows no ads.'}</AppText>
           </View>
           {contact ? (
             <View style={styles.cta}>

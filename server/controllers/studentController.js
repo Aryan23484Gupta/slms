@@ -168,8 +168,8 @@ export async function createStudent(req, res) {
   const b = req.body;
   const library = req.library;
   const [emailTaken, mobileTaken] = await Promise.all([
-    User.exists({ role: 'student', library: library._id, email: b.email }),
-    User.exists({ role: 'student', library: library._id, mobile: b.mobile }),
+    User.exists({ role: 'student', library: library._id, email: b.email, 'enrollment.status': { $ne: 'removed' } }),
+    User.exists({ role: 'student', library: library._id, mobile: b.mobile, 'enrollment.status': { $ne: 'removed' } }),
   ]);
   if (emailTaken) throw ApiError.conflict('A student with this email is already registered', { code: 'DUPLICATE' });
   if (mobileTaken) throw ApiError.conflict('A student with this mobile number is already registered', { code: 'DUPLICATE' });
@@ -243,10 +243,10 @@ export async function createStudent(req, res) {
 export async function updateStudent(req, res) {
   const student = await findLibraryStudent(req.libraryId, req.params.id);
   const b = req.body;
-  if (b.email && b.email !== student.email && (await User.exists({ role: 'student', library: req.libraryId, email: b.email, _id: { $ne: student._id } }))) {
+  if (b.email && b.email !== student.email && (await User.exists({ role: 'student', library: req.libraryId, email: b.email, 'enrollment.status': { $ne: 'removed' }, _id: { $ne: student._id } }))) {
     throw ApiError.conflict('Another student already uses this email', { code: 'DUPLICATE' });
   }
-  if (b.mobile && b.mobile !== student.mobile && (await User.exists({ role: 'student', library: req.libraryId, mobile: b.mobile, _id: { $ne: student._id } }))) {
+  if (b.mobile && b.mobile !== student.mobile && (await User.exists({ role: 'student', library: req.libraryId, mobile: b.mobile, 'enrollment.status': { $ne: 'removed' }, _id: { $ne: student._id } }))) {
     throw ApiError.conflict('Another student already uses this mobile number', { code: 'DUPLICATE' });
   }
   for (const key of ['name', 'email', 'mobile']) if (b[key]) student[key] = b[key];
@@ -369,8 +369,15 @@ export async function removeStudent(req, res) {
   await audit(req, 'student.remove', { entityType: 'User', entityId: student._id, details: { reason: req.body.reason, cancelledMemberships: result.cancelledMemberships } });
   return sendSuccess(
     res,
-    { student: studentView(result.student, req.library), cancelledMemberships: result.cancelledMemberships },
-    `${student.name} was removed from the library. Payment and membership history is kept.`,
+    {
+      student: studentView(result.student, req.library),
+      cancelledMemberships: result.cancelledMemberships,
+      purged: result.purged === true,
+      deletedMemberships: result.deletedMemberships || 0,
+      deletedRequests: result.deletedRequests || 0,
+      deletedNotifications: result.deletedNotifications || 0,
+    },
+    `${student.name} was removed from the library. Their access, QR code and sign-in were revoked; payment history is kept. They can register again as a new student.`,
   );
 }
 

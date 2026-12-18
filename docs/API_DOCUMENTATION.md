@@ -288,3 +288,22 @@ A student shares their code; a friend who joins the same library with it (signup
 | Forgot password | Response no longer waits for the email to be sent, so its timing does not reveal whether the account exists. |
 
 New error codes: `ACCOUNT_LOCKED` (429), `INVALID_FIELD_NAME` (400), `REQUEST_PENDING` (409).
+
+## Added 18 Dec 2026
+
+- **Fingerprint attendance** (`/api/biometric/*`, `/iclock/*`): see [FINGERPRINT.md](FINGERPRINT.md).
+- **Ads targeting and per-library switches**: see [ADS.md](ADS.md). `PATCH /api/admin/libraries/:id/ads` takes
+  `studentAds` / `librarianAds` (booleans); sponsor ads take `audience`, `targetScope`, `targetStates`,
+  `targetDistricts`; a duplicate active ad returns 409 `DUPLICATE_AD`.
+- **Admin librarians**: `GET /api/admin/librarians?search=&status=active|inactive&page=&limit=` and
+  `GET /api/admin/librarians/:id` (account, library, student / active member / staff counts).
+- **Student removal**: `POST /api/students/:id/remove` now also logs the student out everywhere, revokes the
+  QR code / ID card and fingerprint ID, clears push tokens, deletes the student's pending shift-change
+  requests, notifications, ad events and unpaid cancelled memberships. Payments, receipts and attendance stay.
+  Response adds `purged`, `deletedMemberships`, `deletedRequests`, `deletedNotifications`. The removed
+  account gets 403 `STUDENT_REMOVED` at login; the same email / mobile can sign up again as a new student.
+  `POST /api/students/:id/restore` returns 409 `REREGISTERED` if the student already re-registered.
+- **Attendance rows** add `checkOutMethod` (`qr|manual|fingerprint|system`), `autoCheckoutReason`
+  (`shift_end|plan_hours_end|max_session`), `autoCheckoutAt`, `device`; `method` can be `fingerprint`.
+- **Recent activity** (`auditLogs`) entries expire after `RECENT_ACTIVITY_TTL_DAYS` (7) via the TTL index
+  `recent_activity_ttl`; the dashboard shows only the last 7 days.

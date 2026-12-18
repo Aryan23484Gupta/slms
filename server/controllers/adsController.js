@@ -1,4 +1,4 @@
-import { AD_OVERRIDES, AD_PLACEMENTS, AD_SOURCES, Library, LocalAd } from '../models/index.js';
+import { AD_OVERRIDES, AD_PLACEMENTS, AD_SOURCES, AD_AUDIENCES, AD_TARGET_SCOPES, City, Library, LocalAd, State } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination, sendPaginated, sendSuccess } from '../utils/http.js';
 import { audit } from '../services/audit.js';
@@ -20,16 +20,14 @@ export async function getAllPlacements(req, res) {
 }
 
 async function trackable(req) {
-  const ad = await LocalAd.findOne({ _id: req.params.id, ...runningAdsFilter(req.library._id, req.body?.placement || AD_PLACEMENTS[0]) }).select('_id').lean();
+  const audience = req.user.role === 'librarian' ? 'librarians' : 'students';
+  const placement = req.body?.placement || (audience === 'librarians' ? 'librarian_dashboard' : AD_PLACEMENTS[0]);
+  const ad = await LocalAd.findOne({ _id: req.params.id, ...runningAdsFilter(req.library, placement, { audience }) }).select('_id').lean();
   if (ad) return ad;
-  // Placement is optional for tracking; fall back to "running for this library on any page".
-  const any = await LocalAd.findOne({
-    _id: req.params.id,
-    isActive: true,
-    $or: [{ allLibraries: true }, { libraries: req.library._id }],
-  })
-    .select('_id')
-    .lean();
+  // Placement is optional for tracking; fall back to "running for this library and audience on any page".
+  const filter = runningAdsFilter(req.library, placement, { audience });
+  filter.$and = filter.$and.filter((c) => !c.$or?.some((o) => 'placements' in o));
+  const any = await LocalAd.findOne({ _id: req.params.id, ...filter }).select('_id').lean();
   if (!any) throw ApiError.notFound('Ad not found');
   return any;
 }
@@ -104,12 +102,27 @@ export async function updateSettings(req, res) {
 
 // ---------------------------------------------------------------- platform admin: library plans
 
-/** PATCH /admin/libraries/:id/ads { adSource, tier, paidUntil, note } */
+const libraryAdsView = (library) => ({
+  _id: library._id,
+  adSource: library.adSource,
+  adPlan: library.adPlan,
+  adVisibility: { students: library.adVisibility?.students !== false, librarians: library.adVisibility?.librarians !== false, updatedAt: library.adVisibility?.updatedAt },
+  planStatus: planStatus(library),
+});
+
+/** PATCH /admin/libraries/:id/ads { adSource, tier, paidUntil, note, studentAds, librarianAds } */
 export async function updateLibraryAds(req, res) {
   const library = await Library.findById(req.params.id);
   if (!library) throw ApiError.notFound('Library not found');
   const b = req.body || {};
   if (b.adSource !== undefined) library.adSource = b.adSource;
+  const visibilityChanged = b.studentAds !== undefined || b.librarianAds !== undefined;
+  if (b.studentAds !== undefined) library.set('adVisibility.students', b.studentAds === true);
+  if (b.librarianAds !== undefined) library.set('adVisibility.librarians', b.librarianAds === true);
+  if (visibilityChanged) {
+    library.set('adVisibility.updatedAt', new Date());
+    library.set('adVisibility.updatedBy', req.user._id);
+  }
   if (b.tier !== undefined) {
     library.set('adPlan.tier', b.tier);
     if (b.tier === 'paid') {
@@ -118,10 +131,15 @@ export async function updateLibraryAds(req, res) {
   }
   if (b.paidUntil !== undefined) library.set('adPlan.paidUntil', b.paidUntil ? endOfDay(b.paidUntil) : undefined);
   if (b.note !== undefined) library.set('adPlan.note', b.note || undefined);
-  library.set('adPlan.updatedAt', new Date());
+  if (b.tier !== undefined || b.paidUntil !== undefined || b.note !== undefined) library.set('adPlan.updatedAt', new Date());
   await library.save();
-  await audit(req, 'library.ads_updated', { library: library._id, entityType: 'Library', entityId: library._id, details: { adSource: library.adSource, tier: library.adPlan?.tier, paidUntil: library.adPlan?.paidUntil } });
-  return sendSuccess(res, { _id: library._id, adSource: library.adSource, adPlan: library.adPlan, planStatus: planStatus(library) }, 'Library ads updated');
+  await audit(req, 'library.ads_updated', {
+    library: library._id,
+    entityType: 'Library',
+    entityId: library._id,
+    details: { adSource: library.adSource, tier: library.adPlan?.tier, paidUntil: library.adPlan?.paidUntil, studentAds: library.adVisibility?.students !== false, librarianAds: library.adVisibility?.librarians !== false },
+  });
+  return sendSuccess(res, libraryAdsView(library), 'Library ads updated');
 }
 
 /** "2027-01-15" -> end of that day in India, so the plan covers the whole last day. */
@@ -133,10 +151,52 @@ function endOfDay(value) {
 
 // ---------------------------------------------------------------- platform admin: local ads
 
-const AD_FIELDS = ['sponsor', 'title', 'text', 'link', 'phone', 'cta', 'allLibraries', 'isActive'];
+const AD_FIELDS = ['sponsor', 'title', 'text', 'link', 'phone', 'cta', 'allLibraries', 'isActive', 'audience'];
 
-function applyAdFields(ad, b) {
+const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+/** Same sponsor + title + link = the same advertisement. */
+export const adDedupeKey = (ad) => `${norm(ad.sponsor)}|${norm(ad.title)}|${norm(ad.link).replace(/\/+$/, '')}`;
+
+const uniqueIds = (list) => [...new Set((Array.isArray(list) ? list : []).map(String))];
+
+/** Validates the location target against the State / City (district) collections. */
+async function applyTargeting(ad, b) {
+  if (b.targetScope === undefined && b.targetStates === undefined && b.targetDistricts === undefined) return;
+  const scope = b.targetScope ?? ad.targetScope ?? 'all_india';
+  if (!AD_TARGET_SCOPES.includes(scope)) throw ApiError.unprocessable('Choose All India, states or districts', [{ field: 'targetScope', message: 'Unknown target' }]);
+  let stateIds = uniqueIds(b.targetStates ?? ad.targetStates);
+  let districtIds = uniqueIds(b.targetDistricts ?? ad.targetDistricts);
+  if (scope === 'all_india') {
+    stateIds = [];
+    districtIds = [];
+  } else if (scope === 'states') {
+    districtIds = [];
+    if (!stateIds.length) throw ApiError.unprocessable('Choose at least one state', [{ field: 'targetStates', message: 'Choose states' }]);
+  } else {
+    if (!districtIds.length) throw ApiError.unprocessable('Choose at least one district', [{ field: 'targetDistricts', message: 'Choose districts' }]);
+  }
+  if (stateIds.length) {
+    const found = await State.countDocuments({ _id: { $in: stateIds } });
+    if (found !== stateIds.length) throw ApiError.unprocessable('One of the chosen states does not exist', [{ field: 'targetStates', message: 'Unknown state' }]);
+  }
+  if (districtIds.length) {
+    const districts = await City.find({ _id: { $in: districtIds } }).select('state').lean();
+    if (districts.length !== districtIds.length) throw ApiError.unprocessable('One of the chosen districts does not exist', [{ field: 'targetDistricts', message: 'Unknown district' }]);
+    // A district must belong to one of the chosen states (when states were chosen); the states of the
+    // districts are stored too, so the form can show "Bihar > Buxar".
+    if (stateIds.length && districts.some((d) => !stateIds.includes(String(d.state)))) {
+      throw ApiError.unprocessable('Each district must belong to one of the chosen states', [{ field: 'targetDistricts', message: 'District outside the chosen states' }]);
+    }
+    stateIds = uniqueIds(districts.map((d) => d.state));
+  }
+  ad.targetScope = scope;
+  ad.targetStates = stateIds;
+  ad.targetDistricts = districtIds;
+}
+
+async function applyAdFields(ad, b) {
   for (const f of AD_FIELDS) if (b[f] !== undefined) ad[f] = typeof b[f] === 'string' ? b[f].trim() || undefined : b[f];
+  if (b.audience !== undefined && !AD_AUDIENCES.includes(ad.audience)) throw ApiError.unprocessable('Audience must be students, librarians or both', [{ field: 'audience', message: 'Unknown audience' }]);
   if (b.startDate !== undefined) ad.startDate = startOfDayIst(b.startDate);
   if (b.endDate !== undefined) ad.endDate = endOfDay(b.endDate);
   if (b.libraries !== undefined) ad.libraries = Array.isArray(b.libraries) ? b.libraries : [];
@@ -144,6 +204,25 @@ function applyAdFields(ad, b) {
   if (ad.endDate && ad.startDate && ad.endDate < ad.startDate) throw ApiError.unprocessable('End date must be on or after the start date', [{ field: 'endDate', message: 'End date is before start date' }]);
   if (!ad.allLibraries && !ad.libraries?.length) throw ApiError.unprocessable('Choose at least one library, or target all libraries', [{ field: 'libraries', message: 'Choose libraries' }]);
   if (!ad.link && !ad.phone && !ad.imageUrl && !ad.text && !ad.title) throw ApiError.unprocessable('Add a title, text, banner, link or phone number');
+  await applyTargeting(ad, b);
+  ad.dedupeKey = adDedupeKey(ad);
+}
+
+/** Refuses a second ACTIVE ad with the same sponsor, title and link (also enforced by a unique index). */
+async function assertNotDuplicate(ad) {
+  if (!ad.isActive) return;
+  const twin = await LocalAd.exists({ _id: { $ne: ad._id }, isActive: true, dedupeKey: ad.dedupeKey });
+  if (twin) throw ApiError.conflict('An active ad with the same sponsor, title and link already exists. Edit that ad instead.', { code: 'DUPLICATE_AD' });
+}
+
+async function saveAd(ad) {
+  await assertNotDuplicate(ad);
+  try {
+    await ad.save();
+  } catch (err) {
+    if (err?.code === 11000) throw ApiError.conflict('An active ad with the same sponsor, title and link already exists. Edit that ad instead.', { code: 'DUPLICATE_AD' });
+    throw err;
+  }
 }
 
 function startOfDayIst(value) {
@@ -166,7 +245,7 @@ const adView = (ad) => {
 export async function listLocalAds(req, res) {
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 50, maxLimit: 200 });
   const [items, total] = await Promise.all([
-    LocalAd.find().sort({ createdAt: -1 }).skip(skip).limit(limit).populate('libraries', 'name code').lean(),
+    LocalAd.find().sort({ createdAt: -1 }).skip(skip).limit(limit).populate('libraries', 'name code').populate('targetStates', 'name').populate('targetDistricts', 'name state').lean(),
     LocalAd.countDocuments(),
   ]);
   return sendPaginated(res, items.map(adView), { page, limit, total });
@@ -174,8 +253,8 @@ export async function listLocalAds(req, res) {
 
 export async function createLocalAd(req, res) {
   const ad = new LocalAd({ createdBy: req.user._id, allLibraries: true });
-  applyAdFields(ad, req.body || {});
-  await ad.save();
+  await applyAdFields(ad, req.body || {});
+  await saveAd(ad);
   await audit(req, 'ads.local_created', { entityType: 'LocalAd', entityId: ad._id, details: { sponsor: ad.sponsor } });
   return sendSuccess(res, adView(ad), 'Ad created', 201);
 }
@@ -183,8 +262,8 @@ export async function createLocalAd(req, res) {
 export async function updateLocalAd(req, res) {
   const ad = await LocalAd.findById(req.params.id);
   if (!ad) throw ApiError.notFound('Ad not found');
-  applyAdFields(ad, req.body || {});
-  await ad.save();
+  await applyAdFields(ad, req.body || {});
+  await saveAd(ad);
   await audit(req, 'ads.local_updated', { entityType: 'LocalAd', entityId: ad._id, details: { sponsor: ad.sponsor } });
   return sendSuccess(res, adView(ad), 'Ad updated');
 }

@@ -93,6 +93,10 @@ const auditLogSchema = new Schema(
 auditLogSchema.index({ library: 1, createdAt: -1 });
 auditLogSchema.index({ actor: 1, createdAt: -1 });
 auditLogSchema.index({ action: 1, createdAt: -1 });
+// Recent activity is kept for RECENT_ACTIVITY_TTL_DAYS (default 7) days, counted from createdAt, then
+// MongoDB's TTL monitor deletes it. The TTL index (recent_activity_ttl) is created by
+// migrations/index.js, which can also change the number of days in place. Only this collection is
+// affected: attendance, payments, subscriptions and student profiles are never touched.
 auditLogSchema.set('toJSON', { versionKey: false });
 
 // Atomic sequences (receipt numbers, member numbers).

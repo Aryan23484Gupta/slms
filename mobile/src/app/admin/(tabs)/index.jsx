@@ -39,7 +39,7 @@ export default function AdminLibraries() {
             </StatGrid>
             <StatGrid>
               <Stat label="Students on platform" value={stats.data?.students ?? '-'} />
-              <Stat label="Librarians" value={stats.data?.librarians ?? '-'} tone="violet" />
+              <Stat label="Librarians" value={stats.data?.librarians ?? '-'} tone="violet" hint="Tap to open" onPress={() => router.push('/admin/librarians')} />
             </StatGrid>
             <TextField value={query} onChangeText={setQuery} placeholder="Name, Library ID, code or PIN code" icon={SearchIcon} autoCorrect={false} autoCapitalize="none" accessibilityLabel="Search libraries" />
             <Chips options={filters} value={status} onChange={setStatus} />

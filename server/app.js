@@ -6,7 +6,8 @@ import cors from 'cors';
 import { config } from './config/env.js';
 import apiRoutes from './routes/index.js';
 import { gatewayWebhook } from './controllers/paymentController.js';
-import { apiLimiter } from './middleware/rateLimiters.js';
+import { apiLimiter, deviceLimiter } from './middleware/rateLimiters.js';
+import { iclockRouter } from './routes/biometricRoutes.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import { rejectOperatorKeys } from './middleware/sanitize.js';
 
@@ -49,6 +50,12 @@ export function createApp() {
 
   // Razorpay webhook needs the exact raw body for signature verification - register before JSON parsing.
   app.post('/api/payments/gateway/webhook', express.raw({ type: '*/*', limit: '1mb' }), gatewayWebhook);
+
+  // Fingerprint devices (ADMS / iClock push): plain-text bodies, identified by registered serial number.
+  app.use('/iclock', deviceLimiter, express.text({ type: () => true, limit: '2mb' }), (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  }, iclockRouter);
 
   app.use(express.json({ limit: '200kb' }));
   app.use(express.urlencoded({ extended: false, limit: '200kb' }));

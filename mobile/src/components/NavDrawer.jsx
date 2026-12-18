@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, BackHandler, Easing, Modal, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, BackHandler, Easing, Modal, PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
@@ -36,6 +36,7 @@ import {
 } from './icons';
 import { Avatar } from './ui';
 import { LibraryLogo } from './LibraryCard';
+import { dragProgress, isCloseSwipe, shouldCloseOnRelease } from '../lib/drawerGesture';
 
 /*
  * Left-side navigation drawer (opened from the header menu icon). It replaced the old "More" tab:
@@ -101,6 +102,7 @@ const STUDENT_NAV = [
 ];
 
 const ADMIN_NAV = [
+  { key: 'librarians', label: 'Librarians', icon: UserCogIcon, href: '/admin/librarians', match: under('/admin/librarians') },
   { key: 'ads', label: 'Ads', icon: MegaphoneIcon, href: '/admin/ads', match: under('/admin/ads') },
   { section: 'Account' },
   { key: 'password', label: 'Change password', icon: KeyRoundIcon, href: '/admin/password', match: under('/admin/password') },
@@ -208,6 +210,24 @@ function DrawerPanel({ role, visible, progress, onClose, onShow }) {
       if (await confirm({ title: 'Logout?', message, confirmLabel: 'Logout', tone: 'danger' })) await signOut();
     });
 
+  // Swipe right-to-left anywhere (panel or backdrop) to close. The drawer follows the finger and
+  // snaps back if the swipe is short. Taps, the backdrop tap and vertical scrolling are unaffected.
+  const swipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) => isCloseSwipe(g.dx, g.dy),
+        onPanResponderGrant: () => progress.stopAnimation(),
+        onPanResponderMove: (_, g) => progress.setValue(dragProgress(g.dx, panelWidth)),
+        onPanResponderRelease: (_, g) => {
+          if (shouldCloseOnRelease(g.dx, g.vx, panelWidth)) onClose();
+          else Animated.spring(progress, { toValue: 1, useNativeDriver: true, bounciness: 0, speed: 18 }).start();
+        },
+        onPanResponderTerminate: () => Animated.spring(progress, { toValue: 1, useNativeDriver: true, bounciness: 0, speed: 18 }).start(),
+        onPanResponderTerminationRequest: () => false,
+      }),
+    [progress, panelWidth, onClose],
+  );
+
   const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [-panelWidth, 0] });
   // Librarians: library logo + library name first, the owner's name under it.
   const isLibrarian = role === 'librarian' && Boolean(library?.name);
@@ -215,7 +235,7 @@ function DrawerPanel({ role, visible, progress, onClose, onShow }) {
 
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onShow={onShow} onRequestClose={() => onClose()}>
-      <View style={styles.root}>
+      <View style={styles.root} {...swipe.panHandlers}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => onClose()} accessibilityRole="button" accessibilityLabel="Close menu" />
         </Animated.View>

@@ -126,6 +126,24 @@ const librarySchema = new Schema(
     },
     // Per-library override of the platform's ad source ('inherit' = use the global / per-page setting).
     adSource: { type: String, enum: ['inherit', 'off', 'local', 'google', 'both'], default: 'inherit' },
+    // Per-library audience switches (platform admin only). OFF always hides ads for that audience.
+    // ON allows ads, still subject to the subscription rule: an active paid plan hides librarian ads.
+    adVisibility: {
+      students: { type: Boolean, default: true },
+      librarians: { type: Boolean, default: true },
+      updatedAt: Date,
+      updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    },
+
+    // Fingerprint / biometric attendance devices (eSSL / ZKTeco). See services/biometric.js.
+    biometric: {
+      enabled: { type: Boolean, default: false },
+      // How the device's user number (PIN) maps to a student: their member number, or a custom
+      // fingerprint ID the librarian types on the student's profile.
+      matchBy: { type: String, enum: ['memberNo', 'fingerprintId'], default: 'memberNo' },
+      // Repeat punches by the same student within this many seconds are ignored.
+      debounceSeconds: { type: Number, default: 60, min: 10, max: 3600 },
+    },
 
     // Payment options shown to students. The UPI ID is the library's own (never hardcoded in the apps).
     paymentSettings: {

@@ -64,7 +64,7 @@ function SettingsTab() {
 
   return (
     <div className="space-y-5">
-      <Card title="Ad source" description="Applies to every library unless a library or page has its own setting. Paid libraries never see ads.">
+      <Card title="Ad source" description="Applies to every library unless a library or page has its own setting. A library's active ad-free plan hides librarian ads; students still see ads unless you switch them off for that library.">
         <Select label="Show ads from" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} options={AD_SOURCE_OPTIONS} />
         <p className="mt-2 text-xs text-slate-500">When a local sponsor ad is running it takes the main spot and Google moves to the bottom banner. With no local ad, Google takes the main spot. The website only shows local ads.</p>
       </Card>
@@ -112,7 +112,107 @@ function SettingsTab() {
   );
 }
 
-const EMPTY_AD = { sponsor: '', title: '', text: '', link: '', phone: '', cta: '', startDate: '', endDate: '', allLibraries: true, libraries: [], placements: [], isActive: true };
+const EMPTY_AD = { sponsor: '', title: '', text: '', link: '', phone: '', cta: '', startDate: '', endDate: '', allLibraries: true, libraries: [], placements: [], isActive: true, audience: 'both', targetScope: 'all_india', targetStates: [], targetDistricts: [] };
+export const AUDIENCE_OPTIONS = [
+  { value: 'both', label: 'Students and librarians' },
+  { value: 'students', label: 'Students only' },
+  { value: 'librarians', label: 'Librarians only' },
+];
+export const AUDIENCE_LABELS = { both: 'Students + librarians', students: 'Students', librarians: 'Librarians' };
+const SCOPE_OPTIONS = [
+  { value: 'all_india', label: 'All India' },
+  { value: 'states', label: 'Selected states' },
+  { value: 'districts', label: 'Selected districts' },
+];
+const ids = (list) => (list || []).map((x) => x?._id || x);
+
+/** Where an ad runs, in words: "All India", "Bihar, Uttar Pradesh" or "Buxar, Patna (Bihar)". */
+export function adWhereLabel(ad) {
+  if (!ad?.targetScope || ad.targetScope === 'all_india') return 'All India';
+  const names = (list) => (list || []).map((x) => x?.name).filter(Boolean);
+  if (ad.targetScope === 'states') return names(ad.targetStates).join(', ') || 'Selected states';
+  const d = names(ad.targetDistricts);
+  const st = names(ad.targetStates);
+  return `${d.slice(0, 4).join(', ')}${d.length > 4 ? ` +${d.length - 4}` : ''}${st.length ? ` (${st.join(', ')})` : ''}` || 'Selected districts';
+}
+
+let statesCache = null;
+const districtCache = new Map();
+const loadStates = () => (statesCache ||= api.get('/locations/states', { params: { country: 'IN' } }).then((r) => r.data.data || []).catch((e) => { statesCache = null; throw e; }));
+const loadDistricts = (stateId) => {
+  if (!districtCache.has(stateId)) districtCache.set(stateId, api.get(`/locations/cities/${stateId}`).then((r) => r.data.data || []).catch((e) => { districtCache.delete(stateId); throw e; }));
+  return districtCache.get(stateId);
+};
+
+/** All India / states / districts. Districts are picked inside the chosen states, so they always match. */
+function TargetPicker({ scope, states, districts, onChange, errors }) {
+  const [allStates, setAllStates] = useState([]);
+  const [districtsByState, setDistrictsByState] = useState({});
+  const [filter, setFilter] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (scope === 'all_india') return;
+    loadStates().then(setAllStates).catch(() => setFailed(true));
+  }, [scope]);
+  useEffect(() => {
+    if (scope !== 'districts') return;
+    let alive = true;
+    Promise.all(states.map((id) => loadDistricts(id).then((list) => [id, list])))
+      .then((pairs) => alive && setDistrictsByState(Object.fromEntries(pairs)))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [scope, states]);
+  const toggle = (list, id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const toggleState = (id) => {
+    const next = toggle(states, id);
+    // Unticking a state drops its districts.
+    const keep = scope === 'districts' ? districts.filter((d) => !(districtsByState[id] || []).some((c) => c._id === d)) : districts;
+    onChange({ targetStates: next, targetDistricts: states.includes(id) ? keep : districts });
+  };
+  const q = filter.trim().toLowerCase();
+  const shownStates = allStates.filter((s) => !q || s.name.toLowerCase().includes(q) || states.includes(s._id));
+  const stateName = (id) => allStates.find((s) => s._id === id)?.name || '';
+  return (
+    <div className="space-y-2">
+      <Select label="Where to show" value={scope} onChange={(e) => onChange({ targetScope: e.target.value, ...(e.target.value === 'all_india' ? { targetStates: [], targetDistricts: [] } : {}) })} options={SCOPE_OPTIONS} error={errors.targetScope} />
+      {scope !== 'all_india' && (
+        <>
+          {failed && <p className="text-xs text-danger">Could not load states or districts. Close and open this form again.</p>}
+          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search states" aria-label="Search states" />
+          <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 p-3">
+            <div className="grid gap-1 sm:grid-cols-2">
+              {shownStates.map((s) => (
+                <Checkbox key={s._id} label={s.name} checked={states.includes(s._id)} onChange={() => toggleState(s._id)} />
+              ))}
+            </div>
+            {!allStates.length && !failed && <p className="text-sm text-slate-500">Loading states...</p>}
+          </div>
+          {errors.targetStates && <p className="text-xs text-danger">{errors.targetStates}</p>}
+        </>
+      )}
+      {scope === 'districts' && (
+        <div className="max-h-56 space-y-3 overflow-y-auto rounded-lg border border-slate-200 p-3">
+          {!states.length && <p className="text-sm text-slate-500">Tick a state above to choose its districts.</p>}
+          {states.map((sid) => (
+            <div key={sid}>
+              <p className="mb-1 text-xs font-semibold text-slate-600">{stateName(sid)}</p>
+              <div className="grid gap-1 sm:grid-cols-2">
+                {(districtsByState[sid] || []).map((c) => (
+                  <Checkbox key={c._id} label={c.name} checked={districts.includes(c._id)} onChange={() => onChange({ targetDistricts: toggle(districts, c._id) })} />
+                ))}
+                {!districtsByState[sid] && <p className="text-sm text-slate-500">Loading districts...</p>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {errors.targetDistricts && <p className="text-xs text-danger">{errors.targetDistricts}</p>}
+      <p className="text-xs text-slate-500">Matched to each library&apos;s registered state and city/district. Students see ads for their library&apos;s location.</p>
+    </div>
+  );
+}
 
 function AdDialog({ ad, onClose, onSaved }) {
   const toast = useToast();
@@ -128,7 +228,7 @@ function AdDialog({ ad, onClose, onSaved }) {
     setErrors({});
     setForm(
       ad._id
-        ? { ...EMPTY_AD, ...ad, startDate: dayOf(ad.startDate), endDate: dayOf(ad.endDate), libraries: (ad.libraries || []).map((l) => l._id || l), placements: ad.placements || [] }
+        ? { ...EMPTY_AD, ...ad, startDate: dayOf(ad.startDate), endDate: dayOf(ad.endDate), libraries: ids(ad.libraries), placements: ad.placements || [], audience: ad.audience || 'both', targetScope: ad.targetScope || 'all_india', targetStates: ids(ad.targetStates), targetDistricts: ids(ad.targetDistricts) }
         : { ...EMPTY_AD, startDate: today(), endDate: plusDays(30) },
     );
   }, [ad]);
@@ -140,6 +240,8 @@ function AdDialog({ ad, onClose, onSaved }) {
     setErrors({});
     try {
       const payload = { ...form };
+      if (payload.targetScope !== 'districts') payload.targetDistricts = [];
+      if (payload.targetScope === 'all_india') payload.targetStates = [];
       for (const k of ['_id', 'views', 'taps', 'ctr', 'status', 'imageUrl', 'imagePath', 'createdAt', 'updatedAt', 'createdBy']) delete payload[k];
       const res = ad._id ? await api.put(`/admin/ads/local/${ad._id}`, payload) : await api.post('/admin/ads/local', payload);
       const saved = res.data.data;
@@ -190,6 +292,10 @@ function AdDialog({ ad, onClose, onSaved }) {
         <Input label="End date" type="date" required value={form.endDate} onChange={set('endDate')} error={errors.endDate} />
         <div className="md:col-span-2">
           <Toggle label="Running" description="Pause to stop showing it without deleting." checked={form.isActive} onChange={set('isActive')} />
+        </div>
+        <Select label="Show to" value={form.audience} onChange={set('audience')} options={AUDIENCE_OPTIONS} error={errors.audience} hint="Librarians with an active ad-free plan never see ads." />
+        <div className="md:col-span-2">
+          <TargetPicker scope={form.targetScope} states={form.targetStates} districts={form.targetDistricts} errors={errors} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
         </div>
         <div className="md:col-span-2">
           <Toggle label="Show in all libraries" checked={form.allLibraries} onChange={set('allLibraries')} />
@@ -264,6 +370,8 @@ function LocalAdsTab() {
           },
           { key: 'dates', header: 'Dates', render: (a) => `${formatDate(a.startDate)} - ${formatDate(a.endDate)}` },
           { key: 'target', header: 'Libraries', render: (a) => (a.allLibraries ? 'All' : (a.libraries || []).map((l) => l.name).join(', ') || '-') },
+          { key: 'audience', header: 'Show to', render: (a) => AUDIENCE_LABELS[a.audience || 'both'] },
+          { key: 'where', header: 'Where', render: (a) => <span className="text-xs">{adWhereLabel(a)}</span> },
           { key: 'status', header: 'Status', render: (a) => <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge> },
           { key: 'views', header: 'Views', render: (a) => a.views || 0 },
           { key: 'taps', header: 'Taps', render: (a) => `${a.taps || 0} (${a.ctr || 0}%)` },
@@ -280,7 +388,7 @@ function LocalAdsTab() {
         ]}
         rows={data || []}
         loading={loading}
-        minWidth={860}
+        minWidth={1100}
         empty={<EmptyState icon={Megaphone} title="No sponsor ads yet" description="Add a local shop's banner to earn from day one." />}
       />
       <AdDialog ad={editing} onClose={() => setEditing(null)} onSaved={refetch} />
@@ -293,7 +401,7 @@ export default function AdminAds() {
   const [tab, setTab] = useState('settings');
   return (
     <>
-      <PageHeader title="Ads" description="Google and local sponsor ads, per page and per library. Set library plans from Library approvals." />
+      <PageHeader title="Ads" description="Google and local sponsor ads, per page and per library. Set library plans and the Student / Librarian ads switches from Library approvals." />
       <Tabs
         value={tab}
         onChange={setTab}

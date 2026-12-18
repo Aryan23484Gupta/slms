@@ -6,8 +6,19 @@ import { useFetch } from '../../hooks/useFetch.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import QrScanner from '../../components/QrScanner.jsx';
 import StudentPicker from '../../components/StudentPicker.jsx';
+import FingerprintPanel from '../../components/FingerprintPanel.jsx';
 import { Avatar, Badge, Button, Card, DataTable, EmptyState, ExportButtons, PageHeader, Pagination, Select, StatusBadge, Tabs } from '../../components/ui/index.js';
 import { formatDayKey, formatMinutes, formatTime, todayKey } from '../../utils/format.js';
+
+const METHOD_LABELS = { qr: 'QR', manual: 'Manual', fingerprint: 'Fingerprint', system: 'Auto' };
+const AUTO_REASON = { shift_end: 'shift ended', plan_hours_end: 'plan hours ended', max_session: 'session too long' };
+/** "QR", "Fingerprint" ... for the check-in, plus how the check-out happened when it differs. */
+function attendanceSource(a) {
+  const inVia = METHOD_LABELS[a.method] || 'Manual';
+  if (a.status !== 'out' || !a.checkOutMethod || a.checkOutMethod === a.method) return inVia;
+  return `${inVia} / out: ${METHOD_LABELS[a.checkOutMethod] || a.checkOutMethod}`;
+}
+const autoNote = (a) => (a.autoClosed || a.checkOutMethod === 'system' ? ` (auto${a.autoCheckoutReason ? `: ${AUTO_REASON[a.autoCheckoutReason] || a.autoCheckoutReason}` : ''})` : '');
 
 const MODES = [
   { key: 'auto', label: 'Auto' },
@@ -78,12 +89,12 @@ export default function AttendanceDesk() {
   // Sidebar "Inside" opens this page with ?view=inside: show the "Currently inside" list.
   const [params] = useSearchParams();
   const insideRef = useRef(null);
-  const showInside = params.get('view') === 'inside';
+  const view = params.get('view');
   useEffect(() => {
-    if (!showInside) return;
-    setTab('present');
+    if (view !== 'inside' && view !== 'fingerprint') return;
+    setTab(view === 'inside' ? 'present' : 'fingerprint');
     insideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [showInside]);
+  }, [view]);
   const [logDate, setLogDate] = useState(todayKey());
   const [page, setPage] = useState(1);
   const busyRef = useRef(false);
@@ -156,7 +167,7 @@ export default function AttendanceDesk() {
         </div>
       ),
     },
-    { key: 'in', header: 'Checked in', render: (a) => formatTime(a.checkIn) },
+    { key: 'in', header: 'Checked in', render: (a) => <span>{formatTime(a.checkIn)} <span className="text-xs text-slate-500">· {METHOD_LABELS[a.method] || 'Manual'}</span></span> },
     { key: 'duration', header: 'Inside for', render: (a) => <LiveDuration since={a.checkIn} /> },
     { key: 'seat', header: 'Seat', render: (a) => a.seatNumber || <span className="text-slate-400">No seat</span> },
     { key: 'membership', header: 'Membership', render: (a) => <StatusBadge status={a.student?.membership?.status || 'none'} /> },
@@ -173,17 +184,17 @@ export default function AttendanceDesk() {
   const logColumns = [
     { key: 'student', header: 'Student', render: (a) => <span className="font-medium text-slate-900">{a.student?.name}</span> },
     { key: 'in', header: 'In', render: (a) => formatTime(a.checkIn) },
-    { key: 'out', header: 'Out', render: (a) => (a.status === 'in' ? <Badge tone="green" dot>Inside</Badge> : `${formatTime(a.checkOut)}${a.autoClosed ? ' (auto)' : ''}`) },
+    { key: 'out', header: 'Out', render: (a) => (a.status === 'in' ? <Badge tone="green" dot>Inside</Badge> : `${formatTime(a.checkOut)}${autoNote(a)}`) },
     { key: 'duration', header: 'Duration', render: (a) => (a.status === 'out' ? formatMinutes(a.durationMinutes) : '-') },
     { key: 'seat', header: 'Seat', render: (a) => a.seatNumber || '-' },
-    { key: 'method', header: 'Method', render: (a) => (a.method === 'qr' ? 'QR' : 'Manual') },
+    { key: 'method', header: 'Method', render: (a) => attendanceSource(a) },
   ];
 
   return (
     <>
       <PageHeader
         title="Entry & exit"
-        description="Scan a student's entry QR code or ID card, or check students in and out manually."
+        description="Scan a student's entry QR code or ID card, use the fingerprint machine, or check students in and out manually."
         actions={
           <Button variant="secondary" icon={RefreshCw} onClick={refreshAll}>
             Refresh
@@ -233,7 +244,7 @@ export default function AttendanceDesk() {
                 </div>
               </>
             )}
-            <p className="text-xs text-slate-500">Entry is allowed only with an active membership (and inside plan hours for shift plans). A student cannot be checked in twice.</p>
+            <p className="text-xs text-slate-500">Entry is allowed only with an active membership (and inside plan hours for shift plans). A student cannot be checked in twice. Students still inside when their shift ends are checked out automatically.</p>
           </div>
         </Card>
       </div>
@@ -248,9 +259,12 @@ export default function AttendanceDesk() {
           tabs={[
             { key: 'present', label: 'Currently inside', count: presentRows.length },
             { key: 'log', label: 'Daily log' },
+            { key: 'fingerprint', label: 'Fingerprint' },
           ]}
         />
-        {tab === 'present' ? (
+        {tab === 'fingerprint' ? (
+          <FingerprintPanel />
+        ) : tab === 'present' ? (
           <Card flush>
             <DataTable columns={presentColumns} rows={presentRows} loading={present.loading} minWidth={760} empty={<EmptyState icon={UserCheck} title="Nobody is inside right now" />} />
           </Card>

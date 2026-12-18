@@ -390,6 +390,50 @@ function QrTab({ studentId }) {
   );
 }
 
+/** The user number this student has on the fingerprint machine (when the library matches by fingerprint ID). */
+function FingerprintIdField({ studentId, value, memberNo, disabled, onSaved }) {
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(value || '');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api.put(`/biometric/students/${studentId}`, { fingerprintId: text.trim() });
+      toast.success(data.message);
+      setEditing(false);
+      onSaved?.();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!editing) {
+    return (
+      <span className="inline-flex items-center gap-2">
+        <span>{value || <span className="text-slate-400">Not set (member no. {memberNo} is used)</span>}</span>
+        {!disabled && (
+          <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => (setText(value || ''), setEditing(true))}>
+            {value ? 'Change' : 'Set'}
+          </button>
+        )}
+      </span>
+    );
+  }
+  return (
+    <span className="flex items-center gap-2">
+      <input className="control h-8 w-28 py-1" inputMode="numeric" maxLength={9} value={text} onChange={(e) => setText(e.target.value.replace(/\D/g, ''))} aria-label="Fingerprint ID" placeholder="e.g. 105" />
+      <Button size="xs" loading={busy} onClick={save}>
+        Save
+      </Button>
+      <Button size="xs" variant="secondary" onClick={() => setEditing(false)}>
+        Cancel
+      </Button>
+    </span>
+  );
+}
+
 export default function StudentProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -604,6 +648,7 @@ export default function StudentProfile() {
                 cols={1}
                 items={[
                   { label: 'Student ID', value: s.studentId },
+                  { label: 'Fingerprint ID', value: <FingerprintIdField studentId={id} value={s.fingerprintId} memberNo={s.memberNo} disabled={removed} onSaved={refetch} /> },
                   { label: 'College / University', value: s.college },
                   { label: 'Joined', value: formatDate(s.createdAt) },
                   ...(s.enrollment?.restoredAt ? [{ label: 'Restored', value: formatDate(s.enrollment.restoredAt) }] : []),
@@ -684,7 +729,7 @@ export default function StudentProfile() {
         loading={busy}
         tone="danger"
         title={`Remove ${s.name} from the library?`}
-        message="Open memberships are cancelled, any seat is released and the student can no longer check in or buy a plan. Payments, receipts and history are kept, and you can restore the student later."
+        message="Open memberships are cancelled, the seat is released, the QR code / ID card and fingerprint ID stop working and the student is logged out and cannot log in. Payments, receipts and attendance history are kept. The student can register again as a new student, and you can restore this record later."
         reasonLabel="Reason for removal (shared with the student)"
         reasonRequired
         confirmLabel="Remove student"

@@ -555,23 +555,26 @@ describe('Membership, UPI verification, removal and ID cards (MongoDB)', { skip:
     assert.equal(rm.body.data.cancelledMemberships, 1);
     assert.equal((await post(`/students/${S.s2.id}/remove`, { token: S.A.token, body: { reason: 'again' } })).status, 409);
 
-    // Records kept.
+    // Records kept (payments, the paid membership as cancelled history).
     assert.equal(await m.Payment.countDocuments({ student: S.s2.id }), 1);
     assert.equal((await m.Payment.findById(S.pay2).lean()).status, 'paid');
     assert.equal(await m.StudentMembership.countDocuments({ student: S.s2.id }), 1);
-    // Access blocked.
+    // Access revoked: QR/check-in, ID card, every old session, and signing in again.
     assert.equal((await post('/attendance/check-in', { token: S.A.token, body: { studentId: S.s2.id } })).body.code, 'STUDENT_REMOVED');
-    assert.equal((await get('/me/qr', { token: S.s2.token })).status, 403);
-    assert.equal((await post('/me/membership/request', { token: S.s2.token, body: { planId: S.weekly, method: 'cash' } })).body.code, 'STUDENT_REMOVED');
+    assert.equal((await get('/me/qr', { token: S.s2.token })).status, 401, 'old sessions are signed out');
     assert.equal((await post('/memberships/assign', { token: S.A.token, body: { studentId: S.s2.id, planId: S.weekly } })).body.code, 'STUDENT_REMOVED');
-    assert.equal((await get(`/verify/${s2card}`, { token: S.A.token })).body.data.status, 'inactive');
-    // Still able to see own history and receipts.
-    assert.equal((await get('/me/payments', { token: S.s2.token })).body.data.length, 1);
-    assert.equal((await get(`/payments/receipt/${S.pay2}`, { token: S.s2.token })).status, 200);
+    assert.equal((await get(`/verify/${s2card}`, { token: S.A.token })).status, 404, 'printed ID card no longer verifies');
+    const relogin = await post('/auth/student/login', { body: { libraryId: S.A.id, identifier: 's2@flow.test', password: 'Student@123' } });
+    assert.equal(relogin.status, 403);
+    assert.equal(relogin.body.code, 'STUDENT_REMOVED');
+    const removedDoc = await m.User.findById(S.s2.id).select('+cardToken').lean();
+    assert.equal(removedDoc.cardToken, undefined);
+    assert.equal(removedDoc.referralCode, undefined);
+    // Receipts stay available to the library.
+    assert.equal((await get(`/payments/receipt/${S.pay2}`, { token: S.A.token })).status, 200);
     // Hidden from the default list, visible with the removed filter.
     assert.equal((await get('/students', { token: S.A.token })).body.data.some((s) => s._id === S.s2.id), false);
     assert.equal((await get('/students?enrollment=removed', { token: S.A.token })).body.data[0]._id, S.s2.id);
-    assert.ok((await get('/notifications', { token: S.s2.token })).body.data.some((x) => x.type === 'student_removed'));
     const audit = await get('/audit-logs?action=student.remove', { token: S.A.token });
     assert.equal(audit.body.data.length, 1);
     assert.equal(audit.body.data[0].details.reason, 'Repeated rule violations');
@@ -579,6 +582,46 @@ describe('Membership, UPI verification, removal and ID cards (MongoDB)', { skip:
     const restore = await post(`/students/${S.s2.id}/restore`, { token: S.A.token, body: {} });
     assert.equal(restore.status, 200);
     assert.equal(restore.body.data.enrollment.status, 'active');
+    const back = await post('/auth/student/login', { body: { libraryId: S.A.id, identifier: 's2@flow.test', password: 'Student@123' } });
+    assert.equal(back.status, 200, 'a restored student can sign in again');
+    S.s2.token = back.body.data.token;
+  });
+
+  test('a removed student can register again as a new student; old records do not block it', async () => {
+    const first = await post('/auth/student/signup', { form: { libraryId: S.A.id, name: 'Rejoin Student', email: 'rejoin@flow.test', mobile: '9876502090', password: 'Student@123', confirmPassword: 'Student@123' } });
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    const oldId = first.body.data.user._id;
+    const req1 = await post('/me/membership/request', { token: first.body.data.token, body: { planId: S.weekly, method: 'cash' } });
+    assert.equal(req1.status, 201, JSON.stringify(req1.body));
+    // Same email while still enrolled: refused.
+    const dup = await post('/auth/student/signup', { form: { libraryId: S.A.id, name: 'Rejoin Twin', email: 'rejoin@flow.test', mobile: '9876502091', password: 'Student@123', confirmPassword: 'Student@123' } });
+    assert.equal(dup.status, 409);
+
+    const rm = await post(`/students/${oldId}/remove`, { token: S.A.token, body: { reason: 'Left the library' } });
+    assert.equal(rm.status, 200, JSON.stringify(rm.body));
+    assert.equal(rm.body.data.purged, true);
+    // The pending request had a (never paid) payment record: both are kept as cancelled history so no
+    // payment points at a deleted membership.
+    assert.equal((await m.StudentMembership.findOne({ student: oldId }).lean()).status, 'cancelled');
+    assert.equal((await m.Payment.findOne({ student: oldId }).lean()).status, 'cancelled');
+    assert.equal(await m.Notification.countDocuments({ recipient: oldId, type: { $ne: 'student_removed' } }), 0);
+
+    const again = await post('/auth/student/signup', { form: { libraryId: S.A.id, name: 'Rejoin Student', email: 'rejoin@flow.test', mobile: '9876502090', password: 'Student@456', confirmPassword: 'Student@456' } });
+    assert.equal(again.status, 201, JSON.stringify(again.body));
+    assert.notEqual(again.body.data.user._id, oldId, 'a brand-new student account');
+    assert.notEqual(again.body.data.user.memberNo, first.body.data.user.memberNo);
+    const login = await post('/auth/student/login', { body: { libraryId: S.A.id, identifier: 'rejoin@flow.test', password: 'Student@456' } });
+    assert.equal(login.status, 200);
+    assert.equal(login.body.data.user._id, again.body.data.user._id, 'login finds the new account, not the removed one');
+    const fresh = await post('/me/membership/request', { token: again.body.data.token, body: { planId: S.weekly, method: 'cash' } });
+    assert.equal(fresh.status, 201, 'old membership records do not block the new account');
+    // The old account cannot be restored while the new one exists.
+    const restore = await post(`/students/${oldId}/restore`, { token: S.A.token, body: {} });
+    assert.equal(restore.status, 409);
+    assert.equal(restore.body.code, 'REREGISTERED');
+    // Another library's data is untouched.
+    assert.ok((await m.User.countDocuments({ library: S.B.id, role: 'student' })) > 0);
+    await post(`/students/${again.body.data.user._id}/remove`, { token: S.A.token, body: { reason: 'Test cleanup' } });
   });
 
   test('dashboard numbers come from real records', async () => {

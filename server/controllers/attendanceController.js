@@ -2,7 +2,7 @@ import { Attendance, User } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination, searchRegex, sendPaginated, sendSuccess } from '../utils/http.js';
 import { DAY_MS, dateKey, formatDate, formatMinutes, formatTime, isDateKey, resolveRange } from '../utils/dates.js';
-import { checkIn, checkOut, scanAction } from '../services/attendance.js';
+import { autoCheckoutExpiredShifts, checkIn, checkOut, scanAction } from '../services/attendance.js';
 import { parseQrPayload } from '../services/qr.js';
 import { studentAttendanceSummary } from '../services/stats.js';
 import { sendTableExport } from '../services/documents.js';
@@ -134,6 +134,9 @@ export async function scanQr(req, res) {
 }
 
 export async function presentNow(req, res) {
+  // Students whose shift is over are checked out first, so the "inside" list is right even when the
+  // background job has not run yet (e.g. the server just woke up).
+  await autoCheckoutExpiredShifts(new Date(), { libraryId: req.libraryId });
   const sessions = await Attendance.find({ library: req.libraryId, status: 'in' })
     .sort({ checkIn: -1 })
     .populate('student', 'name memberNo mobile avatar membership')

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Locker, MembershipPlan, StudentMembership, User, Payment, Seat, SeatReservation } from '../models/index.js';
+import { AdEvent, Announcement, Locker, MembershipPlan, Notification, ShiftChangeRequest, StudentMembership, User, Payment, Seat, SeatReservation } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { DAY_MS, addDaysKey, dateKey, diffDaysKey, endOfDay, formatDate, startOfDay } from '../utils/dates.js';
 import { createPayment, markPaymentPaid } from './payments.js';
@@ -645,25 +645,71 @@ export async function removeStudentFromLibrary({ library, student, actor, reason
     { $set: { status: 'released', endedAt: now, endReason: 'Removed from library' } },
   );
   await syncStudentMembership(student._id, now);
-  await recordMembershipEvent({ library, student, type: 'student_removed', actor, reason, details: { cancelledMemberships: cancelled.length } });
+  const purged = await purgeLibraryAccess({ library, studentId: student._id });
+  await recordMembershipEvent({ library, student, type: 'student_removed', actor, reason, details: { cancelledMemberships: cancelled.length, ...purged } });
+  // Mainly delivered by email (the account can no longer sign in; push tokens were removed above).
   await notify({
     library,
     recipients: [student._id],
     type: 'student_removed',
     title: `Removed from ${library.name}`,
-    message: `The librarian removed you from ${library.name}${reason ? `: ${reason}` : ''}. Your payment history and receipts are still available in the app.`,
-    link: '/student/payments',
+    message: `The librarian removed you from ${library.name}${reason ? `: ${reason}` : ''}. You can register again as a new student if you rejoin.`,
+    link: '/student/login',
+    push: false,
+  }).catch(() => {});
+  return { student: await User.findById(student._id), cancelledMemberships: cancelled.length, ...purged };
+}
+
+/**
+ * Complete removal: after the memberships are cancelled, take away everything that gives the student
+ * access to this library, in one transaction (where MongoDB supports them):
+ *   - sign the account out everywhere (tokenVersion), retire the QR / ID card, push tokens, fingerprint
+ *     ID and referral code, so no old code, card, finger or session works any more;
+ *   - delete library-specific data that has no historical value: memberships that never had a payment,
+ *     open shift-change requests, the student's notifications, announcement "seen" marks and ad events.
+ * Kept on purpose (operational / legal records): payments and receipts, paid memberships (cancelled),
+ * attendance, membership history events and the audit trail. Other libraries' data is never touched:
+ * every query is limited to this student account, which belongs to this library only.
+ */
+export async function purgeLibraryAccess({ library, studentId }) {
+  return withTransaction(async (session) => {
+    const opts = session ? { session } : {};
+    const user = await User.findOneAndUpdate(
+      { _id: studentId, library: library._id, role: 'student', 'enrollment.status': 'removed' },
+      { $inc: { tokenVersion: 1, qrVersion: 1 }, $unset: { cardToken: 1, pushTokens: 1, fingerprintId: 1, referralCode: 1, resetPasswordToken: 1, resetPasswordExpires: 1 } },
+      { ...opts, returnDocument: 'after' },
+    );
+    if (!user) return { purged: false };
+    const paidMembershipIds = await Payment.distinct('membership', { student: studentId, library: library._id, membership: { $ne: null } }, opts);
+    const memberships = await StudentMembership.deleteMany(
+      { student: studentId, library: library._id, status: 'cancelled', _id: { $nin: paidMembershipIds }, payment: { $exists: false } },
+      opts,
+    );
+    const requests = await ShiftChangeRequest.deleteMany({ student: studentId, status: 'pending' }, opts);
+    const notifications = await Notification.deleteMany({ recipient: studentId }, opts);
+    await Announcement.updateMany({ library: library._id, seenBy: studentId }, { $pull: { seenBy: studentId } }, opts);
+    await AdEvent.deleteMany({ user: studentId }, opts);
+    return { purged: true, deletedMemberships: memberships.deletedCount, deletedRequests: requests.deletedCount, deletedNotifications: notifications.deletedCount };
   });
-  return { student: updated, cancelledMemberships: cancelled.length };
 }
 
 export async function restoreStudentToLibrary({ library, student, actor, reason }) {
   if (!isRemoved(student)) throw ApiError.badRequest(`${student.name} is not removed from the library`);
-  const updated = await User.findOneAndUpdate(
-    { _id: student._id, 'enrollment.status': 'removed' },
-    { $set: { 'enrollment.status': 'active', 'enrollment.restoredAt': new Date(), 'enrollment.restoredBy': actor?._id } },
-    { returnDocument: 'after' },
-  );
+  // The student may have registered again as a new student after the removal: two enrolled accounts
+  // with the same email or mobile number are not allowed.
+  const twin = await User.exists({ _id: { $ne: student._id }, library: library._id, role: 'student', 'enrollment.status': { $ne: 'removed' }, $or: [{ email: student.email }, { mobile: student.mobile }] });
+  if (twin) throw ApiError.conflict(`${student.name} has registered again as a new student. Use that account instead.`, { code: 'REREGISTERED' });
+  let updated;
+  try {
+    updated = await User.findOneAndUpdate(
+      { _id: student._id, 'enrollment.status': 'removed' },
+      { $set: { 'enrollment.status': 'active', 'enrollment.restoredAt': new Date(), 'enrollment.restoredBy': actor?._id } },
+      { returnDocument: 'after' },
+    );
+  } catch (err) {
+    if (err?.code === 11000) throw ApiError.conflict(`${student.name} has registered again as a new student. Use that account instead.`, { code: 'REREGISTERED' });
+    throw err;
+  }
   if (!updated) throw ApiError.conflict('This student was changed by someone else. Please refresh.');
   await recordMembershipEvent({ library, student, type: 'student_restored', actor, reason });
   await notify({

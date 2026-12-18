@@ -8,6 +8,7 @@ import { adPlanState, clearAdsCache } from '../../lib/ads';
 import { formatDate } from '../../lib/format';
 import { colors } from '../../theme';
 import { PlusIcon } from '../../components/icons';
+import { AdTargetPicker, adWhereLabel } from '../../components/AdTargetPicker';
 import { AppText, Badge, Button, Card, Dialog, EmptyState, ErrorState, Loading, Page, Screen, Segmented, SelectField, Sheet, TextField, Toggle } from '../../components/ui';
 
 /*
@@ -21,6 +22,7 @@ export const AD_SOURCE_OPTIONS = [
   { value: 'google', label: 'Google' },
   { value: 'both', label: 'Both' },
 ];
+const AUDIENCE_TEXT = { both: 'Students + librarians', students: 'Students', librarians: 'Librarians' };
 const PAGE_SOURCE_OPTIONS = [{ value: 'inherit', label: 'Same as main switch' }, ...AD_SOURCE_OPTIONS];
 const PAGE_LABELS = {
   student_home: 'Student: Home',
@@ -30,10 +32,10 @@ const PAGE_LABELS = {
   student_study_hours: 'Student: Study hours',
   librarian_dashboard: 'Librarian: Dashboard (free plan only)',
 };
-/** "LIB123 · Ad-free till 15 Jan 2027" - a paid library sees no ads even when picked here. */
+/** "LIB123 · Ad-free till 15 Jan 2027" - librarians of a paid library see no ads even when picked here; its students still do. */
 const libraryLine = (l) => {
   const { state, paidUntil } = adPlanState(l);
-  const plan = state === 'paid' ? `Ad-free till ${formatDate(paidUntil)} (won't see ads)` : state === 'expired' ? 'Ad plan expired' : 'Free plan';
+  const plan = state === 'paid' ? `Ad-free till ${formatDate(paidUntil)} (librarians see no ads)` : state === 'expired' ? 'Ad plan expired' : 'Free plan';
   return [l.code || l.libraryId, plan].filter(Boolean).join(' · ');
 };
 const STATUS_TONE = { running: 'green', scheduled: 'blue', ended: 'gray', paused: 'amber' };
@@ -148,7 +150,7 @@ function SponsorAds() {
       <Button icon={PlusIcon} onPress={() => setEditing({})} full>
         New sponsor ad
       </Button>
-      {ads.length === 0 ? <EmptyState title="No sponsor ads yet" message="Add a local business ad. It shows to students of the libraries you pick." /> : null}
+      {ads.length === 0 ? <EmptyState title="No sponsor ads yet" message="Add a local business ad. It shows to students and/or librarians of the libraries and places you pick." /> : null}
       {ads.map((ad) => (
         <Card key={ad._id} onPress={() => setEditing(ad)} accessibilityLabel={`Edit ${ad.sponsor}`}>
           <View style={styles.adHead}>
@@ -158,6 +160,9 @@ function SponsorAds() {
               {ad.title ? <AppText variant="small">{ad.title}</AppText> : null}
               <AppText variant="tiny" color={colors.muted}>
                 {formatDate(ad.startDate)} – {formatDate(ad.endDate)} · {ad.allLibraries ? 'All libraries' : `${ad.libraries?.length || 0} libraries`}
+              </AppText>
+              <AppText variant="tiny" color={colors.muted}>
+                {AUDIENCE_TEXT[ad.audience || 'both']} · {adWhereLabel(ad)}
               </AppText>
               <AppText variant="tiny" color={colors.muted}>
                 {ad.views || 0} views · {ad.taps || 0} taps · {ad.ctr || 0}% tap rate
@@ -204,6 +209,10 @@ function AdEditor({ ad, onClose, onSaved }) {
       libraries: (ad.libraries || []).map((l) => l._id || l),
       placements: ad.placements?.length ? ad.placements : [],
       isActive: ad.isActive !== false,
+      audience: ad.audience || 'both',
+      targetScope: ad.targetScope || 'all_india',
+      targetStates: (ad.targetStates || []).map((x) => x._id || x),
+      targetDistricts: (ad.targetDistricts || []).map((x) => x._id || x),
     });
   }, [ad]);
 
@@ -222,7 +231,13 @@ function AdEditor({ ad, onClose, onSaved }) {
   const save = async () => {
     setSaving(true);
     try {
-      const body = { ...f, placements: f.placements, libraries: f.allLibraries ? [] : f.libraries };
+      const body = {
+        ...f,
+        placements: f.placements,
+        libraries: f.allLibraries ? [] : f.libraries,
+        targetStates: f.targetScope === 'all_india' ? [] : f.targetStates,
+        targetDistricts: f.targetScope === 'districts' ? f.targetDistricts : [],
+      };
       const { data: res } = isNew ? await api.post('/admin/ads/local', body) : await api.put(`/admin/ads/local/${ad._id}`, body);
       if (banner) await uploadImage(`/admin/ads/local/${res.data._id}/image`, 'image', banner);
       toast.success(res.message || 'Ad saved');
@@ -300,6 +315,7 @@ function AdEditor({ ad, onClose, onSaved }) {
           <TextField label="End (YYYY-MM-DD)" value={f.endDate} onChangeText={set('endDate')} style={styles.flex} />
         </View>
         <Toggle label="Running" description="Turn off to pause this ad." value={f.isActive} onValueChange={set('isActive')} />
+        <AdTargetPicker value={f} onChange={(patch) => setF((s) => ({ ...s, ...patch }))} />
         <Toggle label="All libraries" description="Off: show only in the libraries ticked below." value={f.allLibraries} onValueChange={set('allLibraries')} />
         {!f.allLibraries ? (
           <View style={styles.pickList}>

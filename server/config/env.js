@@ -73,6 +73,19 @@ export const config = {
     intervalMinutes: Math.max(1, int(env.SCHEDULER_INTERVAL_MINUTES, 15)),
   },
   scanCooldownSeconds: int(env.SCAN_COOLDOWN_SECONDS, 60),
+  // Automatic check-out when a student's shift (or plan hours) is over. Runs on its own short timer.
+  autoCheckout: {
+    enabled: bool(env.AUTO_CHECKOUT_ENABLED, true),
+    intervalSeconds: Math.max(15, int(env.AUTO_CHECKOUT_INTERVAL_SECONDS, 60)),
+  },
+  // Recent activity (audit log) records are deleted this many days after they were created.
+  recentActivityTtlDays: Math.max(1, int(env.RECENT_ACTIVITY_TTL_DAYS, 7)),
+  // Fingerprint devices: punches older than this are not turned into attendance (stored as 'stale').
+  biometric: {
+    maxPunchAgeHours: Math.max(1, int(env.BIOMETRIC_MAX_PUNCH_AGE_HOURS, 72)),
+    // Optional: only accept ADMS pushes from these IPs (comma-separated). Empty = any IP.
+    admsAllowedIps: (env.ADMS_ALLOWED_IPS || '').split(',').map((s) => s.trim()).filter(Boolean),
+  },
   email: {
     // smtp (default when SMTP_HOST is set) | json (logs rendered messages) | memory (tests)
     transport: env.EMAIL_TRANSPORT || (env.SMTP_HOST ? 'smtp' : 'none'),

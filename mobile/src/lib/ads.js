@@ -2,10 +2,11 @@ import api from '../api/client';
 
 /*
  * Ads for the signed-in student or librarian. The server decides everything (ad source, paid plan,
- * per-page switches, which sponsor ad runs); the app asks once for every page and keeps the answer a
- * few minutes. Logging out or switching account clears it.
+ * per-page switches, which sponsor ad runs); the app asks once for every page and keeps the answer for
+ * a minute. Logging out or switching account clears it.
  */
-const TTL = 3 * 60 * 1000;
+// Short, so an admin switching ads on or off for a library shows up within a minute.
+const TTL = 60 * 1000;
 let cache = { at: 0, promise: null };
 const listeners = new Set();
 

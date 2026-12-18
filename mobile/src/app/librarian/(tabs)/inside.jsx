@@ -75,7 +75,7 @@ export default function Inside() {
                   {s.student?.name}
                 </AppText>
                 <AppText variant="small">
-                  #{s.student?.memberNo} · in at {formatTime(s.checkIn)}
+                  #{s.student?.memberNo} · in at {formatTime(s.checkIn)}{s.method === 'fingerprint' ? ' · Fingerprint' : s.method === 'qr' ? ' · QR' : ''}
                   {s.seatNumber ? ` · Seat ${s.seatNumber}` : ''}
                 </AppText>
                 <View style={styles.meta}>

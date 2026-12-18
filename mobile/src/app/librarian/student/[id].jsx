@@ -8,7 +8,7 @@ import { useFetch } from '../../../hooks/useFetch';
 import { colors } from '../../../theme';
 import { capitalize, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime, paymentDisplayStatus } from '../../../lib/format';
 import { scanErrorTitle } from '../../../lib/scanMessages';
-import { ArrowLeftRightIcon, CreditCardIcon, IdCardIcon, KeyRoundIcon, MailIcon, MessageCircleIcon, PhoneIcon, QrCodeIcon, RefreshCwIcon, RotateCcwIcon, UserMinusIcon, UserPlusIcon, WalletIcon } from '../../../components/icons';
+import { ArrowLeftRightIcon, CreditCardIcon, FingerprintIcon, IdCardIcon, KeyRoundIcon, MailIcon, MessageCircleIcon, PhoneIcon, QrCodeIcon, RefreshCwIcon, RotateCcwIcon, UserMinusIcon, UserPlusIcon, WalletIcon } from '../../../components/icons';
 import { AssignPlanSheet } from '../../../components/AssignPlanSheet';
 import { ChangePlanSheet } from '../../../components/ChangePlanSheet';
 import { MembershipTimeline } from '../../../components/MembershipTimeline';
@@ -17,7 +17,7 @@ import { ReasonSheet } from '../../../components/ReasonSheet';
 import { MembershipShiftActions } from '../../../components/MembershipShiftSheets';
 import { shiftTime } from '../../../components/ShiftPicker';
 import { ImageUploadSheet } from '../../../components/ImageUploadSheet';
-import { AppText, Avatar, Badge, Banner, Button, Card, Dialog, Divider, ErrorState, KeyValue, ListItem, Loading, Screen, Sheet, Stat, StatGrid, StatusBadge } from '../../../components/ui';
+import { AppText, Avatar, Badge, Banner, Button, Card, Dialog, Divider, ErrorState, KeyValue, ListItem, Loading, Screen, Sheet, Stat, StatGrid, StatusBadge, TextField } from '../../../components/ui';
 
 function ContactButton({ icon: Icon, label, onPress }) {
   return (
@@ -39,6 +39,7 @@ export default function StudentProfile() {
   const [cancelling, setCancelling] = useState(null);
   const [reactivating, setReactivating] = useState(null);
   const [removing, setRemoving] = useState(false);
+  const [fingerprintOpen, setFingerprintOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [qr, setQr] = useState(null);
@@ -237,6 +238,12 @@ export default function StudentProfile() {
         <Divider />
         <ListItem icon={KeyRoundIcon} iconTone="red" title="Reset password" onPress={resetPassword} />
         <Divider />
+        {!removed ? (
+          <>
+            <ListItem icon={FingerprintIcon} title="Fingerprint ID" subtitle={s.fingerprintId ? `Device user ${s.fingerprintId}` : `Not set (member no. ${s.memberNo} is used)`} onPress={() => setFingerprintOpen(true)} />
+            <Divider />
+          </>
+        ) : null}
         {removed ? (
           <ListItem icon={UserPlusIcon} iconTone="green" title="Restore to library" onPress={() => setRestoring(true)} />
         ) : (
@@ -305,10 +312,11 @@ export default function StudentProfile() {
         onConfirm={(reason) => post(`/memberships/${cancelling._id}/cancel`, { reason }, () => setCancelling(null))}
         onClose={() => setCancelling(null)}
       />
+      <FingerprintIdSheet visible={fingerprintOpen} student={s} onClose={() => setFingerprintOpen(false)} onSaved={refetch} />
       <ReasonSheet
         visible={removing}
         title={`Remove ${s.name}?`}
-        message="Open memberships are cancelled, any seat is released and the student can no longer check in or buy a plan. Payments, receipts and history are kept. You can restore the student later."
+        message="Open memberships are cancelled, the seat is released, the QR code / ID card and fingerprint ID stop working and the student is logged out and cannot log in. Payments, receipts and attendance history are kept. The student can register again as a new student, and you can restore this record later."
         label="Reason for removal (shared with the student)"
         confirmLabel="Remove student"
         onConfirm={(reason) => post(`/students/${s._id}/remove`, { reason }, () => setRemoving(false))}
@@ -342,6 +350,44 @@ export default function StudentProfile() {
         onCancel={() => setTempPassword(null)}
       />
     </Screen>
+  );
+}
+
+/** The user number this student has on the fingerprint machine (used when the library matches by fingerprint ID). */
+function FingerprintIdSheet({ visible, student, onClose, onSaved }) {
+  const toast = useToast();
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (visible) setValue(student?.fingerprintId || '');
+  }, [visible, student?.fingerprintId]);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api.put(`/biometric/students/${student._id}`, { fingerprintId: value.trim() });
+      toast.success(data.message);
+      onSaved();
+      onClose();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="Fingerprint ID"
+      subtitle="The user ID this student has on the fingerprint machine. Leave empty to remove it."
+      footer={
+        <Button loading={busy} onPress={save} full>
+          Save
+        </Button>
+      }
+    >
+      <TextField label="Fingerprint ID" value={value} onChangeText={(v) => setValue(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={9} placeholder="e.g. 105" hint={`Only needed when the library matches by fingerprint ID. Otherwise the member no. (${student?.memberNo}) is used.`} />
+    </Sheet>
   );
 }
 

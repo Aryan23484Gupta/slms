@@ -65,6 +65,9 @@ export async function loadLibrary(req, res, next) {
   if (!library) throw ApiError.notFound('Library not found');
   req.library = library;
 
+  if (req.user.role === 'student' && req.user.enrollment?.status === 'removed') {
+    throw ApiError.forbidden('You were removed from this library. Register again as a new student to rejoin.', { code: 'STUDENT_REMOVED' });
+  }
   if (req.user.role === 'student' && (library.status !== 'approved' || !library.isActive)) {
     throw ApiError.forbidden('This library is currently unavailable. Please contact the librarian.', { code: 'LIBRARY_UNAVAILABLE' });
   }

@@ -4,7 +4,7 @@ import { Building2, CheckCircle2, ExternalLink, Search } from 'lucide-react';
 import api, { getErrorMessage } from '../../services/api.js';
 import { useDebounce, useFetch } from '../../hooks/useFetch.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, Input, KeyValue, Modal, PageHeader, Pagination, Select, StatCard, StatusBadge, Tabs } from '../../components/ui/index.js';
+import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, Input, KeyValue, Modal, PageHeader, Pagination, Select, StatCard, StatusBadge, Tabs, Toggle } from '../../components/ui/index.js';
 import { AD_SOURCE_OPTIONS } from './Ads.jsx';
 import { formatDate, formatDateTime } from '../../utils/format.js';
 
@@ -17,6 +17,36 @@ export function adPlanBadge(lib) {
   if (plan.tier !== 'paid') return { label: 'Free (ads)', tone: 'slate' };
   if (plan.paidUntil && new Date(plan.paidUntil) > new Date()) return { label: `Paid till ${formatDate(plan.paidUntil)}`, tone: 'green' };
   return { label: 'Plan expired (ads back)', tone: 'amber' };
+}
+
+/** Admin switches for one library: false only when the admin turned that audience's ads off. */
+export const adSwitches = (lib) => ({ students: lib?.adVisibility?.students !== false, librarians: lib?.adVisibility?.librarians !== false });
+
+/** Student / Librarian ads switches. Each one saves at once and only changes this library. */
+export function AdVisibilitySwitches({ lib, onSaved }) {
+  const toast = useToast();
+  const [value, setValue] = useState(adSwitches(lib));
+  const [busy, setBusy] = useState(null);
+  useEffect(() => setValue(adSwitches(lib)), [lib]);
+  const flip = async (key, on) => {
+    setBusy(key);
+    try {
+      const { data } = await api.patch(`/admin/libraries/${lib._id}/ads`, key === 'students' ? { studentAds: on } : { librarianAds: on });
+      setValue(adSwitches(data.data));
+      toast.success(`${key === 'students' ? 'Student' : 'Librarian'} ads turned ${on ? 'on' : 'off'} for ${lib.name}`);
+      onSaved?.();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="space-y-3">
+      <Toggle label="Student ads" description="Off hides every ad from this library's students." checked={value.students} disabled={Boolean(busy)} onChange={(v) => flip('students', v)} />
+      <Toggle label="Librarian ads" description="Off hides ads from this library's librarians. An active ad-free plan hides them too." checked={value.librarians} disabled={Boolean(busy)} onChange={(v) => flip('librarians', v)} />
+    </div>
+  );
 }
 
 /** Ads & plan for one library: ad source override and the paid (ad-free) plan with its valid-until date. */
@@ -48,9 +78,12 @@ function AdsPlanSection({ lib, onSaved }) {
         <p className="text-sm font-semibold text-slate-900">Ads &amp; plan</p>
         <Badge tone={badge.tone}>{badge.label}</Badge>
       </div>
+      <div className="mb-4 border-b border-slate-100 pb-4">
+        <AdVisibilitySwitches lib={lib} onSaved={onSaved} />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Select label="Ad source for this library" value={form.adSource} onChange={(e) => setForm({ ...form, adSource: e.target.value })} options={[{ value: 'inherit', label: 'Same as global setting' }, ...AD_SOURCE_OPTIONS]} />
-        <Select label="Plan" value={form.tier} onChange={(e) => setForm({ ...form, tier: e.target.value, paidUntil: e.target.value === 'paid' && !form.paidUntil ? plusDays(30) : form.paidUntil })} options={[{ value: 'free', label: 'Free (with ads)' }, { value: 'paid', label: 'Paid (no ads)' }]} />
+        <Select label="Ad-free plan (librarians)" hint="Paid hides librarian ads only. Students still see ads." value={form.tier} onChange={(e) => setForm({ ...form, tier: e.target.value, paidUntil: e.target.value === 'paid' && !form.paidUntil ? plusDays(30) : form.paidUntil })} options={[{ value: 'free', label: 'Free (with ads)' }, { value: 'paid', label: 'Paid (no librarian ads)' }]} />
         {form.tier === 'paid' && <Input label="Paid until" type="date" value={form.paidUntil} onChange={(e) => setForm({ ...form, paidUntil: e.target.value })} hint="Ads come back by themselves after this day." />}
         <Input label="Note (payment ref)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="UPI ref, amount..." />
       </div>
@@ -184,7 +217,7 @@ export default function AdminLibraries() {
         <StatCard label="Pending review" value={s?.pending} tone="amber" loading={!s} icon={Building2} />
         <StatCard label="Approved" value={s?.approved} tone="green" loading={!s} />
         <StatCard label="Students on platform" value={stats.data?.students} loading={!s} />
-        <StatCard label="Librarians" value={stats.data?.librarians} tone="slate" loading={!s} />
+        <StatCard label="Librarians" value={stats.data?.librarians} tone="slate" loading={!s} to="/admin/librarians" hint="Open list" />
       </div>
       <Tabs
         value={status}
@@ -208,7 +241,20 @@ export default function AdminLibraries() {
             { key: 'owner', header: 'Owner', render: (l) => <div><p>{l.owner?.name}</p><p className="text-xs text-slate-500">{l.owner?.mobile}</p></div> },
             { key: 'createdAt', header: 'Registered', render: (l) => formatDate(l.createdAt) },
             { key: 'status', header: 'Status', render: (l) => <StatusBadge status={l.status} /> },
-            { key: 'ads', header: 'Ads plan', render: (l) => { const b = adPlanBadge(l); return <Badge tone={b.tone}>{b.label}</Badge>; } },
+            {
+              key: 'ads',
+              header: 'Ads',
+              render: (l) => {
+                const b = adPlanBadge(l);
+                const sw = adSwitches(l);
+                return (
+                  <div className="flex flex-col items-start gap-1">
+                    <Badge tone={b.tone}>{b.label}</Badge>
+                    {(!sw.students || !sw.librarians) && <span className="text-xs text-slate-500">Off for {[!sw.students && 'students', !sw.librarians && 'librarians'].filter(Boolean).join(' & ')}</span>}
+                  </div>
+                );
+              },
+            },
             {
               key: 'actions',
               header: '',

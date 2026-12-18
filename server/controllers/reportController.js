@@ -21,6 +21,8 @@ import {
   zonedParts,
 } from '../utils/dates.js';
 import { refreshSeatSummary } from '../services/libraries.js';
+import { autoCheckoutExpiredShifts } from '../services/attendance.js';
+import { config } from '../config/env.js';
 import { attendancePercent, openDaysInRange } from '../services/stats.js';
 import { rupees, sendTableExport } from '../services/documents.js';
 
@@ -43,6 +45,8 @@ const monthLabel = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleString('en-IN'
 
 /** How many items the dashboard's "recent" lists (payments, registrations, entry/exit) show. */
 const DASHBOARD_RECENT = 3;
+/** The dashboard's recent entry/exit list only shows the last RECENT_ACTIVITY_TTL_DAYS days. */
+const RECENT_ACTIVITY_DAYS = config.recentActivityTtlDays;
 
 export async function dashboard(req, res) {
   const library = req.library;
@@ -53,6 +57,7 @@ export async function dashboard(req, res) {
   const from14 = addDaysKey(today, -13);
   const monthStart = monthStartKey(today);
   const sixMonthsStart = addMonthsKey(monthStart, -5);
+  await autoCheckoutExpiredShifts(now, { libraryId: libId });
 
   const [
     totalStudents,
@@ -72,8 +77,8 @@ export async function dashboard(req, res) {
     recentActivity,
     expiring,
   ] = await Promise.all([
-    User.countDocuments({ library: libId, role: 'student' }),
-    User.countDocuments({ library: libId, role: 'student', isActive: true }),
+    User.countDocuments({ library: libId, role: 'student', 'enrollment.status': { $ne: 'removed' } }),
+    User.countDocuments({ library: libId, role: 'student', isActive: true, 'enrollment.status': { $ne: 'removed' } }),
     Attendance.countDocuments({ library: libId, status: 'in' }),
     Attendance.distinct('student', { library: libId, date: today }),
     StudentMembership.countDocuments({ library: libId, status: { $in: ['active', 'upcoming'] }, startDate: { $lte: now }, endDate: { $gte: now } }),
@@ -98,7 +103,7 @@ export async function dashboard(req, res) {
       { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$paidAt', timezone: tz } }, net: { $sum: NET }, count: { $sum: 1 } } },
     ]),
     User.find({ library: libId, role: 'student' }).sort({ createdAt: -1 }).limit(DASHBOARD_RECENT).select('name memberNo avatar createdAt membership').lean(),
-    Attendance.find({ library: libId }).sort({ updatedAt: -1 }).limit(DASHBOARD_RECENT).populate('student', 'name memberNo avatar').lean(),
+    Attendance.find({ library: libId, updatedAt: { $gte: new Date(now.getTime() - RECENT_ACTIVITY_DAYS * DAY_MS) } }).sort({ updatedAt: -1 }).limit(DASHBOARD_RECENT).populate('student', 'name memberNo avatar').lean(),
     StudentMembership.find({ library: libId, status: 'active', endDate: { $gte: now, $lte: new Date(now.getTime() + 7 * DAY_MS) } })
       .sort({ endDate: 1 })
       .limit(10)

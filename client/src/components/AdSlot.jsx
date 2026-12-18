@@ -6,9 +6,10 @@ import { formatDate } from '../utils/format.js';
 /*
  * Ads on the website. Google AdMob only exists in the mobile app, so the web shows the platform's own
  * sponsor ("local") ads. The server decides everything (ad source, paid plan, page switches); the
- * answer for every page is fetched once and kept for a few minutes.
+ * answer for every page is fetched once and kept for a minute.
  */
-const TTL = 3 * 60 * 1000;
+// Short, so an admin switching a library's ads on or off shows up within a minute.
+const TTL = 60 * 1000;
 let cache = { at: 0, promise: null };
 
 export function loadAds({ fresh = false } = {}) {
@@ -88,7 +89,8 @@ export default function AdSlot({ placement, className = 'mt-5' }) {
 /** Librarian dashboard: plan banner ("Remove ads ₹499/mo" or "Plan expired") plus the ad spot. */
 export function LibrarianAdsStrip({ className = 'mt-5' }) {
   const data = useAds('librarian_dashboard');
-  if (!data) return null;
+  // The admin turned librarian ads off for this library: no ads and no "remove ads" offer.
+  if (!data || data.reason === 'admin_off') return null;
   const { plan, removeAds } = data;
   const price = removeAds?.price ?? 499;
   const contact = removeAds?.contactPhone;
@@ -98,11 +100,11 @@ export function LibrarianAdsStrip({ className = 'mt-5' }) {
       <p className="min-w-0 flex-1">
         {plan?.expired ? (
           <>
-            <span className="font-semibold">Ad-free plan expired{plan.paidUntil ? ` on ${formatDate(plan.paidUntil)}` : ''}.</span> Renew to remove ads for your library and students.
+            <span className="font-semibold">Ad-free plan expired{plan.paidUntil ? ` on ${formatDate(plan.paidUntil)}` : ''}.</span> Renew to remove ads from your dashboard.
           </>
         ) : (
           <>
-            <span className="font-semibold">Remove ads for ₹{price}/month.</span> Your library and students see no ads.
+            <span className="font-semibold">Remove ads for ₹{price}/month.</span> Your dashboard shows no ads.
           </>
         )}
       </p>

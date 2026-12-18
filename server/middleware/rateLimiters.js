@@ -50,3 +50,7 @@ export const uploadLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: config.r
 
 /** Public ID-card verification: generous for a scanner at a desk, but slows down token guessing. */
 export const verifyLimiter = limiter({ windowMs: 60 * 1000, limit: config.rateLimit.verifyMax });
+
+/** Fingerprint devices and the LAN bridge (machines, not people): generous but bounded per IP. */
+export const deviceLimiter = limiter({ windowMs: 60 * 1000, limit: 300, handler: (req, res) => res.status(429).type('text/plain').send('Too many requests') });
+export const bridgeLimiter = limiter({ windowMs: 60 * 1000, limit: 120 });

@@ -15,6 +15,7 @@ import { ExportButtons } from '../../components/ExportButtons';
 import { ReasonSheet } from '../../components/ReasonSheet';
 import { ShiftSeatField, shiftTime } from '../../components/ShiftPicker';
 import { MembershipShiftActions } from '../../components/MembershipShiftSheets';
+import { FingerprintPanel } from '../../components/FingerprintPanel';
 import { AppText, Avatar, Badge, Banner, Button, Card, Chips, EmptyState, ErrorState, Loading, Screen, Segmented, SelectField, Sheet, Stat, StatGrid, StatusBadge, TextField, Toggle } from '../../components/ui';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -616,14 +617,22 @@ function StatsTab({ shifts }) {
 // ---------------------------------------------------------------- screens
 
 /** Bottom "Attendance" tab: only the shift-wise attendance view of this page. */
+const ATTENDANCE_VIEWS = [
+  { value: 'shifts', label: 'Shift-wise' },
+  { value: 'fingerprint', label: 'Fingerprint' },
+];
+
 export function ShiftAttendanceScreen() {
+  const params = useLocalSearchParams();
+  const [view, setView] = useState(params.view === 'fingerprint' ? 'fingerprint' : 'shifts');
   const list = useFetch('/shifts', null, { refetchOnFocus: true });
   const shifts = list.data?.shifts || [];
   if (list.loading && !list.data) return <Loading />;
   if (list.error && !list.data) return <ErrorState message={list.error} onRetry={list.refresh} />;
   return (
     <Screen onRefresh={list.refresh} refreshing={list.refreshing} keyboard>
-      <AttendanceTab shifts={shifts} />
+      <Segmented options={ATTENDANCE_VIEWS} value={view} onChange={setView} />
+      {view === 'fingerprint' ? <FingerprintPanel /> : <AttendanceTab shifts={shifts} />}
     </Screen>
   );
 }

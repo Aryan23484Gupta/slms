@@ -6,7 +6,14 @@
  *   library override (Library.adSource)       -> e.g. "local" for one library
  *   page override (AdSettings.pages[p].source)
  *   global source (AdSettings.source)         -> off | local | google | both
- * A library on an active paid plan (adPlan.tier = 'paid' and paidUntil in the future) sees no ads.
+ * Who sees ads, checked on the server for every request (the apps never decide this themselves):
+ *   1. Admin switch OFF for the audience (Library.adVisibility.students / .librarians) -> no ads.
+ *   2. Admin switch ON -> ads allowed, subject to the subscription rule:
+ *   3. an active paid plan (adPlan.tier = 'paid', paidUntil in the future) hides LIBRARIAN ads only.
+ *      When paidUntil passes, librarian ads come back by themselves (checked on read).
+ *   4. Students keep seeing ads unless the admin switched student ads off.
+ *   5. Sponsor ads also have to match the audience (students / librarians / both) and the location
+ *      of the viewer's library (all India, chosen states, or chosen districts).
  *
  * Placement rule: a running local (sponsor) ad takes the main spot as a native card and Google moves
  * to the bottom banner. With no local ad, Google takes the main spot as a native ad.
@@ -68,18 +75,38 @@ export function effectiveSource(settings, library, placement) {
 const includesLocal = (s) => s === 'local' || s === 'both';
 const includesGoogle = (s) => s === 'google' || s === 'both';
 
-/** Running sponsor ads for a library and page (active, inside their dates, targeted at this library). */
-export function runningAdsFilter(libraryId, placement, now = new Date()) {
-  const filter = {
+const audienceOf = (role) => (role === 'librarian' ? 'librarians' : 'students');
+
+/**
+ * Running sponsor ads for a library, page and audience: active, inside their dates, aimed at this
+ * library (all libraries or chosen ones), at this audience, and at this library's state / district.
+ */
+export function runningAdsFilter(library, placement, { audience = 'students', now = new Date() } = {}) {
+  const libraryId = library?._id || library;
+  const stateId = library?.state?._id || library?.state;
+  const districtId = library?.city?._id || library?.city;
+  const location = [{ targetScope: { $exists: false } }, { targetScope: 'all_india' }];
+  if (stateId) location.push({ targetScope: 'states', targetStates: stateId });
+  if (districtId) location.push({ targetScope: 'districts', targetDistricts: districtId });
+  return {
     isActive: true,
     startDate: { $lte: now },
     endDate: { $gte: now },
     $and: [
       { $or: [{ allLibraries: true }, { libraries: libraryId }] },
       { $or: [{ placements: { $exists: false } }, { placements: { $size: 0 } }, { placements: placement }] },
+      { $or: [{ audience: { $exists: false } }, { audience: { $in: [audience, 'both'] } }] },
+      { $or: location },
     ],
   };
-  return filter;
+}
+
+/** Whether this audience of the library may see ads at all, and why not. */
+export function audienceAllowed(library, role, now = new Date()) {
+  const audience = audienceOf(role);
+  if (library?.adVisibility?.[audience] === false) return { allowed: false, reason: 'admin_off' };
+  if (audience === 'librarians' && planStatus(library, now).active) return { allowed: false, reason: 'subscription' };
+  return { allowed: true, reason: null };
 }
 
 export const publicLocalAd = (ad) =>
@@ -112,20 +139,22 @@ export async function adsForPlacement(library, placement, { role } = {}) {
     source: 'off',
     local: null,
     google: null,
+    reason: null,
     plan: { tier: plan.tier, paidUntil: plan.paidUntil, active: plan.active, expired: plan.expired, daysLeft: plan.daysLeft },
     removeAds: role === 'librarian' ? { price: settings.removeAdsPrice, contactPhone: settings.contactPhone || null } : undefined,
   };
   if (!AD_PLACEMENTS.includes(placement)) return base;
   if (placement === 'librarian_dashboard' && role !== 'librarian') return base;
   if (placement !== 'librarian_dashboard' && role !== 'student') return base;
-  if (plan.active) return base; // paid plan: no ads at all
+  const gate = audienceAllowed(library, role);
+  if (!gate.allowed) return { ...base, reason: gate.reason };
 
   const source = effectiveSource(settings, library, placement);
-  if (source === 'off') return { ...base, source };
+  if (source === 'off') return { ...base, source, reason: 'source_off' };
 
   let local = null;
   if (includesLocal(source)) {
-    const ads = await LocalAd.find(runningAdsFilter(library._id, placement)).select('sponsor title text imageUrl link phone cta').limit(20).lean();
+    const ads = await LocalAd.find(runningAdsFilter(library, placement, { audience: audienceOf(role) })).select('sponsor title text imageUrl link phone cta').limit(20).lean();
     if (ads.length) local = ads[Math.floor(Math.random() * ads.length)];
   }
   const google = includesGoogle(source) ? { slot: local ? 'banner' : 'native', units: googleUnits(settings) } : null;
