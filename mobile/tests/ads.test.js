@@ -14,8 +14,13 @@ test('a running sponsor ad takes the main spot and Google moves to the bottom ba
   assert.deepEqual(adLayout({ show: true, local: { _id: 1 }, google: null }), { main: 'local', bottom: null });
 });
 
-test('without a sponsor ad Google takes the main spot as a native ad', () => {
-  assert.deepEqual(adLayout({ show: true, local: null, google: google('native') }), { main: 'google', bottom: null });
+test('without a sponsor ad (Google only, or Both with the ad paused) Google fills the main and bottom spots', () => {
+  assert.deepEqual(adLayout({ show: true, local: null, google: google('native') }), { main: 'google', bottom: 'google' });
+});
+
+test('when the two spots touch, Google fills only one, and still sits under a sponsor ad', () => {
+  assert.deepEqual(adLayout({ show: true, local: null, google: google('native') }, { stacked: true }), { main: 'google', bottom: null });
+  assert.deepEqual(adLayout({ show: true, local: { _id: 1 }, google: google('banner') }, { stacked: true }), { main: 'local', bottom: 'google' });
 });
 
 test('unit IDs per platform and phone links', () => {

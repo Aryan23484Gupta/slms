@@ -15,8 +15,9 @@
  *   5. Sponsor ads also have to match the audience (students / librarians / both) and the location
  *      of the viewer's library (all India, chosen states, or chosen districts).
  *
- * Placement rule: a running local (sponsor) ad takes the main spot as a native card and Google moves
- * to the bottom banner. With no local ad, Google takes the main spot as a native ad.
+ * Placement rule: a running local (sponsor) ad takes the main spot and Google gets the bottom banner.
+ * With no local ad, Google fills the main spot (native ad, else a banner) and keeps the bottom banner.
+ * The app lays this out (mobile/src/lib/adLayout.js); `google.slot` is only read by older app versions.
  */
 import { AdEvent, AdSettings, AD_PLACEMENTS, LocalAd } from '../models/index.js';
 import { dateKey } from '../utils/dates.js';

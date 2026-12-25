@@ -66,7 +66,7 @@ function SettingsTab() {
     <div className="space-y-5">
       <Card title="Ad source" description="Applies to every library unless a library or page has its own setting. A library's active ad-free plan hides librarian ads; students still see ads unless you switch them off for that library.">
         <Select label="Show ads from" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} options={AD_SOURCE_OPTIONS} />
-        <p className="mt-2 text-xs text-slate-500">When a local sponsor ad is running it takes the main spot and Google moves to the bottom banner. With no local ad, Google takes the main spot. The website only shows local ads.</p>
+        <p className="mt-2 text-xs text-slate-500">When a local sponsor ad is running it takes the main spot and Google shows as a banner at the bottom. With no local ad, Google fills the main spot too. The website only shows local ads.</p>
       </Card>
       <Card title="Pages" description="Turn ads on or off per page, or give a page its own source. Changes apply in the app without an update.">
         <ul className="divide-y divide-slate-100">

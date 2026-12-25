@@ -104,7 +104,7 @@ function AdSettings() {
       <Card title="Ads switch" subtitle="Which ads students and free-plan librarians see.">
         <Segmented options={AD_SOURCE_OPTIONS} value={form.source} onChange={(v) => setForm((f) => ({ ...f, source: v }))} />
         <AppText variant="tiny" color={colors.muted} style={styles.note}>
-          Both: a running sponsor ad takes the main spot and Google moves to a banner at the bottom. With no sponsor ad running, Google takes the main spot.
+          Google and Both: a Google banner shows at the bottom. In Both, a running sponsor ad takes the main spot; with no sponsor ad running, Google fills the main spot too.
         </AppText>
       </Card>
 

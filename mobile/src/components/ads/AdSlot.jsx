@@ -70,27 +70,45 @@ export function LocalAdCard({ ad, placement, style }) {
   );
 }
 
-/** Google native ad in the main spot (looks like a card, marked "Ad"). Renders nothing until an ad loads. */
-export function GoogleNativeAd({ unitId, style }) {
+// A native ad that has not answered by now counts as failed, so the banner can take its place.
+const NATIVE_TIMEOUT = 10 * 1000;
+
+/** Google native ad in the main spot (looks like a card, marked "Ad"). Shows `fallback` when no native ad loads. */
+export function GoogleNativeAd({ unitId, style, fallback = null }) {
   const g = googleAds();
   const [ad, setAd] = useState(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!g || !unitId) return undefined;
-    let alive = true;
+    let waiting = true;
     let loaded = null;
+    setAd(null);
+    setFailed(false);
+    const giveUp = (err) => {
+      if (!waiting) return;
+      waiting = false;
+      console.warn('Google native ad did not load:', err?.code || '', err?.message || err);
+      setFailed(true);
+    };
+    const timer = setTimeout(() => giveUp('timed out'), NATIVE_TIMEOUT);
     g.NativeAd.createForAdRequest(unitId, { requestNonPersonalizedAdsOnly: true })
       .then((a) => {
+        if (!waiting) return a.destroy();
+        waiting = false;
         loaded = a;
-        if (alive) setAd(a);
-        else a.destroy();
+        return setAd(a);
       })
-      .catch(() => {});
+      .catch(giveUp)
+      .finally(() => clearTimeout(timer));
     return () => {
-      alive = false;
+      waiting = false;
+      clearTimeout(timer);
       loaded?.destroy?.();
     };
   }, [g, unitId]);
-  if (!g || !ad) return null;
+  if (!g) return null;
+  if (failed || !unitId) return fallback;
+  if (!ad) return null;
   const { NativeAdView, NativeAsset, NativeAssetType, NativeMediaView } = g;
   return (
     <NativeAdView nativeAd={ad} style={[styles.card, style]}>
@@ -141,32 +159,35 @@ export function GoogleNativeAd({ unitId, style }) {
   );
 }
 
-/** Google banner for the bottom of a page. */
-export function GoogleBanner({ unitId, style }) {
+/** Google banner: a wide strip for the bottom of a page, or a `large` box for the main spot. */
+export function GoogleBanner({ unitId, style, large = false }) {
   const g = googleAds();
   const [failed, setFailed] = useState(false);
   if (!g || !unitId || failed) return null;
   const { BannerAd, BannerAdSize } = g;
   return (
     <View style={[styles.bannerWrap, style]}>
-      <BannerAd unitId={unitId} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} requestOptions={{ requestNonPersonalizedAdsOnly: true }} onAdFailedToLoad={() => setFailed(true)} />
+      <BannerAd unitId={unitId} size={large ? BannerAdSize.MEDIUM_RECTANGLE : BannerAdSize.ANCHORED_ADAPTIVE_BANNER} requestOptions={{ requestNonPersonalizedAdsOnly: true }} onAdFailedToLoad={() => setFailed(true)} />
     </View>
   );
 }
 
-/** Main ad spot of a page: the sponsor card, or a Google native ad when no sponsor ad runs. */
+/** Main ad spot of a page: the sponsor card, or a Google ad (native, else banner) when no sponsor ad runs. */
 export function AdMain({ placement, style }) {
   const data = useAds(placement);
   const { main } = adLayout(data);
   if (main === 'local') return <LocalAdCard ad={data.local} placement={placement} style={style} />;
-  if (main === 'google') return <GoogleNativeAd unitId={unitFor(data, 'native', Platform.OS)} style={style} />;
+  if (main === 'google') {
+    const banner = <GoogleBanner unitId={unitFor(data, 'banner', Platform.OS)} style={style} large />;
+    return <GoogleNativeAd unitId={unitFor(data, 'native', Platform.OS)} style={style} fallback={banner} />;
+  }
   return null;
 }
 
-/** Bottom ad spot of a page: the Google banner when a sponsor ad holds the main spot. */
-export function AdBottom({ placement, style }) {
+/** Bottom ad spot of a page: the Google banner. `stacked` when it sits right under the main spot. */
+export function AdBottom({ placement, style, stacked = false }) {
   const data = useAds(placement);
-  const { bottom } = adLayout(data);
+  const { bottom } = adLayout(data, { stacked });
   if (bottom === 'google') return <GoogleBanner unitId={unitFor(data, 'banner', Platform.OS)} style={style} />;
   return null;
 }
@@ -176,7 +197,7 @@ export function AdSlot({ placement, style }) {
   return (
     <>
       <AdMain placement={placement} style={style} />
-      <AdBottom placement={placement} />
+      <AdBottom placement={placement} stacked />
     </>
   );
 }
@@ -215,7 +236,7 @@ export function LibrarianAdsStrip() {
           ) : null}
         </Pressable>
       ) : null}
-      <AdBottom placement="librarian_dashboard" />
+      <AdBottom placement="librarian_dashboard" stacked />
     </>
   );
 }

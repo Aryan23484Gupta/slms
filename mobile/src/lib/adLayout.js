@@ -2,14 +2,15 @@
 
 /**
  * Where each kind of ad goes, from the server's answer for one page:
- *   main   - 'local' (sponsor card) | 'google' (native ad) | null
+ *   main   - 'local' (sponsor card) | 'google' (native ad, or a banner when no native ad loads) | null
  *   bottom - 'google' (banner) | null
- * A running sponsor ad takes the main spot and Google moves to the bottom banner.
+ * Google always gets the bottom banner; a running sponsor ad takes the main spot, otherwise Google fills it too.
+ * `stacked`: the two spots sit right next to each other, so Google fills only one of them.
  */
-export function adLayout(data) {
+export function adLayout(data, { stacked = false } = {}) {
   if (!data?.show) return { main: null, bottom: null };
   if (data.local) return { main: 'local', bottom: data.google ? 'google' : null };
-  if (data.google) return { main: data.google.slot === 'banner' ? null : 'google', bottom: data.google.slot === 'banner' ? 'google' : null };
+  if (data.google) return { main: 'google', bottom: stacked ? null : 'google' };
   return { main: null, bottom: null };
 }
 
