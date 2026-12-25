@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { AppState, Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { assetUrl } from '../../api/client';
 import { adLayout, loadAds, subscribeAds, telUrl, trackAd, unitFor } from '../../lib/ads';
 import { colors, radius } from '../../theme';
@@ -8,18 +9,32 @@ import { ExternalLinkIcon, MegaphoneIcon, PhoneIcon } from '../icons';
 import { AppText } from '../ui';
 import { googleAds } from './googleAds';
 
-/** Server answer for one ad page (null until loaded). */
+/**
+ * Server answer for one ad page (null until loaded). Asked again (at most once a minute) when the page is
+ * opened or the app returns to the foreground, because tab pages stay mounted and would keep old settings.
+ */
 export function useAds(placement) {
   const [all, setAll] = useState(null);
   useEffect(() => {
     let alive = true;
-    loadAds().then((a) => alive && setAll(a));
     const off = subscribeAds((a) => alive && setAll(a));
     return () => {
       alive = false;
       off();
     };
   }, []);
+  useFocusEffect(
+    useCallback(() => {
+      let focused = true;
+      const load = () => loadAds().then((a) => focused && setAll(a));
+      load();
+      const sub = AppState.addEventListener('change', (state) => state === 'active' && load());
+      return () => {
+        focused = false;
+        sub.remove();
+      };
+    }, []),
+  );
   return all ? all[placement] || null : null;
 }
 
@@ -159,15 +174,15 @@ export function GoogleNativeAd({ unitId, style, fallback = null }) {
   );
 }
 
-/** Google banner: a wide strip for the bottom of a page, or a `large` box for the main spot. */
-export function GoogleBanner({ unitId, style, large = false }) {
+/** Google banner strip: the bottom of a page, or the main spot when no native ad loads. */
+export function GoogleBanner({ unitId, style }) {
   const g = googleAds();
   const [failed, setFailed] = useState(false);
   if (!g || !unitId || failed) return null;
   const { BannerAd, BannerAdSize } = g;
   return (
     <View style={[styles.bannerWrap, style]}>
-      <BannerAd unitId={unitId} size={large ? BannerAdSize.MEDIUM_RECTANGLE : BannerAdSize.ANCHORED_ADAPTIVE_BANNER} requestOptions={{ requestNonPersonalizedAdsOnly: true }} onAdFailedToLoad={() => setFailed(true)} />
+      <BannerAd unitId={unitId} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} requestOptions={{ requestNonPersonalizedAdsOnly: true }} onAdFailedToLoad={() => setFailed(true)} />
     </View>
   );
 }
@@ -178,7 +193,7 @@ export function AdMain({ placement, style }) {
   const { main } = adLayout(data);
   if (main === 'local') return <LocalAdCard ad={data.local} placement={placement} style={style} />;
   if (main === 'google') {
-    const banner = <GoogleBanner unitId={unitFor(data, 'banner', Platform.OS)} style={style} large />;
+    const banner = <GoogleBanner unitId={unitFor(data, 'banner', Platform.OS)} style={style} />;
     return <GoogleNativeAd unitId={unitFor(data, 'native', Platform.OS)} style={style} fallback={banner} />;
   }
   return null;

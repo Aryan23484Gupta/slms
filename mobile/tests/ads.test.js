@@ -23,6 +23,15 @@ test('when the two spots touch, Google fills only one, and still sits under a sp
   assert.deepEqual(adLayout({ show: true, local: { _id: 1 }, google: google('banner') }, { stacked: true }), { main: 'local', bottom: 'google' });
 });
 
+test('admin switched one Google ad type off: the other keeps its own place', () => {
+  const only = (kind) => ({ slot: 'native', units: { banner: null, native: null, [kind]: { android: 'x', ios: 'y' } } });
+  for (const stacked of [false, true]) {
+    assert.deepEqual(adLayout({ show: true, local: null, google: only('banner') }, { stacked }), { main: null, bottom: 'google' });
+    assert.deepEqual(adLayout({ show: true, local: null, google: only('native') }, { stacked }), { main: 'google', bottom: null });
+  }
+  assert.deepEqual(adLayout({ show: true, local: { _id: 1 }, google: only('native') }), { main: 'local', bottom: null });
+});
+
 test('unit IDs per platform and phone links', () => {
   const data = { google: google('native') };
   assert.equal(unitFor(data, 'native', 'android'), 'n-a');

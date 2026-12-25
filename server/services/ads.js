@@ -28,6 +28,8 @@ export const GOOGLE_TEST_UNITS = Object.freeze({
   native: { android: 'ca-app-pub-3940256099942544/2247696110', ios: 'ca-app-pub-3940256099942544/3986624511' },
 });
 
+const TEST_PUBLISHER = 'ca-app-pub-3940256099942544/';
+
 const CACHE_MS = 30_000;
 let cached = null;
 
@@ -122,12 +124,17 @@ export const publicLocalAd = (ad) =>
     cta: ad.cta,
   };
 
+/** Unit IDs for the Google ad types that are switched on (null = off), or null when both are off. */
 function googleUnits(settings) {
-  const pick = (saved, test) => ({ android: saved?.android || test.android, ios: saved?.ios || test.ios });
-  const banner = pick(settings?.admob?.bannerUnit, GOOGLE_TEST_UNITS.banner);
-  const native = pick(settings?.admob?.nativeUnit, GOOGLE_TEST_UNITS.native);
-  const testMode = !settings?.admob?.bannerUnit?.android && !settings?.admob?.nativeUnit?.android;
-  return { banner, native, testMode };
+  const admob = settings?.admob;
+  // Any Google test ID means "test ads": use the test unit of the right type, because e.g. the interstitial
+  // test ID saved as the native unit never loads.
+  const real = (id) => (id && !id.startsWith(TEST_PUBLISHER) ? id : null);
+  const pick = (saved, test) => ({ android: real(saved?.android) || test.android, ios: real(saved?.ios) || test.ios });
+  const banner = admob?.bannerEnabled === false ? null : pick(admob?.bannerUnit, GOOGLE_TEST_UNITS.banner);
+  const native = admob?.nativeEnabled === false ? null : pick(admob?.nativeUnit, GOOGLE_TEST_UNITS.native);
+  if (!banner && !native) return null;
+  return { banner, native, testMode: !real(admob?.bannerUnit?.android) && !real(admob?.nativeUnit?.android) };
 }
 
 /** What to show on `placement` for this user's library. */
@@ -158,7 +165,8 @@ export async function adsForPlacement(library, placement, { role } = {}) {
     const ads = await LocalAd.find(runningAdsFilter(library, placement, { audience: audienceOf(role) })).select('sponsor title text imageUrl link phone cta').limit(20).lean();
     if (ads.length) local = ads[Math.floor(Math.random() * ads.length)];
   }
-  const google = includesGoogle(source) ? { slot: local ? 'banner' : 'native', units: googleUnits(settings) } : null;
+  const units = includesGoogle(source) ? googleUnits(settings) : null;
+  const google = units ? { slot: local || !units.native ? 'banner' : 'native', units } : null;
   return { ...base, show: !!(local || google), source, local: publicLocalAd(local), google };
 }
 

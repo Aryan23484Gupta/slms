@@ -45,6 +45,9 @@ const adSettingsSchema = new Schema(
       appId: unitIds, // informational: the App ID is baked into the APK at build time (app.config.js)
       bannerUnit: unitIds,
       nativeUnit: unitIds,
+      // Switch one Google ad type off without deleting its unit ID.
+      bannerEnabled: { type: Boolean, default: true },
+      nativeEnabled: { type: Boolean, default: true },
     },
     removeAdsPrice: { type: Number, default: 499, min: 0, max: 100_000 },
     contactPhone: { type: String, trim: true, maxlength: 20, default: '' },

@@ -169,6 +169,34 @@ describe('Ads (MongoDB)', { skip: !available }, () => {
     assert.equal((await get('/ads?placement=student_home', { token: S.A.token })).body.data.show, false);
   });
 
+  test('banner and native switches, and a Google test ID of the wrong type', async () => {
+    const home = async () => (await get('/ads?placement=student_home', { token: S.s1.token })).body.data;
+    const admob = (body) => put('/admin/ads/settings', { token: S.admin, body: { admob: body } });
+    // Google's interstitial test ID saved as the native unit: the native test unit is used instead.
+    await admob({ nativeUnit: { android: 'ca-app-pub-3940256099942544/1033173712' } });
+    assert.equal((await home()).google.units.native.android, 'ca-app-pub-3940256099942544/2247696110');
+    assert.equal((await home()).google.units.testMode, true);
+    await admob({ nativeUnit: { android: '' } });
+
+    assert.equal((await admob({ nativeEnabled: 'no' })).status, 422);
+    const off = await admob({ nativeEnabled: false });
+    assert.equal(off.body.data.admob.nativeEnabled, false);
+    assert.equal(off.body.data.admob.bannerEnabled, true);
+    let r = await home();
+    assert.equal(r.google.units.native, null);
+    assert.equal(r.google.slot, 'banner');
+    assert.ok(r.google.units.banner.android);
+    await admob({ bannerEnabled: false });
+    r = await home();
+    assert.equal(r.google, null);
+    assert.equal(r.show, false);
+    await admob({ nativeEnabled: true });
+    r = await home();
+    assert.equal(r.google.units.banner, null);
+    assert.equal(r.google.slot, 'native');
+    await admob({ bannerEnabled: true });
+  });
+
   test('sponsor ads: validation, targeting, dates and the placement rule', async () => {
     assert.equal((await post('/admin/ads/local', { token: S.admin, body: { startDate: day(-1), endDate: day(5) } })).status, 422, 'sponsor required');
     assert.equal((await post('/admin/ads/local', { token: S.admin, body: { sponsor: 'X', startDate: day(3), endDate: day(1), text: 'x' } })).status, 422, 'end before start');

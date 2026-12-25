@@ -48,6 +48,8 @@ const settingsView = (s) => ({
     appId: { android: s.admob?.appId?.android || '', ios: s.admob?.appId?.ios || '' },
     bannerUnit: { android: s.admob?.bannerUnit?.android || '', ios: s.admob?.bannerUnit?.ios || '' },
     nativeUnit: { android: s.admob?.nativeUnit?.android || '', ios: s.admob?.nativeUnit?.ios || '' },
+    bannerEnabled: s.admob?.bannerEnabled !== false,
+    nativeEnabled: s.admob?.nativeEnabled !== false,
   },
   removeAdsPrice: s.removeAdsPrice,
   contactPhone: s.contactPhone || '',
@@ -79,6 +81,11 @@ export async function updateSettings(req, res) {
     }
   }
   if (b.admob && typeof b.admob === 'object') {
+    for (const key of ['bannerEnabled', 'nativeEnabled']) {
+      if (b.admob[key] === undefined) continue;
+      if (typeof b.admob[key] !== 'boolean') throw ApiError.unprocessable('Ad switches must be on or off', [{ field: `admob.${key}`, message: 'Must be true or false' }]);
+      s.set(`admob.${key}`, b.admob[key]);
+    }
     for (const key of ['appId', 'bannerUnit', 'nativeUnit']) {
       for (const os of ['android', 'ios']) {
         const value = b.admob?.[key]?.[os];

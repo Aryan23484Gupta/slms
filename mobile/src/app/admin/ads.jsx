@@ -78,6 +78,7 @@ function AdSettings() {
 
   const setPage = (p, patch) => setForm((f) => ({ ...f, pages: { ...f.pages, [p]: { ...f.pages[p], ...patch } } }));
   const setUnit = (key, value) => setForm((f) => ({ ...f, admob: { ...f.admob, [key]: { ...f.admob[key], android: value } } }));
+  const setAdType = (key, on) => setForm((f) => ({ ...f, admob: { ...f.admob, [key]: on } }));
 
   const save = async () => {
     setSaving(true);
@@ -120,7 +121,9 @@ function AdSettings() {
       </Card>
 
       <Card title="Google AdMob (Android)" subtitle="Leave empty to use Google's test ads.">
+        <Toggle label="Banner ads" description="The strip at the bottom of a page." value={form.admob.bannerEnabled !== false} onValueChange={(v) => setAdType('bannerEnabled', v)} />
         <TextField label="Banner unit ID" value={form.admob.bannerUnit.android} onChangeText={(v) => setUnit('bannerUnit', v)} placeholder={form.testUnits?.banner?.android || 'ca-app-pub-…/…'} autoCapitalize="none" autoCorrect={false} />
+        <Toggle label="Native ads" description="The card in the main place, when no sponsor ad is running." value={form.admob.nativeEnabled !== false} onValueChange={(v) => setAdType('nativeEnabled', v)} />
         <TextField label="Native unit ID" value={form.admob.nativeUnit.android} onChangeText={(v) => setUnit('nativeUnit', v)} placeholder={form.testUnits?.native?.android || 'ca-app-pub-…/…'} autoCapitalize="none" autoCorrect={false} />
         <TextField label="App ID (for reference)" value={form.admob.appId.android} onChangeText={(v) => setUnit('appId', v)} placeholder="ca-app-pub-…~…" autoCapitalize="none" autoCorrect={false} hint="The app ID is built into the APK; changing it needs a new APK." />
       </Card>

@@ -37,6 +37,7 @@ function SettingsTab() {
   if (loading || !form) return <div className="h-64 animate-pulse rounded-xl bg-slate-100" />;
 
   const setUnit = (key, os, value) => setForm((f) => ({ ...f, admob: { ...f.admob, [key]: { ...f.admob[key], [os]: value } } }));
+  const setAdType = (key, on) => setForm((f) => ({ ...f, admob: { ...f.admob, [key]: on } }));
   const setPage = (p, patch) => setForm((f) => ({ ...f, pages: { ...f.pages, [p]: { ...f.pages[p], ...patch } } }));
   const save = async () => {
     setBusy(true);
@@ -87,6 +88,10 @@ function SettingsTab() {
         <p className="mt-2 text-xs text-slate-500">Never shown: QR / ID card, payments, UPI and receipts, My seat, Locker, login, settings and popups.</p>
       </Card>
       <Card title="Google AdMob IDs" description="Leave unit IDs empty to keep Google's test ads. Paste your real IDs after AdMob approves your app.">
+        <div className="mb-4 grid gap-4 md:grid-cols-2">
+          <Toggle label="Banner ads" description="The strip at the bottom of a page." checked={form.admob.bannerEnabled !== false} onChange={(v) => setAdType('bannerEnabled', v)} />
+          <Toggle label="Native ads" description="The card in the main place, when no sponsor ad is running." checked={form.admob.nativeEnabled !== false} onChange={(v) => setAdType('nativeEnabled', v)} />
+        </div>
         <div className="grid gap-4 md:grid-cols-2">
           {unitField('bannerUnit', 'android', 'Banner unit ID (Android)')}
           {unitField('nativeUnit', 'android', 'Native unit ID (Android)')}

@@ -5,13 +5,15 @@
  *   main   - 'local' (sponsor card) | 'google' (native ad, or a banner when no native ad loads) | null
  *   bottom - 'google' (banner) | null
  * Google always gets the bottom banner; a running sponsor ad takes the main spot, otherwise Google fills it too.
+ * The admin can switch Google's native or banner ads off; the server then sends no unit for that type.
  * `stacked`: the two spots sit right next to each other, so Google fills only one of them.
  */
 export function adLayout(data, { stacked = false } = {}) {
   if (!data?.show) return { main: null, bottom: null };
-  if (data.local) return { main: 'local', bottom: data.google ? 'google' : null };
-  if (data.google) return { main: 'google', bottom: stacked ? null : 'google' };
-  return { main: null, bottom: null };
+  const native = !!data.google?.units?.native;
+  const banner = !!data.google?.units?.banner;
+  if (data.local) return { main: 'local', bottom: banner ? 'google' : null };
+  return { main: native ? 'google' : null, bottom: banner && !(stacked && native) ? 'google' : null };
 }
 
 /** The ad unit for this platform, falling back to Google's test units sent by the server. */
