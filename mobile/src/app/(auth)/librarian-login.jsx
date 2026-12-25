@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme';
 import { ScanLineIcon } from '../../components/icons';
 import { AppText, Banner, Button, PasswordField, Screen, TextField } from '../../components/ui';
+import PrivacyLink from '../../components/PrivacyLink';
 
 export default function LibrarianLogin() {
   const { signIn } = useAuth();
@@ -82,6 +83,7 @@ export default function LibrarianLogin() {
           </AppText>
         </AppText>
       </Pressable>
+      <PrivacyLink />
     </Screen>
   );
 }

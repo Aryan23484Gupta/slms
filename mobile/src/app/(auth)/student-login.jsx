@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme';
 import { SelectedLibrary, useSelectedLibraryId } from '../../components/SelectedLibrary';
 import { AppText, Banner, Button, Loading, PasswordField, Screen, TextField } from '../../components/ui';
+import PrivacyLink from '../../components/PrivacyLink';
 
 export default function StudentLogin() {
   const params = useLocalSearchParams();
@@ -81,6 +82,7 @@ export default function StudentLogin() {
           </AppText>
         </AppText>
       </Pressable>
+      <PrivacyLink />
     </Screen>
   );
 }

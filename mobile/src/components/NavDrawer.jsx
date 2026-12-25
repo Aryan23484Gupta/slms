@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, BackHandler, Easing, Modal, PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, BackHandler, Linking, Easing, Modal, PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
-import { APP_NAME, WEB_URL } from '../config';
+import { APP_NAME, PRIVACY_URL, WEB_URL } from '../config';
 import { colors, setAppTheme, themeName } from '../theme';
 import {
   ActivityIcon,
@@ -30,6 +30,7 @@ import {
   ScrollTextIcon,
   SettingsIcon,
   Share2Icon,
+  ShieldCheckIcon,
   SunIcon,
   UserCogIcon,
   WalletIcon,
@@ -316,6 +317,15 @@ function DrawerPanel({ role, visible, progress, onClose, onShow }) {
                 </Pressable>
               );
             })}
+            <Pressable
+              onPress={() => onClose(() => Linking.openURL(PRIVACY_URL))}
+              accessibilityRole="link"
+              style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+              testID="drawer-privacy"
+            >
+              <ShieldCheckIcon color={DRAWER.text} size={21} strokeWidth={1.75} />
+              <Text style={styles.itemText}>Privacy Policy</Text>
+            </Pressable>
             <Pressable onPress={logout} accessibilityRole="button" style={({ pressed }) => [styles.item, pressed && styles.itemPressed]} testID="drawer-signout">
               <LogOutIcon color={colors.danger} size={21} strokeWidth={1.75} />
               <Text style={[styles.itemText, styles.signOut]}>Logout</Text>

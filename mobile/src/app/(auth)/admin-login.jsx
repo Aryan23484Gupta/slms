@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme';
 import { ShieldCheckIcon } from '../../components/icons';
 import { AppText, Banner, Button, PasswordField, Screen, TextField } from '../../components/ui';
+import PrivacyLink from '../../components/PrivacyLink';
 
 /** Platform admin login (library approvals). */
 export default function AdminLogin() {
@@ -56,6 +57,7 @@ export default function AdminLogin() {
           Login
         </Button>
       </View>
+      <PrivacyLink />
     </Screen>
   );
 }

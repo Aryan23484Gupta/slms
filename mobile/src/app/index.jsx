@@ -5,6 +5,7 @@ import { colors, radius } from '../theme';
 import { APP_NAME } from '../config';
 import { BookOpenIcon, ChevronRightIcon, ScanLineIcon, UserRoundIcon } from '../components/icons';
 import { AppText } from '../components/ui';
+import PrivacyLink from '../components/PrivacyLink';
 
 function Choice({ icon: Icon, title, text, onPress }) {
   return (
@@ -53,6 +54,7 @@ export default function Welcome() {
             Platform admin login
           </AppText>
         </Pressable>
+        <PrivacyLink />
       </View>
     </SafeAreaView>
   );

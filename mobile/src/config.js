@@ -24,6 +24,9 @@ export const API_ORIGIN = /^https?:\/\//i.test(API_URL) ? API_URL.replace(/^(htt
 // which is right when the API also serves the web app (single-service deployment).
 export const WEB_URL = trimSlash(process.env.EXPO_PUBLIC_WEB_URL || (API_URL.endsWith('/api') ? API_ORIGIN : ''));
 
+// Public privacy policy page (Google Play requires it to be reachable from the app).
+export const PRIVACY_URL = `${WEB_URL || 'https://slms-76626.vercel.app'}/privacy`;
+
 export const APP_NAME = process.env.EXPO_PUBLIC_APP_NAME || Constants.expoConfig?.name || 'Smart Library';
 export const SUPPORT_EMAIL = process.env.EXPO_PUBLIC_SUPPORT_EMAIL || '';
 export const SUPPORT_PHONE = process.env.EXPO_PUBLIC_SUPPORT_PHONE || '';

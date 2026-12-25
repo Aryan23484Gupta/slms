@@ -29,6 +29,7 @@
         "APP_NAME": "Smart Library",
         "ANDROID_PACKAGE": "com.digitalibrary.app",
         "IOS_BUNDLE_ID": "com.example.smartlibrary",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "aryan18092004@gmail.com",
         "EAS_PROJECT_ID": "1358252b-f0b3-4f08-a7b6-04b4f513965a"
       }
     }
