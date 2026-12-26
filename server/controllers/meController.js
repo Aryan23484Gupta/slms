@@ -1,4 +1,4 @@
-import { Announcement, Attendance, BELL_NOTIFICATION_FILTER, Library, MembershipPlan, Notification, Payment, Seat, StudentMembership } from '../models/index.js';
+import { Announcement, Attendance, BELL_NOTIFICATION_FILTER, Library, MembershipPlan, Notification, Payment, Seat, StudentMembership, User } from '../models/index.js';
 import { purchasablePlans } from '../services/durations.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination, sendPaginated, sendSuccess, setContentDisposition } from '../utils/http.js';
@@ -13,6 +13,7 @@ import { privateFileKey } from '../middleware/upload.js';
 import { purchasablePlanFilter } from '../services/libraries.js';
 import { buildQrPayload, qrDataUrl } from '../services/qr.js';
 import { studentAttendanceSummary } from '../services/stats.js';
+import { leaderboard, setStudyGoal, studentStreak, visitMinutes } from '../services/streaks.js';
 import { isRazorpayEnabled } from '../services/razorpay.js';
 import { linkReferral, previewReferralRewards, studentReferralOverview } from '../services/referrals.js';
 
@@ -45,8 +46,9 @@ export async function dashboard(req, res) {
     Announcement.find({ library: library._id }).sort({ createdAt: -1 }).limit(3).lean(),
     student.membership?.membership ? StudentMembership.findById(student.membership.membership).lean() : null,
   ]);
-  const liveMinutes = open ? minutesBetween(open.checkIn, now) : 0;
-  const todayMinutes = todaySessions.reduce((s, a) => s + (a.status === 'out' ? a.durationMinutes : 0), 0) + (open && open.date === today ? liveMinutes : 0);
+  // Minutes of the running stay only: a re-opened visit already has its earlier minutes in durationMinutes.
+  const liveMinutes = open ? minutesBetween(open.resumedAt || open.checkIn, now) : 0;
+  const todayMinutes = todaySessions.reduce((s, a) => s + visitMinutes(a, now), 0);
   const summary = student.toObject().membership || { status: 'none' };
   const msLeft = summary.endDate && ['active', 'upcoming'].includes(summary.status) ? new Date(summary.endDate) - now : null;
 
@@ -304,10 +306,8 @@ export async function myStudyHours(req, res) {
   const series = keys.map((key) => ({ period: key, hours: round1((buckets.get(key)?.minutes || 0) / 60), days: buckets.get(key)?.days || 0 }));
   const best = summary.days.reduce((top, d) => (!top || d.minutes > top.minutes ? d : top), null);
 
-  // Current streak of consecutive attended days ending today/yesterday.
-  const attended = new Set(summary.days.map((d) => d.date));
-  let streak = 0;
-  for (let k = attended.has(today) ? today : addDaysKey(today, -1); attended.has(k); k = addDaysKey(k, -1)) streak += 1;
+  // Same streak as the "My study streak" screen (days in a row that reached the daily goal).
+  const { streak } = await studentStreak({ library: req.library, student: req.user });
 
   return sendSuccess(res, {
     period,
@@ -320,9 +320,30 @@ export async function myStudyHours(req, res) {
       avgHoursPerDay: round1(summary.avgMinutesPerDay / 60),
       attendancePercent: summary.attendancePercent,
       bestDay: best ? { date: best.date, hours: round1(best.minutes / 60) } : null,
-      streak,
+      streak: streak.current,
     },
   });
+}
+
+export async function myStreak(req, res) {
+  const args = { library: req.library, student: req.user };
+  const [streak, board] = await Promise.all([studentStreak(args), leaderboard({ ...args, scope: 'shift' })]);
+  return sendSuccess(res, { ...streak, board: { scope: board.scope, shift: board.shift, ...board.me } });
+}
+
+export async function updateStudyGoal(req, res) {
+  await setStudyGoal({ library: req.library, student: req.user, minutes: req.body.minutes });
+  return sendSuccess(res, { goalMinutes: req.body.minutes }, 'Daily goal saved');
+}
+
+export async function myLeaderboard(req, res) {
+  return sendSuccess(res, await leaderboard({ library: req.library, student: req.user, scope: req.query.scope, shiftId: req.query.shiftId }));
+}
+
+export async function updateLeaderboardVisibility(req, res) {
+  const { visible } = req.body;
+  await User.updateOne({ _id: req.user._id }, { $set: { leaderboardHidden: !visible } });
+  return sendSuccess(res, { visible }, visible ? 'Your name is shown on the leaderboard' : 'Your name is hidden from the leaderboard');
 }
 
 export async function mySeat(req, res) {

@@ -58,6 +58,10 @@ const userSchema = new Schema(
         default: undefined,
       },
     },
+    // Daily study goals (minutes) with the day each one started, oldest first. Empty = the default goal.
+    studyGoals: { type: [{ _id: false, from: { type: String, required: true }, minutes: { type: Number, required: true } }], default: undefined },
+    // The student chose not to appear on the library's monthly leaderboard.
+    leaderboardHidden: { type: Boolean, default: false },
     notificationPrefs: {
       email: { type: Boolean, default: true },
       sms: { type: Boolean, default: true },
@@ -128,6 +132,8 @@ userSchema.set('toJSON', {
     delete ret.pushTokens;
     delete ret.cardToken;
     delete ret.avatarPath;
+    delete ret.studyGoals;
+    delete ret.leaderboardHidden;
     if (ret.role !== 'student') {
       delete ret.membership;
       delete ret.memberNo;

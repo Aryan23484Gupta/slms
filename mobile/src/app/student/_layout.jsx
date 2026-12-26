@@ -7,6 +7,8 @@ export default function StudentStack() {
     <NavDrawerProvider role="student">
       <Stack screenOptions={headerTheme}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
+        <Stack.Screen name="streak" options={{ title: 'My study streak' }} />
+        <Stack.Screen name="leaderboard" options={{ title: 'Top 10' }} />
         <Stack.Screen name="payments" options={{ title: 'Payments' }} />
         <Stack.Screen name="id-card" options={{ title: 'ID card' }} />
         <Stack.Screen name="history" options={{ title: 'Membership history' }} />

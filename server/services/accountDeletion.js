@@ -60,7 +60,7 @@ export async function deleteOwnAccount({ req, user }) {
         'notificationPrefs.sms': false,
         'notificationPrefs.push': false,
       },
-      $unset: { avatar: 1, avatarPath: 1, studentId: 1, college: 1, notes: 1, fingerprintId: 1, referralCode: 1, cardToken: 1, pushTokens: 1, resetPasswordToken: 1, resetPasswordExpires: 1 },
+      $unset: { avatar: 1, avatarPath: 1, studentId: 1, college: 1, notes: 1, fingerprintId: 1, referralCode: 1, cardToken: 1, pushTokens: 1, studyGoals: 1, resetPasswordToken: 1, resetPasswordExpires: 1 },
       $inc: { tokenVersion: 1, qrVersion: 1 },
     },
   );

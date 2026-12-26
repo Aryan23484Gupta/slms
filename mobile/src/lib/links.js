@@ -7,6 +7,8 @@ const STUDENT_ROUTES = [
   ['/student/payments', '/student/payments'],
   ['/student/attendance', '/student/attendance'],
   ['/student/study-hours', '/student/attendance'],
+  ['/student/streak', '/student/streak'],
+  ['/student/leaderboard', '/student/leaderboard'],
   ['/student/seat', '/student/seat'],
   ['/student/locker', '/student/locker'],
   ['/student/library', '/student/library'],

@@ -10,12 +10,14 @@ import {
   CalendarCheck,
   Clock,
   CreditCard,
+  Flame,
   Gift,
   History,
   IdCard,
   Lock,
   Megaphone,
   Settings,
+  Trophy,
   UserCog,
   UserRound,
   Wallet,
@@ -66,6 +68,8 @@ const StudentProfilePage = page(() => import('../pages/student/Profile.jsx'));
 const StudentMembership = page(() => import('../pages/student/Membership.jsx'));
 const StudentAttendance = page(() => import('../pages/student/Attendance.jsx'));
 const StudentStudyHours = page(() => import('../pages/student/StudyHours.jsx'));
+const StudentStreak = page(() => import('../pages/student/Streak.jsx'));
+const StudentLeaderboard = page(() => import('../pages/student/Leaderboard.jsx'));
 const StudentSeat = page(() => import('../pages/student/Seat.jsx'));
 const StudentLocker = page(() => import('../pages/student/Locker.jsx'));
 const StudentPayments = page(() => import('../pages/student/Payments.jsx'));
@@ -93,8 +97,10 @@ const LIBRARIAN_NAV = [
   { to: '/librarian/settings', label: 'Settings', icon: Settings },
 ];
 
-// Student sidebar order as requested: seat, locker, payments, membership history, library info, then the rest.
+// Student sidebar order as requested: study streak and Top 10, seat, locker, payments, membership history, library info, then the rest.
 const STUDENT_NAV = [
+  { to: '/student/streak', label: 'My study streak', icon: Flame },
+  { to: '/student/leaderboard', label: 'Top 10', icon: Trophy },
   { to: '/student/seat', label: 'My seat', icon: Armchair },
   { to: '/student/locker', label: 'Locker', icon: Lock },
   { to: '/student/payments', label: 'Payments & receipts', icon: CreditCard },
@@ -199,6 +205,8 @@ export default function AppRoutes() {
           <Route path="id-card" element={<StudentIdCard />} />
           <Route path="attendance" element={<StudentAttendance />} />
           <Route path="study-hours" element={<StudentStudyHours />} />
+          <Route path="streak" element={<StudentStreak />} />
+          <Route path="leaderboard" element={<StudentLeaderboard />} />
           <Route path="seat" element={<StudentSeat />} />
           <Route path="locker" element={<StudentLocker />} />
           <Route path="referrals" element={<StudentReferrals />} />

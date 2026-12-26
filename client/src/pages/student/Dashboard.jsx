@@ -5,6 +5,7 @@ import { useFetch } from '../../hooks/useFetch.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import QrCodeCard from '../../components/QrCodeCard.jsx';
 import ImageUploadDialog from '../../components/ImageUploadDialog.jsx';
+import { StreakDashboardCard } from '../../components/StudyStreak.jsx';
 import AdSlot from '../../components/AdSlot.jsx';
 import { Alert, Avatar, Badge, Button, Card, EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../../components/ui/index.js';
 import { formatClock, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime } from '../../utils/format.js';
@@ -94,6 +95,8 @@ export default function StudentDashboard() {
         <StatCard label="Study time this month" value={d ? formatMinutes(d.studyTime.monthMinutes) : ''} icon={Clock} tone="violet" loading={!d} hint={d ? `${d.studyTime.monthDays} day(s) · ${formatMinutes(d.studyTime.totalMinutes)} total` : undefined} />
         <StatCard label="Payment status" value={d ? (d.payments.pendingCount ? formatCurrency(d.payments.pendingAmount) : 'All paid') : ''} icon={CreditCard} tone={d?.payments.pendingCount ? 'amber' : 'green'} loading={!d} hint={d?.payments.last ? `Last paid ${formatDate(d.payments.last.paidAt)}` : undefined} />
       </div>
+
+      <StreakDashboardCard />
 
       <div className="mt-5 grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">

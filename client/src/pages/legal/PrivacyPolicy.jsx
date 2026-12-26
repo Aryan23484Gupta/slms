@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { APP_NAME, SUPPORT_EMAIL } from '../../utils/constants.js';
 
-const UPDATED = '18 December 2026';
+const UPDATED = '26 December 2026';
 
 export function LegalPage({ title, children }) {
   return (
@@ -38,7 +38,8 @@ export default function PrivacyPolicy() {
       <section>
         <h2>Who can see it</h2>
         <p>
-          The owner and librarians of your library can see the data of their own library&apos;s students. Other libraries cannot. We do not sell personal data. We share it
+          The owner and librarians of your library can see the data of their own library&apos;s students. Other libraries cannot. Students of your library can see
+          your name, profile photo, study hours and study streak on its monthly Top 10 list; you can turn this off on the Top 10 page. We do not sell personal data. We share it
           only with service providers that run the service for us: cloud hosting and database (Render, Vercel, MongoDB Atlas), file storage (Supabase), email and SMS
           delivery, and Google AdMob for ads (see{' '}
           <a className="text-primary hover:underline" href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noreferrer">

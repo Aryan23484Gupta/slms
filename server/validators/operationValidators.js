@@ -1,4 +1,5 @@
 import { body, query } from 'express-validator';
+import { GOAL_MAX, GOAL_MIN, GOAL_STEP } from '../services/streaks.js';
 import {
   amountField,
   booleanField,
@@ -57,6 +58,22 @@ export const listStudentsRules = [
   query('enrollment').optional({ values: 'falsy' }).isIn(['active', 'removed', 'all']),
   query('search').optional().isString().isLength({ max: 100 }),
 ];
+
+// ---- Study streak and leaderboard (student) ----
+export const studyGoalRules = [
+  body('minutes')
+    .isInt({ min: GOAL_MIN, max: GOAL_MAX })
+    .withMessage(`Choose a daily goal between ${GOAL_MIN} minutes and ${GOAL_MAX / 60} hours`)
+    .bail()
+    .toInt()
+    .custom((v) => v % GOAL_STEP === 0)
+    .withMessage(`Choose the goal in steps of ${GOAL_STEP} minutes`),
+];
+export const leaderboardRules = [
+  query('scope').optional({ values: 'falsy' }).isIn(['shift', 'library']).withMessage('scope must be shift or library'),
+  query('shiftId').optional({ values: 'falsy' }).isMongoId().withMessage('Select a valid shift'),
+];
+export const leaderboardVisibilityRules = [body('visible').isBoolean({ strict: true }).withMessage('visible must be true or false')];
 
 // ---- Attendance ----
 export const manualAttendanceRules = [requiredId('studentId', 'student'), optionalId('seatId', 'seat'), optionalId('shiftId', 'shift')];

@@ -95,6 +95,10 @@ This inventory was checked against the Express route declarations in `server/rou
 | DELETE | `/me/membership/request/:id` | Cancel a pending membership request | Bearer: student | W, A |
 | GET | `/me/attendance` | Read own attendance history; supports date filters | Bearer: student | W, A |
 | GET | `/me/study-hours` | Read own study-hour totals; supports date filters | Bearer: student | W, A |
+| GET | `/me/streak` | Read own study streak, daily goal, week and badges | Bearer: student | W, A |
+| PUT | `/me/study-goal` | Set own daily study goal | Bearer: student | W, A |
+| GET | `/me/leaderboard` | Read the library's monthly Top 10 by shift or whole library | Bearer: student | W, A |
+| PUT | `/me/leaderboard/visibility` | Show or hide own name on the Top 10 | Bearer: student | W, A |
 | GET | `/me/seat` | Read own current/reserved seat | Bearer: student | W, A |
 | GET | `/me/payments` | Read own payment history; supports pagination | Bearer: student | W, A |
 

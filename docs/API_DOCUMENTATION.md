@@ -205,6 +205,10 @@ Student: `GET /me/shifts?planId=` (active shifts with `planPrice` and availabili
 | DELETE | `/me/membership/request/:id` | Cancel an unpaid request |
 | GET | `/me/attendance?from=&to=` | Visits + summary |
 | GET | `/me/study-hours?period=day\|week\|month` | Series + totals, best day, streak |
+| GET | `/me/streak` | My study streak: `{ today { date, minutes, goalMinutes, met, isInside }, streak { current, best, goalDays }, week { days: [{ date, minutes, status }], minutes, lastWeekMinutes }, badges: [{ key, label, description, target, progress, earned }], goalLimits, board { scope, shift, visible, rank, minutes, target } }`. A day counts when that day's goal is reached; weekly holidays never break a streak |
+| PUT | `/me/study-goal` | `{ minutes }`: daily goal, 30-960 in steps of 30. Applies from today; earlier days keep their goal |
+| GET | `/me/leaderboard?scope=shift\|library&shiftId=` | This month's Top 10 by hours in the student's own shift (default) or the whole library: `{ month, daysLeft, scope, shift, shifts, entries: [{ rank, name, avatar, minutes, streak, isMe }], participants, me }`. Leaves out hidden, removed and inactive students and visits closed by the maximum session length |
+| PUT | `/me/leaderboard/visibility` | `{ visible }`: show or hide the student's own name on the leaderboard |
 | GET | `/me/seat` | Current seat, reserved seat, seat type, library availability |
 | GET | `/me/payments` | Payment history + pending summary |
 | GET | `/me/referrals` | Refer & earn: `{ enabled, library, reward { type, value, text }, code, shareText, referredBy, canAddCode, stats { total, pending, earned, redeemed }, available { count, discount, bonusDays }, referrals: [{ status, reward, friend { name (first name only) }, createdAt, earnedAt, redeemedAt }] }`. The student's code is created the first time (6 letters/digits, unique in the library) |

@@ -14,6 +14,7 @@ import {
   ChartColumnIcon,
   CreditCardIcon,
   DoorOpenIcon,
+  FlameIcon,
   GiftIcon,
   HistoryIcon,
   IdCardIcon,
@@ -32,6 +33,7 @@ import {
   Share2Icon,
   ShieldCheckIcon,
   SunIcon,
+  TrophyIcon,
   UserCogIcon,
   WalletIcon,
 } from './icons';
@@ -93,6 +95,8 @@ function librarianNav({ library, shareCode }) {
 }
 
 const STUDENT_NAV = [
+  { key: 'streak', label: 'My study streak', icon: FlameIcon, href: '/student/streak', match: under('/student/streak') },
+  { key: 'leaderboard', label: 'Top 10', icon: TrophyIcon, href: '/student/leaderboard', match: under('/student/leaderboard') },
   { key: 'seat', label: 'My seat', icon: ArmchairIcon, href: '/student/seat', match: under('/student/seat') },
   { key: 'locker', label: 'Locker', icon: LockIcon, href: '/student/locker', match: under('/student/locker') },
   { key: 'payments', label: 'Payments & receipts', icon: CreditCardIcon, href: '/student/payments', match: under('/student/payments') },

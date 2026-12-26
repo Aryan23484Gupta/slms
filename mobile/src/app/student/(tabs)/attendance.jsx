@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
 import { useFetch, usePagedList } from '../../../hooks/useFetch';
 import { colors, radius } from '../../../theme';
 import { formatDayKey, formatHours, formatMinutes, plural, todayKey } from '../../../lib/format';
@@ -100,7 +101,7 @@ function StudyHours() {
         <Stat label="Total" value={s ? formatHours(s.totalHours) : '-'} />
         <Stat label="Average per day" value={s ? formatHours(s.avgHoursPerDay) : '-'} tone="violet" />
         <Stat label="Best day" value={s?.bestDay ? formatHours(s.bestDay.hours) : '-'} hint={s?.bestDay ? formatDayKey(s.bestDay.date) : undefined} tone="green" />
-        <Stat label="Current streak" value={s ? plural(s.streak, 'day') : '-'} hint={s ? `${s.attendancePercent}% attendance` : undefined} tone="amber" />
+        <Stat label="Current streak" value={s ? plural(s.streak, 'day') : '-'} hint={s ? `${s.attendancePercent}% attendance` : undefined} tone="amber" onPress={() => router.push('/student/streak')} />
       </StatGrid>
       <AdSlot placement="student_study_hours" />
     </Screen>

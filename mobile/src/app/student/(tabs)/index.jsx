@@ -8,6 +8,7 @@ import { formatClock, formatCurrency, formatDate, formatDateTime, formatMinutes,
 import { ArmchairIcon, CalendarCheckIcon, ClockIcon, CreditCardIcon, IdCardIcon, MegaphoneIcon, QrCodeIcon, TriangleAlertIcon } from '../../../components/icons';
 import { shiftTime } from '../../../components/ShiftPicker';
 import { ImageUploadSheet } from '../../../components/ImageUploadSheet';
+import { StreakHomeCard } from '../../../components/StudyStreak';
 import { AdBottom, AdMain } from '../../../components/ads/AdSlot';
 import { AppText, Avatar, Badge, Banner, Button, Card, EmptyState, ErrorState, Screen, Skeleton, Stat, StatGrid, StatusBadge } from '../../../components/ui';
 
@@ -100,6 +101,8 @@ export default function StudentHome() {
           onPress={() => router.push('/student/payments')}
         />
       </StatGrid>
+
+      <StreakHomeCard />
 
       {live && shifts.length ? (
         <Card title={shifts.length > 1 ? 'My shifts' : 'My shift'} action={<StatusBadge status={m.status} />}>
