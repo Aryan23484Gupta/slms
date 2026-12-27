@@ -8,14 +8,17 @@ export function folderName(uri) {
   }
 }
 
+/** The phone's own reason: the last "Caused by" of a native error, without the wrapping around it. */
+export const rootReason = (err) => String(err?.message || err).split('Caused by:').pop().trim().slice(0, 160);
+
 /**
  * Writes a file into the folder the user chose, asking for the folder only when there is none yet or
  * the saved one stopped working (deleted, or access removed in the phone's settings).
- * `writers` are different ways to write the same file, tried in order: phones differ in which one their
- * storage accepts. A write counts only when the file really has content afterwards.
+ * Nothing is ever deleted: a failed save may leave an empty file, because on some phones deleting that
+ * file would hit the user's whole folder.
  * Returns the folder's name, or null when the user cancelled.
  */
-export async function saveInChosenFolder({ getFolder, setFolder, pickFolder, createFile, writers, sizeOf, deleteFile }) {
+export async function saveInChosenFolder({ getFolder, setFolder, pickFolder, createFile, writeFile }) {
   const saved = await getFolder();
   let folder = saved;
   let target = null;
@@ -36,22 +39,12 @@ export async function saveInChosenFolder({ getFolder, setFolder, pickFolder, cre
     }
     await setFolder(folder);
   }
-  const reasons = [];
-  for (const write of writers) {
-    try {
-      await write(target);
-      if ((await sizeOf(target)) > 0) return folderName(folder);
-      reasons.push('the file stayed empty');
-    } catch (err) {
-      reasons.push(String(err?.message || err));
-    }
-  }
   try {
-    await deleteFile(target); // never leave an empty file behind
-  } catch {
-    /* the phone refused; nothing more to do */
+    await writeFile(target);
+  } catch (err) {
+    await setFolder(null); // so the next try can choose another folder
+    // The phone's own reason is shown, because it is the only trace of what went wrong.
+    throw new Error(`Couldn't save in ${folderName(folder)}. Use Share for now, or try another folder. (${rootReason(err)})`, { cause: err });
   }
-  await setFolder(null); // so the next try can choose another folder
-  // The phone's own reason is shown, because it is the only trace of what went wrong.
-  throw new Error(`Couldn't save in ${folderName(folder)}. Try again and choose another folder. (${[...new Set(reasons)].join(' / ').slice(0, 220)})`);
+  return folderName(folder);
 }

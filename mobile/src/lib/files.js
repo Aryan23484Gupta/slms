@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { File, Paths } from 'expo-file-system';
+import { File, FileMode, Paths } from 'expo-file-system';
 import { StorageAccessFramework } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import api, { getAuthToken } from '../api/client';
@@ -74,13 +74,29 @@ const isAndroid = Platform.OS === 'android';
 export const canSaveToPhone = isAndroid;
 
 /**
+ * Writes into a file that was just created in the user's folder, through a direct handle to that file.
+ * On some phones the other File calls (write, size, delete) and the legacy ones resolve such a file to the
+ * FOLDER around it, so they fail or, for delete, could remove the user's folder. Do not use them here.
+ */
+async function writeOpenFile(target, bytes) {
+  const handle = new File(target).open(FileMode.WriteOnly);
+  try {
+    await handle.writeBytes(bytes);
+    const { size } = handle; // null when the storage can't tell
+    if (size !== null && size !== undefined && size !== bytes.length) throw new Error('the file was not written completely');
+  } finally {
+    handle.close();
+  }
+}
+
+/**
  * Saves a document in the phone's own storage, in the folder the user chose the first time.
  * `askFolder` explains the folder picker; it resolves to false when the user backs out.
  * Returns the folder's name, or null when nothing was saved because the user cancelled.
  */
 export async function saveToPhone(doc, { localUri, askFolder }) {
   const uri = localUri || (await fetchDocument(doc));
-  const content = await readBase64(uri);
+  const bytes = await new File(uri).bytes();
   const SAF = StorageAccessFramework;
   return saveInChosenFolder({
     getFolder: () => storage.get(KEYS.downloadFolder),
@@ -91,12 +107,7 @@ export async function saveToPhone(doc, { localUri, askFolder }) {
       return picked.granted ? picked.directoryUri : null;
     },
     createFile: (folder) => SAF.createFileAsync(folder, doc.filename, MIME[doc.format].mimeType),
-    writers: [
-      (target) => new File(target).write(content, { encoding: 'base64' }),
-      (target) => SAF.writeAsStringAsync(target, content, { encoding: 'base64' }),
-    ],
-    sizeOf: (target) => new File(target).size,
-    deleteFile: (target) => new File(target).delete(),
+    writeFile: (target) => writeOpenFile(target, bytes),
   });
 }
 
