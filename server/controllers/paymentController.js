@@ -5,6 +5,7 @@ import { dateKey, endOfDay, formatDateTime, resolveRange } from '../utils/dates.
 import { audit } from '../services/audit.js';
 import { notify } from '../services/notifications.js';
 import { createPayment, refundPayment } from '../services/payments.js';
+import { listTransactions } from '../services/transactions.js';
 import { cancelMembership, confirmPaymentAndActivate, createMembershipRequest } from '../services/memberships.js';
 import { purchasablePlanFilter } from '../services/libraries.js';
 import { receiptPdf, rupees, sendTableExport } from '../services/documents.js';
@@ -100,8 +101,31 @@ export async function listPayments(req, res) {
 
 export async function getPayment(req, res) {
   const payment = await findPayment(req, req.params.id);
-  await payment.populate([{ path: 'student', select: 'name memberNo mobile email' }, { path: 'membership', select: 'planSnapshot startDate endDate status' }]);
+  await payment.populate([{ path: 'student', select: 'name memberNo mobile email avatar' }, { path: 'membership', select: 'planSnapshot startDate endDate status' }]);
+  if (req.user.role !== 'librarian') return sendSuccess(res, payment);
+  // The librarian's transaction page also names who recorded the money.
+  await payment.populate([{ path: 'confirmedBy', select: 'name' }, { path: 'refunds.refundedBy', select: 'name' }]);
   return sendSuccess(res, payment);
+}
+
+/** GET /payments/history - payments, refunds and expenses in one list (see services/transactions.js). */
+export async function transactionHistory(req, res) {
+  const q = req.query;
+  const wholeAccount = Boolean(q.student || q.category);
+  const month = q.month || (wholeAccount ? undefined : dateKey(new Date(), req.library.timezone).slice(0, 7));
+  const { page, limit, skip } = getPagination(q, { defaultLimit: 30 });
+  const { items, total, summary, months } = await listTransactions({
+    library: req.library,
+    month,
+    student: q.student,
+    category: q.category,
+    direction: q.direction,
+    method: q.method,
+    search: q.search,
+    skip,
+    limit,
+  });
+  return sendPaginated(res, items, { page, limit, total }, { month: month || null, summary, months });
 }
 
 /** Standalone payment (e.g. dues, locker fee). Membership payments are created by the membership endpoints. */

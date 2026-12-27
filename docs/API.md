@@ -173,6 +173,7 @@ Student: `GET /me/shifts?planId=` (active shifts with `planPrice` and availabili
 |---|---|---|---|
 | GET | `/payments` | L | Query: `status, method, student, from, to, search` (receipt/reference/student). Adds `summary { count, amount, refunded }`. *export* |
 | POST | `/payments` | L | Other fees/dues: `{ studentId, amount, method (cash\|upi), status? (paid\|pending), purpose? (membership\|renewal\|other), description, reference?, dueDate?, notes? }` |
+| GET | `/payments/history` | L | Money in and out as one list, newest first: payments received, refunds and expenses. Query: `month` (YYYY-MM, default this month), `direction` (in\|out), `method` (cash\|upi\|online), `search`, pagination; or `student` / `category` for that account's whole history. Items: `{ _id, kind (payment\|refund\|expense), ref, direction, amount, method, at, student?, purpose?, description?, receiptNo?, utr?, refundIndex?, category?, note?, date? }`. Adds `summary { received, paidOut, count }` and `months [{ month, received, paidOut, count }]`; `direction` and `method` don't change these totals |
 | GET | `/payments/:id` | L / S (own) | Payment with student and membership |
 | PATCH | `/payments/:id/confirm` | L | `{ method?, reference? }` — confirms cash/UPI; activates a linked pending membership |
 | POST | `/payments/:id/refund` | L | `{ amount?, reason, cancelMembership? }` (partial or full). Records a refund made outside the app; online payments are refunded in the Razorpay Dashboard first. |
@@ -234,7 +235,7 @@ Running costs of the library, logged by its librarians. `category` is one of `re
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/expenses?month=YYYY-MM&category=` | One month's expenses (default: this month), newest first, `createdBy.name` populated; also `month` and `totals { amount, count }` |
-| POST | `/expenses` | `{ category, amount (1 - 1,00,00,000), date?, note? (≤ 300) }` → 201 |
+| POST | `/expenses` | `{ category, amount (1 - 1,00,00,000), date?, method? (cash\|upi), note? (≤ 300) }` → 201 |
 | PUT | `/expenses/:id` | Any of the same fields; `note: ''` clears the note. 404 for another library's expense |
 | DELETE | `/expenses/:id` | Deletes it |
 | GET | `/expenses/summary?month=YYYY-MM&months=6` | `{ month, label, isCurrentMonth, revenue, expenses, profit (negative = loss), margin (% of revenue, null without revenue), byCategory: [{ category, amount, count }], trend: [{ month, label, revenue, expenses, profit, payments, expenseCount }] }` for the `months` (1-12) months ending with `month` |

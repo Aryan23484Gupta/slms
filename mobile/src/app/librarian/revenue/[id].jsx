@@ -1,9 +1,8 @@
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useToast } from '../../../context/ToastContext';
+import { useDocuments } from '../../../hooks/useDocuments';
 import { useFetch } from '../../../hooks/useFetch';
-import { shareReceipt } from '../../../lib/files';
 import { formatCurrency } from '../../../lib/format';
 import { colors } from '../../../theme';
 import { PaymentRow, hasReceipt } from '../../../components/PaymentRow';
@@ -13,7 +12,7 @@ import { AppText, Avatar, Button, Card, EmptyState, ErrorState, Loading, Screen 
 export default function StudentRevenue() {
   const { id, name } = useLocalSearchParams();
   const navigation = useNavigation();
-  const toast = useToast();
+  const { openReceipt } = useDocuments();
   const { data, error, loading, refresh, refreshing } = useFetch(id ? `/reports/revenue/students/${id}` : null);
   const st = data?.student;
   const sum = data?.summary;
@@ -22,15 +21,6 @@ export default function StudentRevenue() {
     const title = st?.name || name;
     if (title) navigation.setOptions({ title });
   }, [st?.name, name, navigation]);
-
-  const openReceipt = async (p) => {
-    if (!hasReceipt(p)) return;
-    try {
-      await shareReceipt(p);
-    } catch (err) {
-      toast.error(err.message);
-    }
-  };
 
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>

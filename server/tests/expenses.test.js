@@ -222,4 +222,76 @@ describe('Expenses and monthly profit (MongoDB)', { skip: !available }, () => {
     assert.equal(prev.body.data.margin, null);
     assert.equal((await get('/expenses/summary', { token: S.B.token })).body.data.expenses, 99999, 'each library sees its own');
   });
+
+  test('history lists payments, refunds and expenses together, with month totals', async () => {
+    const now = await get('/payments/history', { token: S.A.token });
+    assert.equal(now.status, 200, JSON.stringify(now.body));
+    assert.equal(now.body.month, thisMonth(), 'defaults to this month');
+    assert.deepEqual(now.body.summary, { received: 2000, paidOut: 10500.56, count: 3 });
+    const paid = now.body.data.find((x) => x.kind === 'payment');
+    assert.equal(paid.direction, 'in');
+    assert.equal(paid.method, 'cash');
+    assert.equal(paid.student.name, 'Student 1');
+    assert.ok(paid.receiptNo);
+
+    // Received last month, partly refunded this month: two lines, each in its own month.
+    const refund = await post(`/payments/${paid.ref}/refund`, { token: S.A.token, body: { amount: 300, reason: 'Left early' } });
+    assert.equal(refund.status, 200, JSON.stringify(refund.body));
+    await m.Payment.updateOne({ _id: paid.ref }, { $set: { paidAt: new Date(`${lastMonth()}-10T05:00:00Z`) } });
+    const after = await get('/payments/history', { token: S.A.token });
+    assert.deepEqual(after.body.summary, { received: 0, paidOut: 10800.56, count: 3 });
+    const back = after.body.data.find((x) => x.kind === 'refund');
+    assert.deepEqual([back.direction, back.amount, back.method, back.ref, back.refundIndex], ['out', 300, 'cash', paid.ref, 0]);
+    const before = await get(`/payments/history?month=${lastMonth()}`, { token: S.A.token });
+    assert.deepEqual(before.body.summary, { received: 2000, paidOut: 7000, count: 2 });
+    assert.deepEqual(before.body.data.map((x) => x.kind), ['payment', 'expense'], 'newest first');
+
+    // Filters narrow the list, not the totals.
+    const last = (q) => get(`/payments/history?month=${lastMonth()}&${q}`, { token: S.A.token });
+    const onlyIn = (await last('direction=in')).body;
+    assert.deepEqual(onlyIn.data.map((x) => x.kind), ['payment']);
+    assert.equal(onlyIn.pagination.total, 1);
+    assert.equal(onlyIn.summary.paidOut, 7000);
+    const paged = (await last('limit=1&page=2')).body;
+    assert.deepEqual(paged.data.map((x) => x.kind), ['expense']);
+    assert.equal(paged.pagination.totalPages, 2);
+    assert.deepEqual((await last('search=student%201')).body.data.map((x) => x.kind), ['payment']);
+    assert.deepEqual((await last(`search=${paid.receiptNo}`)).body.data.map((x) => x.kind), ['payment']);
+    assert.deepEqual((await last('search=ren')).body.data.map((x) => x.kind), ['expense']);
+
+    // The transaction page: who received the money and who refunded it.
+    const one = await get(`/payments/${paid.ref}`, { token: S.A.token });
+    assert.equal(one.body.data.confirmedBy.name, 'Owner A');
+    assert.equal(one.body.data.refunds[0].refundedBy.name, 'Owner A');
+    const own = await get(`/payments/${paid.ref}`, { token: S.s1.token });
+    assert.equal(own.status, 200);
+    assert.equal(own.body.data.confirmedBy?.name, undefined, 'students do not see staff names');
+  });
+
+  test("history of one student or one expense category covers every month, only the library's own", async () => {
+    const s = (await get(`/payments/history?student=${S.s1.id}`, { token: S.A.token })).body;
+    assert.equal(s.month, null);
+    assert.deepEqual(s.data.map((x) => x.kind), ['refund', 'payment'], 'no expenses');
+    assert.deepEqual(s.summary, { received: 2000, paidOut: 300, count: 2 });
+    assert.deepEqual(s.months.map((x) => [x.month, x.received, x.paidOut]), [[thisMonth(), 0, 300], [lastMonth(), 2000, 0]]);
+    const rent = (await get('/payments/history?category=rent', { token: S.A.token })).body;
+    assert.deepEqual(rent.data.map((x) => [x.kind, x.category]), [['expense', 'rent'], ['expense', 'rent']]);
+    assert.equal(rent.summary.paidOut, 16000);
+
+    assert.equal((await get(`/payments/history?student=${S.s1.id}`, { token: S.B.token })).body.data.length, 0, 'another library sees nothing');
+    assert.equal((await get('/payments/history', { token: S.B.token })).body.summary.paidOut, 99999);
+    assert.equal((await get('/payments/history', { token: S.s1.token })).status, 403, 'librarians only');
+    assert.equal((await get('/payments/history?month=2026-13', { token: S.A.token })).status, 422);
+  });
+
+  test('an expense can record whether it was paid by cash or UPI', async () => {
+    assert.equal((await post('/expenses', { token: S.A.token, body: { category: 'internet', amount: 700, method: 'card' } })).status, 422);
+    const add = await post('/expenses', { token: S.A.token, body: { category: 'internet', amount: 700, method: 'upi' } });
+    assert.equal(add.status, 201, JSON.stringify(add.body));
+    const byUpi = await get('/payments/history?method=upi', { token: S.A.token });
+    assert.deepEqual(byUpi.body.data.map((x) => [x.kind, x.category, x.method]), [['expense', 'internet', 'upi']]);
+    const url = `/expenses/${add.body.data._id}`;
+    assert.equal((await put(url, { token: S.A.token, body: { method: 'cash' } })).body.data.method, 'cash');
+    assert.equal((await put(url, { token: S.A.token, body: { amount: 750 } })).body.data.method, 'cash', 'kept when not sent');
+  });
 });

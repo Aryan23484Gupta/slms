@@ -10,6 +10,7 @@ export default function StudentStack() {
         <Stack.Screen name="streak" options={{ title: 'My study streak' }} />
         <Stack.Screen name="leaderboard" options={{ title: 'Top 10' }} />
         <Stack.Screen name="payments" options={{ title: 'Payments' }} />
+        <Stack.Screen name="document" options={{ title: 'Document' }} />
         <Stack.Screen name="id-card" options={{ title: 'ID card' }} />
         <Stack.Screen name="history" options={{ title: 'Membership history' }} />
         <Stack.Screen name="seat" options={{ title: 'My seat' }} />

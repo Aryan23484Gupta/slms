@@ -55,4 +55,5 @@ export const KEYS = {
   lastLibrary: 'slms_last_library',
   qrPayload: 'slms_qr_payload',
   pushToken: 'slms_push_token',
+  downloadFolder: 'slms_download_folder',
 };

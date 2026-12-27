@@ -1,4 +1,5 @@
 import { body, query } from 'express-validator';
+import { EXPENSE_CATEGORIES } from '../models/index.js';
 import { GOAL_MAX, GOAL_MIN, GOAL_STEP } from '../services/streaks.js';
 import {
   amountField,
@@ -238,6 +239,14 @@ export const listPaymentRules = [
   query('method').optional({ values: 'falsy' }).isIn(['cash', 'upi', 'online']),
   query('student').optional({ values: 'falsy' }).isMongoId(),
   query('verification').optional({ values: 'falsy' }).isIn(['awaiting_utr', 'submitted', 'approved', 'rejected']),
+];
+export const transactionHistoryRules = [
+  ...paginationRules,
+  query('month').optional({ values: 'falsy' }).matches(/^\d{4}-(0[1-9]|1[0-2])$/).withMessage('month must be YYYY-MM'),
+  query('direction').optional({ values: 'falsy' }).isIn(['in', 'out']).withMessage('direction must be in or out'),
+  query('method').optional({ values: 'falsy' }).isIn(['cash', 'upi', 'online']),
+  query('student').optional({ values: 'falsy' }).isMongoId(),
+  query('category').optional({ values: 'falsy' }).isIn(EXPENSE_CATEGORIES).withMessage('Unknown category'),
 ];
 export const gatewayOrderRules = [optionalId('planId', 'plan'), optionalId('paymentId', 'payment')];
 export const gatewayVerifyRules = [

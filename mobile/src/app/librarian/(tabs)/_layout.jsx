@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tabTheme } from '../../../theme';
 import { APP_NAME } from '../../../config';
 import { useAuth } from '../../../context/AuthContext';
-import { CalendarCheckIcon, CalendarClockIcon, DoorOpenIcon, HouseIcon, UsersIcon } from '../../../components/icons';
+import { CalendarCheckIcon, CalendarClockIcon, HistoryIcon, HouseIcon, UsersIcon } from '../../../components/icons';
 import { refreshUnreadCount } from '../../../hooks/useUnreadCount';
 import { HeaderBell } from '../../../components/HeaderBell';
 import { MenuButton } from '../../../components/NavDrawer';
@@ -32,8 +32,10 @@ export default function LibrarianTabs() {
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon(HouseIcon) }} />
       <Tabs.Screen name="shift-management" options={{ title: 'Shift', tabBarIcon: icon(CalendarClockIcon) }} />
       <Tabs.Screen name="shift-attendance" options={{ title: 'Attendance', tabBarIcon: icon(CalendarCheckIcon) }} />
-      <Tabs.Screen name="inside" options={{ title: 'Inside', tabBarIcon: icon(DoorOpenIcon) }} />
       <Tabs.Screen name="students" options={{ title: 'Students', tabBarIcon: icon(UsersIcon) }} />
+      <Tabs.Screen name="history" options={{ title: 'History', tabBarIcon: icon(HistoryIcon) }} />
+      {/* Inside is no longer a tab; the dashboard's "Inside now" card opens librarian/inside-now. */}
+      <Tabs.Screen name="inside" options={{ href: null }} />
       {/* Scan is no longer a tab; the dashboard's "Scan QR" button still opens it. */}
       <Tabs.Screen name="scan" options={{ href: null, headerShown: false }} />
       {/* Old More tab: hidden, everything it had is in the side drawer. */}

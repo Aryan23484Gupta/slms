@@ -9,8 +9,12 @@ export default function LibrarianStack() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
         {/* QR scanner opened from the home screen's Scan QR button (a full screen, not a hidden tab). */}
         <Stack.Screen name="scanner" options={{ headerShown: false, title: 'Scan QR' }} />
+        <Stack.Screen name="inside-now" options={{ title: 'Inside now' }} />
+        <Stack.Screen name="transaction" options={{ title: 'Transaction' }} />
+        <Stack.Screen name="account-history" options={{ title: 'History' }} />
         <Stack.Screen name="student/[id]" options={{ title: 'Student' }} />
         <Stack.Screen name="payments" options={{ title: 'Payments' }} />
+        <Stack.Screen name="document" options={{ title: 'Document' }} />
         <Stack.Screen name="revenue/index" options={{ title: 'Total revenue' }} />
         <Stack.Screen name="revenue/[id]" options={{ title: 'Student payments' }} />
         <Stack.Screen name="expenses" options={{ title: 'Expenses & profit' }} />

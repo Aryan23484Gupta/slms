@@ -14,6 +14,7 @@ router.post('/gateway/verify', ...studentOnly, validate(v.gatewayVerifyRules), p
 
 router.get('/receipt/:id', ...librarianOrStudent, validate([idParam()]), payments.downloadReceipt);
 router.get('/verifications', ...librarianOnly, validate(v.verificationListRules), payments.listVerifications);
+router.get('/history', ...librarianOnly, validate(v.transactionHistoryRules), payments.transactionHistory);
 router.get('/', ...librarianOnly, validate(v.listPaymentRules), payments.listPayments);
 router.post('/', ...librarianOnly, validate(v.recordPaymentRules), payments.recordPayment);
 router.get('/:id', ...librarianOrStudent, validate([idParam()]), payments.getPayment);

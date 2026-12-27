@@ -3,7 +3,8 @@ import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import api, { getErrorMessage } from '../api/client';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
-import { downloadToCache, shareIdCard } from '../lib/files';
+import { useDocuments } from '../hooks/useDocuments';
+import { downloadToCache, idCardDocument } from '../lib/files';
 import { formatDate } from '../lib/format';
 import { colors, radius } from '../theme';
 import { DownloadIcon, FileTextIcon, RefreshCwIcon } from './icons';
@@ -24,6 +25,7 @@ const STATUS_HELP = {
 export function IdCardView({ basePath, allowRegenerate = false }) {
   const toast = useToast();
   const confirm = useConfirm();
+  const { save } = useDocuments();
   const { width } = useWindowDimensions();
   const [state, setState] = useState({ data: null, image: null, loading: true, error: null });
   const [busy, setBusy] = useState(null);
@@ -44,13 +46,8 @@ export function IdCardView({ basePath, allowRegenerate = false }) {
 
   const download = async (format) => {
     setBusy(format);
-    try {
-      await shareIdCard(basePath, format, state.data?.membershipId || state.data?.studentName);
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setBusy(null);
-    }
+    await save(idCardDocument(basePath, format, state.data?.membershipId || state.data?.studentName));
+    setBusy(null);
   };
 
   const regenerate = async () => {

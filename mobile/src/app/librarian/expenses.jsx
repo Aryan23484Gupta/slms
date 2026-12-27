@@ -6,20 +6,16 @@ import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../../context/ToastContext';
 import { useFetch } from '../../hooks/useFetch';
 import { formatCurrency, formatDayKey, todayKey } from '../../lib/format';
+import { EXPENSE_CATEGORIES, categoryLabel, methodLabel } from '../../lib/transactions';
 import { colors, radius } from '../../theme';
 import { ChevronLeftIcon, ChevronRightIcon, PencilIcon, PlusIcon, ReceiptIcon, Trash2Icon, TrendingDownIcon, TrendingUpIcon, WalletIcon } from '../../components/icons';
-import { AppText, Button, Card, Chips, EmptyState, ErrorState, IconButton, ListItem, Loading, Screen, SelectField, Sheet, Stat, StatGrid, TextField } from '../../components/ui';
+import { AppText, Button, Card, Chips, EmptyState, ErrorState, IconButton, ListItem, Loading, Screen, Segmented, SelectField, Sheet, Stat, StatGrid, TextField } from '../../components/ui';
 
-const CATEGORIES = [
-  { value: 'rent', label: 'Rent' },
-  { value: 'electricity', label: 'Electricity' },
-  { value: 'salary', label: 'Staff salary' },
-  { value: 'internet', label: 'Internet / Wi-Fi' },
-  { value: 'maintenance', label: 'Repairs & maintenance' },
-  { value: 'other', label: 'Other' },
+const METHODS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'upi', label: 'UPI' },
 ];
-const FILTERS = [{ value: '', label: 'All' }, ...CATEGORIES];
-const categoryLabel = (value) => CATEGORIES.find((c) => c.value === value)?.label || value;
+const FILTERS = [{ value: '', label: 'All' }, ...EXPENSE_CATEGORIES];
 
 /** "-₹8,500" rather than "₹-8,500". */
 const money = (n) => (Number(n) < 0 ? `-${formatCurrency(Math.abs(n))}` : formatCurrency(n));
@@ -38,8 +34,8 @@ function ExpenseSheet({ visible, editing, month, onClose, onSaved }) {
   const toast = useToast();
   const [form, setForm] = useState(() =>
     editing
-      ? { category: editing.category, amount: String(editing.amount), date: editing.date, note: editing.note || '' }
-      : { category: 'rent', amount: '', date: month === thisMonth() ? todayKey() : `${month}-01`, note: '' },
+      ? { category: editing.category, amount: String(editing.amount), date: editing.date, method: editing.method || '', note: editing.note || '' }
+      : { category: 'rent', amount: '', date: month === thisMonth() ? todayKey() : `${month}-01`, method: 'cash', note: '' },
   );
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -58,7 +54,7 @@ function ExpenseSheet({ visible, editing, month, onClose, onSaved }) {
     setErrors(next);
     if (Object.keys(next).length) return;
     setSaving(true);
-    const payload = { category: form.category, amount, date: form.date.trim(), note: form.note.trim() };
+    const payload = { category: form.category, amount, date: form.date.trim(), note: form.note.trim(), ...(form.method ? { method: form.method } : {}) };
     try {
       const { data } = editing ? await api.put(`/expenses/${editing._id}`, payload) : await api.post('/expenses', payload);
       toast.success(data.message);
@@ -83,11 +79,15 @@ function ExpenseSheet({ visible, editing, month, onClose, onSaved }) {
         </Button>
       }
     >
-      <SelectField label="Category" required value={form.category} options={CATEGORIES} onChange={set('category')} error={errors.category} title="Category" />
+      <SelectField label="Category" required value={form.category} options={EXPENSE_CATEGORIES} onChange={set('category')} error={errors.category} title="Category" />
       <TextField label="Amount (₹)" required value={form.amount} onChangeText={set('amount')} error={errors.amount} keyboardType="decimal-pad" placeholder="e.g. 8000" />
       <View>
         <TextField label="Date paid" required value={form.date} onChangeText={set('date')} error={errors.date} placeholder="YYYY-MM-DD" autoCapitalize="none" autoCorrect={false} maxLength={10} />
         <Chips options={quickDays} value={form.date} onChange={set('date')} style={styles.quickDays} />
+      </View>
+      <View style={styles.paidBy}>
+        <AppText variant="label">Paid by</AppText>
+        <Segmented options={METHODS} value={form.method} onChange={set('method')} />
       </View>
       <TextField label="Note" value={form.note} onChangeText={set('note')} error={errors.note} placeholder="Optional, e.g. December rent" maxLength={300} multiline />
     </Sheet>
@@ -190,7 +190,7 @@ export default function ExpensesScreen() {
               key={x._id}
               style={styles.divided}
               title={categoryLabel(x.category)}
-              subtitle={`${formatDayKey(x.date)}${x.note ? ` · ${x.note}` : ''}`}
+              subtitle={`${formatDayKey(x.date)}${x.method ? ` · ${methodLabel(x.method)}` : ''}${x.note ? ` · ${x.note}` : ''}`}
               chevron={false}
               right={
                 <View style={styles.rowRight}>
@@ -308,6 +308,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   monthRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   filters: { paddingBottom: 8 },
+  paidBy: { gap: 6 },
   quickDays: { marginTop: 8 },
   divided: { borderTopWidth: 1, borderTopColor: colors.divider },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: 2 },

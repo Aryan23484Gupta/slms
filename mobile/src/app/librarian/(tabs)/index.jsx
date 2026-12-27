@@ -78,7 +78,7 @@ export default function LibrarianHome() {
 
       {/* Key numbers in a fixed order: 1 Inside now, 2 Students, 3 Free seats, 4 Free locker, 5 Pending dues, 6 Collected today. */}
       <StatGrid>
-        <Stat label="Inside now" icon={DoorOpenIcon} tone="green" value={s ? String(s.presentNow) : '-'} hint={s ? `${s.todayVisitors} visited today` : undefined} onPress={() => router.push('/librarian/inside')} />
+        <Stat label="Inside now" icon={DoorOpenIcon} tone="green" value={s ? String(s.presentNow) : '-'} hint={s ? `${s.todayVisitors} visited today` : undefined} onPress={() => router.push('/librarian/inside-now')} />
         <Stat label="Students" icon={UsersIcon} tone="gray" value={s ? String(s.totalStudents) : '-'} hint={s ? `${s.activeAccounts} active accounts` : undefined} onPress={() => router.navigate({ pathname: '/librarian/students', params: { filter: 'all' } })} />
         <Stat label="Free seats" icon={ArmchairIcon} tone="blue" value={s ? `${s.availableSeats}` : '-'} hint={s ? (shifts.length ? shiftFreeSummary(shifts) : `of ${s.totalSeats} · ${s.occupiedSeats} occupied`) : undefined} onPress={() => router.push('/librarian/seats')} />
         <Stat label="Free locker" icon={LockIcon} tone="violet" value={lockers ? String(lockers.available) : '-'} hint={lockers ? (lockers.total ? `of ${lockers.total} · ${lockers.occupied} in use` : 'No lockers set up') : undefined} onPress={() => router.push('/librarian/lockers')} />

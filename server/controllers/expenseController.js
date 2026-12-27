@@ -26,6 +26,7 @@ function pickFields(body) {
   if (body.category !== undefined) out.category = body.category;
   if (body.amount !== undefined) out.amount = round2(body.amount);
   if (body.date !== undefined) out.date = body.date;
+  if (body.method !== undefined) out.method = body.method;
   if (body.note !== undefined) out.note = body.note || undefined;
   return out;
 }

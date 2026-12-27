@@ -1,46 +1,106 @@
 import { Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
+import { StorageAccessFramework } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import api, { getAuthToken } from '../api/client';
 import { API_URL } from '../config';
+import { saveInChosenFolder } from './saveFolder';
+import { KEYS, storage } from './storage';
 
 const safeName = (value) => String(value || 'file').replace(/[^\w.-]+/g, '_');
 
-/**
- * Downloads a PDF receipt with the user's session and opens the system share sheet,
- * from where it can be saved, printed or sent (WhatsApp, email, Drive...).
+const MIME = {
+  pdf: { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' },
+  png: { mimeType: 'image/png', UTI: 'public.png' },
+  xlsx: { mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', UTI: 'org.openxmlformats.spreadsheetml.sheet' },
+};
+
+/*
+ * A "document" is a file the API makes for the signed-in user: { path, params, filename, format, title }.
+ * hooks/useDocuments.js opens it in the app, saves it to the phone or shares it.
  */
-export async function shareReceipt(payment) {
-  const path = `/payments/receipt/${payment._id}`;
+export const receiptDocument = (payment) => ({
+  path: `/payments/receipt/${payment._id}`,
+  filename: `receipt-${safeName(payment.receiptNo || payment._id)}.pdf`,
+  format: 'pdf',
+  title: 'Payment receipt',
+  missing: 'A receipt is available once the payment is confirmed.',
+});
+
+/** `basePath` is /me/id-card or /students/:id/id-card. */
+export const idCardDocument = (basePath, format, name) => ({
+  path: `${basePath}/download`,
+  params: { format },
+  filename: `id-card-${safeName(name || 'member')}.${format}`,
+  format,
+  title: 'ID card',
+});
+
+/** A report or list export with the same filters as the screen, without its paging. */
+export function exportDocument(path, params, filename, format) {
+  const clean = Object.fromEntries(Object.entries({ ...params, format }).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+  delete clean.page;
+  delete clean.limit;
+  return { path, params: clean, filename: `${safeName(filename)}.${format}`, format, title: filename };
+}
+
+/** Downloads a document into the app cache and returns its local URI. */
+export const fetchDocument = (doc) => downloadToCache(doc.path, doc.filename, { params: doc.params, missing: doc.missing });
+
+/** Opens the system share sheet (WhatsApp, email, print...). On web the file is downloaded. */
+export async function shareDocument(doc, localUri) {
+  const uri = localUri || (await fetchDocument(doc));
   if (Platform.OS === 'web') {
-    const response = await api.get(path, { responseType: 'blob' });
-    const href = URL.createObjectURL(response.data);
-    globalThis.open?.(href, '_blank');
-    return href;
+    const a = globalThis.document?.createElement('a');
+    if (a) {
+      a.href = uri;
+      a.download = doc.filename;
+      a.click();
+    }
+    return uri;
   }
-  const target = new File(Paths.cache, `receipt-${safeName(payment.receiptNo || payment._id)}.pdf`);
-  let file;
-  try {
-    file = await File.downloadFileAsync(`${API_URL}${path}`, target, {
-      headers: { Authorization: `Bearer ${getAuthToken()}` },
-      idempotent: true,
-    });
-  } catch (err) {
-    const status = String(err?.message || '').match(/\b(4\d\d|5\d\d)\b/)?.[1];
-    if (status === '400' || status === '404') throw new Error('A receipt is available once the payment is confirmed.', { cause: err });
-    throw new Error("Couldn't download the receipt. Check your connection and try again.", { cause: err });
-  }
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Payment receipt' });
-  }
-  return file.uri;
+  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { ...MIME[doc.format], dialogTitle: doc.title });
+  return uri;
+}
+
+/** Shares a payment's PDF receipt. */
+export const shareReceipt = (payment) => shareDocument(receiptDocument(payment));
+
+/** The file as base64, for the PDF screen. */
+export const readBase64 = (uri) => new File(uri).base64();
+
+const isAndroid = Platform.OS === 'android';
+/** Only Android lets an app write into a folder the user picked. Elsewhere "download" means the share sheet. */
+export const canSaveToPhone = isAndroid;
+
+/**
+ * Saves a document in the phone's own storage, in the folder the user chose the first time.
+ * `askFolder` explains the folder picker; it resolves to false when the user backs out.
+ * Returns the folder's name, or null when nothing was saved because the user cancelled.
+ */
+export async function saveToPhone(doc, { localUri, askFolder }) {
+  const uri = localUri || (await fetchDocument(doc));
+  const content = await readBase64(uri);
+  const SAF = StorageAccessFramework;
+  return saveInChosenFolder({
+    getFolder: () => storage.get(KEYS.downloadFolder),
+    setFolder: (folder) => (folder ? storage.set(KEYS.downloadFolder, folder) : storage.remove(KEYS.downloadFolder)),
+    pickFolder: async () => {
+      if (!(await askFolder())) return null;
+      const picked = await SAF.requestDirectoryPermissionsAsync(SAF.getUriForDirectoryInRoot('Documents'));
+      return picked.granted ? picked.directoryUri : null;
+    },
+    createFile: (folder) => SAF.createFileAsync(folder, doc.filename, MIME[doc.format].mimeType),
+    writeFile: (target) => SAF.writeAsStringAsync(target, content, { encoding: 'base64' }),
+    deleteFile: (target) => SAF.deleteAsync(target, { idempotent: true }),
+  });
 }
 
 /**
  * Downloads a file the API serves only to signed-in users (ID card, payment screenshot) into
  * the app cache and returns its local URI. On web it returns an object URL.
  */
-export async function downloadToCache(path, filename, { params } = {}) {
+export async function downloadToCache(path, filename, { params, missing } = {}) {
   const query = params ? `?${new URLSearchParams(params).toString()}` : '';
   if (Platform.OS === 'web') {
     const response = await api.get(path, { params, responseType: 'blob' });
@@ -55,60 +115,9 @@ export async function downloadToCache(path, filename, { params } = {}) {
     return file.uri;
   } catch (err) {
     const status = String(err?.message || '').match(/\b(4\d\d|5\d\d)\b/)?.[1];
+    if (missing && (status === '400' || status === '404')) throw new Error(missing, { cause: err });
     if (status === '403') throw new Error('You are not allowed to open this file.', { cause: err });
     if (status === '404') throw new Error('The file was not found.', { cause: err });
     throw new Error("Couldn't download the file. Check your connection and try again.", { cause: err });
   }
-}
-
-/**
- * Downloads the ID card as PNG or PDF and opens the share sheet (save to Files/Photos, print,
- * WhatsApp...). `basePath` is /me/id-card or /students/:id/id-card.
- */
-export async function shareIdCard(basePath, format, name) {
-  const filename = `id-card-${safeName(name || 'member')}.${format}`;
-  const uri = await downloadToCache(`${basePath}/download`, filename, { params: { format } });
-  if (Platform.OS === 'web') {
-    const a = globalThis.document?.createElement('a');
-    if (a) {
-      a.href = uri;
-      a.download = filename;
-      a.click();
-    }
-    return uri;
-  }
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, format === 'pdf' ? { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'ID card' } : { mimeType: 'image/png', UTI: 'public.png', dialogTitle: 'ID card' });
-  }
-  return uri;
-}
-
-const EXPORT_TYPES = {
-  pdf: { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' },
-  xlsx: { mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', UTI: 'org.openxmlformats.spreadsheetml.sheet' },
-};
-
-/**
- * Downloads a report or list export (PDF or Excel) with the same filters as the screen and opens
- * the share sheet, from where it can be saved to Files, printed or sent.
- */
-export async function shareExport(path, params, filename, format) {
-  const clean = Object.fromEntries(Object.entries({ ...params, format }).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-  delete clean.page;
-  delete clean.limit;
-  const name = `${safeName(filename)}.${format}`;
-  const uri = await downloadToCache(path, name, { params: clean });
-  if (Platform.OS === 'web') {
-    const a = globalThis.document?.createElement('a');
-    if (a) {
-      a.href = uri;
-      a.download = name;
-      a.click();
-    }
-    return uri;
-  }
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, { ...EXPORT_TYPES[format], dialogTitle: filename });
-  }
-  return uri;
 }

@@ -3,8 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import api, { getErrorMessage } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { useDocuments } from '../../hooks/useDocuments';
 import { usePagedList } from '../../hooks/useFetch';
-import { shareReceipt } from '../../lib/files';
 import { formatCurrency, formatDate, todayKey } from '../../lib/format';
 import { WalletIcon } from '../../components/icons';
 import { GroupedList } from '../../components/GroupedList';
@@ -88,7 +88,7 @@ function ConfirmSheet({ payment, onClose, onConfirmed }) {
 export default function LibrarianPayments() {
   const params = useLocalSearchParams();
   const navigation = useNavigation();
-  const toast = useToast();
+  const { openReceipt } = useDocuments();
   // "Collected today" on the home screen opens the payments received today.
   const today = params.range === 'today';
   const [view, setView] = useState(today ? 'all' : 'pending');
@@ -108,7 +108,7 @@ export default function LibrarianPayments() {
   const needsUtrCheck = (p) => p.status === 'pending' && p.method === 'upi' && p.verification?.status === 'submitted';
   const verify = (p) => router.push({ pathname: '/librarian/verification', params: { payment: p._id } });
 
-  const open = async (p) => {
+  const open = (p) => {
     if (needsUtrCheck(p)) {
       verify(p);
       return;
@@ -117,12 +117,7 @@ export default function LibrarianPayments() {
       setConfirming(p);
       return;
     }
-    if (!hasReceipt(p)) return;
-    try {
-      await shareReceipt(p);
-    } catch (err) {
-      toast.error(err.message);
-    }
+    if (hasReceipt(p)) openReceipt(p);
   };
 
   return (

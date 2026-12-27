@@ -22,7 +22,7 @@ const LIBRARIAN_ROUTES = [
   ['/librarian/dashboard', '/librarian'],
   ['/librarian/payments', '/librarian/payments'],
   ['/librarian/payments/verification', '/librarian/verification'],
-  ['/librarian/attendance', '/librarian/inside'],
+  ['/librarian/attendance', '/librarian/inside-now'],
   ['/librarian/students', '/librarian/students'],
   ['/librarian/notifications', '/librarian/notifications'],
   ['/librarian/seats', '/librarian/seats'],

@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const { Schema } = mongoose;
 
 export const EXPENSE_CATEGORIES = ['rent', 'electricity', 'salary', 'internet', 'maintenance', 'other'];
+export const EXPENSE_METHODS = ['cash', 'upi'];
 
 /**
  * A running cost of the library (rent, electricity bill, staff salary...), logged by a librarian.
@@ -15,6 +16,8 @@ const expenseSchema = new Schema(
     category: { type: String, enum: EXPENSE_CATEGORIES, required: true },
     amount: { type: Number, required: true, min: 0 },
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+    // How it was paid. Missing on expenses added before this was recorded.
+    method: { type: String, enum: EXPENSE_METHODS },
     note: { type: String, trim: true, maxlength: 300 },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },

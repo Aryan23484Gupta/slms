@@ -1,10 +1,13 @@
 // Icons used in the app, imported one by one so the bundle only carries these (same set as the web app).
 export { default as ActivityIcon } from 'lucide-react-native/icons/activity';
 export { default as ArmchairIcon } from 'lucide-react-native/icons/armchair';
+export { default as ArrowDownLeftIcon } from 'lucide-react-native/icons/arrow-down-left';
 export { default as ArrowLeftRightIcon } from 'lucide-react-native/icons/arrow-left-right';
 export { default as ArrowRightIcon } from 'lucide-react-native/icons/arrow-right';
+export { default as ArrowUpRightIcon } from 'lucide-react-native/icons/arrow-up-right';
 export { default as BadgeCheckIcon } from 'lucide-react-native/icons/badge-check';
 export { default as BanIcon } from 'lucide-react-native/icons/ban';
+export { default as BanknoteIcon } from 'lucide-react-native/icons/banknote';
 export { default as BellIcon } from 'lucide-react-native/icons/bell';
 export { default as BookOpenIcon } from 'lucide-react-native/icons/book-open';
 export { default as Building2Icon } from 'lucide-react-native/icons/building-2';
@@ -74,6 +77,7 @@ export { default as SettingsIcon } from 'lucide-react-native/icons/settings';
 export { default as Share2Icon } from 'lucide-react-native/icons/share-2';
 export { default as SheetIcon } from 'lucide-react-native/icons/file-spreadsheet';
 export { default as ShieldCheckIcon } from 'lucide-react-native/icons/shield-check';
+export { default as SmartphoneIcon } from 'lucide-react-native/icons/smartphone';
 export { default as SunIcon } from 'lucide-react-native/icons/sun';
 export { default as SunriseIcon } from 'lucide-react-native/icons/sunrise';
 export { default as TargetIcon } from 'lucide-react-native/icons/target';
