@@ -6,8 +6,9 @@ import api, { appendImage, getErrorMessage, getFieldErrors } from '../../api/cli
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { colors } from '../../theme';
-import { isEmail, isMobile, normalizeMobile, passwordProblem, required, runChecks } from '../../lib/validation';
+import { idNumberProblem, isEmail, isMobile, normalizeMobile, passwordProblem, required, runChecks } from '../../lib/validation';
 import { SelectedLibrary, useSelectedLibraryId } from '../../components/SelectedLibrary';
+import { IdFields } from '../../components/IdFields';
 import { PhotoPicker } from '../../components/PhotoPicker';
 import { AppText, Banner, Button, Loading, PasswordField, Screen, TextField } from '../../components/ui';
 
@@ -15,6 +16,7 @@ const RULES = {
   name: required('Full name'),
   email: (v) => (isEmail(v) ? '' : 'Enter a valid email address'),
   mobile: (v) => (isMobile(v) ? '' : 'Enter a valid 10-digit mobile number'),
+  studentId: (v, all) => idNumberProblem(all.idType, v),
   password: (v) => passwordProblem(v),
   confirmPassword: (v, all) => (v === all.password ? '' : 'Passwords do not match'),
 };
@@ -24,7 +26,7 @@ export default function StudentSignup() {
   const { libraryId, checked } = useSelectedLibraryId(params.library);
   const { signIn } = useAuth();
   const toast = useToast();
-  const [form, setForm] = useState({ name: '', email: '', mobile: '', studentId: '', college: '', referralCode: String(params.ref || '').toUpperCase(), password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ name: '', email: '', mobile: '', idType: '', studentId: '', college: '', referralCode: String(params.ref || '').toUpperCase(), password: '', confirmPassword: '' });
   // Refer & earn: ask for a friend's code only when this library runs it.
   const { data: library } = useFetch(libraryId ? `/libraries/${libraryId}` : null);
   const [photo, setPhoto] = useState(null);
@@ -72,7 +74,7 @@ export default function StudentSignup() {
         <TextField label="Full name" required value={form.name} onChangeText={set('name')} error={errors.name} autoComplete="name" textContentType="name" />
         <TextField label="Email" required value={form.email} onChangeText={set('email')} error={errors.email} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" />
         <TextField label="Mobile number" required value={form.mobile} onChangeText={set('mobile')} error={errors.mobile} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={14} hint="10-digit Indian mobile number" />
-        <TextField label="Student ID / Roll number" value={form.studentId} onChangeText={set('studentId')} error={errors.studentId} autoCapitalize="characters" />
+        <IdFields idType={form.idType} studentId={form.studentId} onChange={(id) => setForm((f) => ({ ...f, ...id }))} errors={errors} />
         <TextField label="College / University" value={form.college} onChangeText={set('college')} error={errors.college} />
         {library?.referral?.enabled ? (
           <TextField

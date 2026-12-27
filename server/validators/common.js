@@ -1,5 +1,7 @@
 import { body, param, query } from 'express-validator';
 import { normalizePhone } from '../utils/http.js';
+import { dateKey } from '../utils/dates.js';
+import { ID_TYPE_KEYS } from '../utils/studentIds.js';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -85,6 +87,15 @@ export const dayKeyQuery = (field) =>
   query(field).optional({ values: 'falsy' }).matches(DAY_KEY).withMessage(`${field} must be a date (YYYY-MM-DD)`).bail().custom(isRealDay).withMessage(`${field} must be a real date`);
 export const dayKeyBody = (field, label = 'Date') =>
   body(field).optional({ values: 'falsy' }).matches(DAY_KEY).withMessage(`${label} must be a date (YYYY-MM-DD)`).bail().custom(isRealDay).withMessage(`${label} must be a real date`);
+
+/** Joining date of a student: a day from 2000 up to today in the library's timezone. */
+export const joiningDateField = (field = 'joiningDate') =>
+  dayKeyBody(field, 'Joining date')
+    .bail()
+    .custom((value, { req }) => value >= '2000-01-01' && value <= dateKey(new Date(), req.library?.timezone))
+    .withMessage('Joining date cannot be in the future or before the year 2000');
+
+export const idTypeField = () => body('idType').optional({ values: 'falsy' }).isIn(ID_TYPE_KEYS).withMessage('Choose an ID type from the list');
 
 export const paginationRules = [
   query('page').optional().isInt({ min: 1 }).withMessage('page must be a positive number'),

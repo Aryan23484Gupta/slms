@@ -4,11 +4,12 @@ import api, { getErrorMessage, getFieldErrors } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { usePublicConfig } from '../../hooks/useFetch';
-import { isEmail, isMobile, normalizeMobile, required, runChecks } from '../../lib/validation';
+import { idNumberProblem, isEmail, isMobile, normalizeMobile, required, runChecks } from '../../lib/validation';
 import { pushSupported } from '../../lib/push';
 import { WEB_URL } from '../../config';
 import { useConfirm } from '../../context/ConfirmContext';
 import { colors } from '../../theme';
+import { IdFields } from '../IdFields';
 import { ImageUploadSheet } from '../ImageUploadSheet';
 import { AppText, Avatar, Button, Card, Divider, PasswordField, Screen, TextField, Toggle } from '../ui';
 
@@ -16,6 +17,7 @@ const RULES = {
   name: required('Name'),
   email: (v) => (isEmail(v) ? '' : 'Enter a valid email address'),
   mobile: (v) => (isMobile(v) ? '' : 'Enter a valid 10-digit mobile number'),
+  studentId: (v, all) => idNumberProblem(all.idType, v),
 };
 
 export function ProfileScreen() {
@@ -24,7 +26,7 @@ export function ProfileScreen() {
   const config = usePublicConfig();
   const student = user?.role === 'student';
   const librarian = user?.role === 'librarian';
-  const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '', mobile: user?.mobile || '', college: user?.college || '', studentId: user?.studentId || '' });
+  const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '', mobile: user?.mobile || '', college: user?.college || '', idType: user?.idType || '', studentId: user?.studentId || '' });
   const [prefs, setPrefs] = useState({ email: user?.notificationPrefs?.email !== false, sms: user?.notificationPrefs?.sms !== false, push: user?.notificationPrefs?.push !== false });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -39,7 +41,7 @@ export function ProfileScreen() {
     setBusy(true);
     try {
       const body = { name: form.name.trim(), email: form.email.trim(), mobile: normalizeMobile(form.mobile), notificationPrefs: prefs };
-      if (student) Object.assign(body, { college: form.college.trim(), studentId: form.studentId.trim() });
+      if (student) Object.assign(body, { college: form.college.trim(), idType: form.idType, studentId: form.studentId.trim() });
       const { data } = await api.put('/auth/me', body);
       updateUser(data.data.user);
       toast.success('Profile updated');
@@ -85,7 +87,7 @@ export function ProfileScreen() {
           <TextField label="Mobile number" value={form.mobile} onChangeText={set('mobile')} error={errors.mobile} keyboardType="phone-pad" maxLength={14} />
           {student ? (
             <>
-              <TextField label="Student ID / Roll number" value={form.studentId} onChangeText={set('studentId')} error={errors.studentId} />
+              <IdFields idType={form.idType} studentId={form.studentId} onChange={(id) => setForm((f) => ({ ...f, ...id }))} errors={errors} />
               <TextField label="College / University" value={form.college} onChangeText={set('college')} error={errors.college} />
             </>
           ) : null}

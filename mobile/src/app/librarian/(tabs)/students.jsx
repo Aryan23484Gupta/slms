@@ -67,7 +67,7 @@ export default function Students() {
                 {s.membership?.planName ? <AppText variant="tiny">{s.membership.planName}</AppText> : null}
                 {s.presence ? <Badge tone="green">Inside</Badge> : null}
                 {s.membership?.endDate && ['active', 'upcoming', 'expired'].includes(s.membership.status) ? <AppText variant="tiny">{s.membership.status === 'expired' ? 'ended' : 'till'} {formatDate(s.membership.endDate)}</AppText> : null}
-                <AppText variant="tiny">joined {formatDate(s.createdAt)}</AppText>
+                <AppText variant="tiny">joined {formatDate(s.joinedAt || s.createdAt)}</AppText>
               </View>
             </View>
           </Pressable>

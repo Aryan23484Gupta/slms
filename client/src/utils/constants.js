@@ -43,6 +43,17 @@ export const PAYMENT_METHODS = [
   { value: 'upi', label: 'UPI' },
 ];
 
+/** ID documents a student can register with (keys match server/utils/studentIds.js). */
+export const ID_TYPES = [
+  { value: 'aadhaar', label: 'Aadhaar card' },
+  { value: 'pan', label: 'PAN card' },
+  { value: 'voter', label: 'Voter ID' },
+  { value: 'driving_licence', label: 'Driving licence' },
+  { value: 'passport', label: 'Passport' },
+  { value: 'college', label: 'College / student ID' },
+  { value: 'other', label: 'Other ID' },
+];
+
 /** Seat colours match the CSS theme tokens (validated for colour-blind separation). */
 export const SEAT_STATES = {
   occupied: { label: 'Occupied', color: '#2563eb', tint: 'bg-blue-50', border: 'border-seat-occupied' },

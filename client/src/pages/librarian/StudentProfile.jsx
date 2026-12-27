@@ -33,7 +33,8 @@ import {
   Textarea,
   rangeFor,
 } from '../../components/ui/index.js';
-import { capitalize, formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus, todayKey } from '../../utils/format.js';
+import { capitalize, dayKeyOf, formatCurrency, formatDate, formatDateTime, formatDayKey, formatMinutes, formatTime, paymentDisplayStatus, todayKey } from '../../utils/format.js';
+import IdFields from '../../components/IdFields.jsx';
 import { PAYMENT_METHODS } from '../../utils/constants.js';
 
 function EditStudentDialog({ open, onClose, student, onSaved }) {
@@ -43,7 +44,7 @@ function EditStudentDialog({ open, onClose, student, onSaved }) {
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (open && student) {
-      setForm({ name: student.name, email: student.email, mobile: student.mobile, studentId: student.studentId || '', college: student.college || '', notes: student.notes || '' });
+      setForm({ name: student.name, email: student.email, mobile: student.mobile, joiningDate: dayKeyOf(student.joinedAt || student.createdAt), idType: student.idType || '', studentId: student.studentId || '', college: student.college || '', notes: student.notes || '' });
       setErrors({});
     }
   }, [open, student]);
@@ -84,7 +85,8 @@ function EditStudentDialog({ open, onClose, student, onSaved }) {
         <Input label="Full name" value={form.name || ''} onChange={set('name')} error={errors.name} required />
         <Input label="Mobile number" value={form.mobile || ''} onChange={set('mobile')} error={errors.mobile} required />
         <Input label="Email" type="email" value={form.email || ''} onChange={set('email')} error={errors.email} required />
-        <Input label="Student ID" value={form.studentId || ''} onChange={set('studentId')} error={errors.studentId} />
+        <Input label="Joining date" type="date" min="2000-01-01" max={todayKey()} value={form.joiningDate || ''} onChange={set('joiningDate')} error={errors.joiningDate} hint="Membership dates and fees do not change" required />
+        <IdFields idType={form.idType} studentId={form.studentId} onChange={(id) => setForm((f) => ({ ...f, ...id }))} errors={errors} />
         <Input label="College / University" value={form.college || ''} onChange={set('college')} className="sm:col-span-2" />
         <Textarea label="Notes (visible to staff only)" value={form.notes || ''} onChange={set('notes')} className="sm:col-span-2" rows={2} />
       </form>
@@ -647,10 +649,10 @@ export default function StudentProfile() {
               <KeyValue
                 cols={1}
                 items={[
-                  { label: 'Student ID', value: s.studentId },
+                  { label: s.idTypeLabel || 'Student ID', value: s.idNumberDisplay || s.studentId || (s.idTypeLabel ? 'Number not given' : undefined) },
                   { label: 'Fingerprint ID', value: <FingerprintIdField studentId={id} value={s.fingerprintId} memberNo={s.memberNo} disabled={removed} onSaved={refetch} /> },
                   { label: 'College / University', value: s.college },
-                  { label: 'Joined', value: formatDate(s.createdAt) },
+                  { label: 'Joined', value: formatDate(s.joinedAt || s.createdAt) },
                   ...(s.enrollment?.restoredAt ? [{ label: 'Restored', value: formatDate(s.enrollment.restoredAt) }] : []),
                   { label: 'Last login', value: s.lastLoginAt ? formatDateTime(s.lastLoginAt) : 'Never' },
                   { label: 'Notes', value: s.notes },

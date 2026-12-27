@@ -91,8 +91,12 @@ export async function saveToPhone(doc, { localUri, askFolder }) {
       return picked.granted ? picked.directoryUri : null;
     },
     createFile: (folder) => SAF.createFileAsync(folder, doc.filename, MIME[doc.format].mimeType),
-    writeFile: (target) => SAF.writeAsStringAsync(target, content, { encoding: 'base64' }),
-    deleteFile: (target) => SAF.deleteAsync(target, { idempotent: true }),
+    writers: [
+      (target) => new File(target).write(content, { encoding: 'base64' }),
+      (target) => SAF.writeAsStringAsync(target, content, { encoding: 'base64' }),
+    ],
+    sizeOf: (target) => new File(target).size,
+    deleteFile: (target) => new File(target).delete(),
   });
 }
 

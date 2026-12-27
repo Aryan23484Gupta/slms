@@ -27,7 +27,7 @@ export default function DeleteAccount() {
       <section>
         <h2>What is deleted</h2>
         <ul>
-          <li>Your name, email address, mobile number, password, profile photo, student ID and college.</li>
+          <li>Your name, email address, mobile number, password, profile photo, ID type and number, and college.</li>
           <li>Your QR code, ID card, fingerprint device link, referral code, notifications and push tokens.</li>
           <li>Your open memberships, seat, locker and pending requests are ended or removed.</li>
         </ul>

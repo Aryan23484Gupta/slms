@@ -12,6 +12,7 @@ import { isPushEnabled, removePushToken, savePushToken } from '../services/push.
 import { findReferrer, linkReferral, referralSettings } from '../services/referrals.js';
 import { avatarKindFor, deleteImage, keepRequestImages, storeRequestImage } from '../services/storage.js';
 import { deleteOwnAccount } from '../services/accountDeletion.js';
+import { applyStudentId } from '../utils/studentIds.js';
 
 // Compared against when an account doesn't exist so response timing doesn't reveal valid emails.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-1', 4);
@@ -100,6 +101,9 @@ export async function studentSignup(req, res) {
   // A friend's referral code is checked before the account is created, so a typo can be fixed.
   const referrer = b.referralCode && referralSettings(library).enabled ? await findReferrer(library, b.referralCode) : null;
 
+  const identity = {};
+  applyStudentId(identity, { idType: b.idType, studentId: b.studentId });
+
   const memberNo = await Counter.next(`member:${library._id}`);
   const photo = await storeRequestImage(req, 'studentAvatar');
   const user = await User.create({
@@ -109,7 +113,7 @@ export async function studentSignup(req, res) {
     mobile: b.mobile,
     password: b.password,
     library: library._id,
-    studentId: b.studentId || undefined,
+    ...identity,
     college: b.college || undefined,
     memberNo,
     avatar: photo?.url,
@@ -241,7 +245,7 @@ export async function updateMe(req, res) {
   for (const key of ['name', 'email', 'mobile']) if (b[key]) user[key] = b[key];
   if (user.role === 'student') {
     if (b.college !== undefined) user.college = b.college || undefined;
-    if (b.studentId !== undefined) user.studentId = b.studentId || undefined;
+    if (b.idType !== undefined || b.studentId !== undefined) applyStudentId(user, b);
   }
   if (b.notificationPrefs) {
     for (const channel of ['email', 'sms', 'push']) {

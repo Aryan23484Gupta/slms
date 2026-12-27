@@ -23,7 +23,7 @@ import {
 import { refreshSeatSummary } from '../services/libraries.js';
 import { autoCheckoutExpiredShifts } from '../services/attendance.js';
 import { config } from '../config/env.js';
-import { attendancePercent, openDaysInRange } from '../services/stats.js';
+import { attendancePercent, attendanceStart, openDaysInRange } from '../services/stats.js';
 import { rupees, sendTableExport } from '../services/documents.js';
 
 const round1 = (n) => Math.round((n || 0) * 10) / 10;
@@ -384,12 +384,12 @@ async function attendanceStudentsView(req, res, { from, to, match }) {
       { $match: match },
       { $group: { _id: '$student', days: { $addToSet: '$date' }, sessions: { $sum: 1 }, minutes: { $sum: '$durationMinutes' }, firstVisit: { $min: '$checkIn' }, lastVisit: { $max: '$checkIn' } } },
     ]),
-    User.find(studentFilter).select('name memberNo mobile createdAt isActive membership').lean(),
+    User.find(studentFilter).select('name memberNo mobile createdAt joinedAt isActive membership').lean(),
   ]);
   const byStudent = new Map(agg.map((a) => [String(a._id), a]));
   let rows = students.map((s) => {
     const a = byStudent.get(String(s._id));
-    const joinKey = dateKey(s.createdAt, tz);
+    const joinKey = dateKey(attendanceStart(s), tz);
     const openDays = openDaysInRange(library, joinKey > from ? joinKey : from, to);
     const daysPresent = a?.days.length || 0;
     const totalMinutes = a?.minutes || 0;
@@ -792,8 +792,8 @@ export async function studentReport(req, res) {
     User.countDocuments({ library: library._id, role: 'student' }),
     User.countDocuments({ library: library._id, role: 'student', isActive: true }),
     User.aggregate([
-      { $match: { library: library._id, role: 'student', createdAt: { $gte: startOfDay(sixMonthsStart, tz) } } },
-      { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: tz } }, count: { $sum: 1 } } },
+      { $match: { library: library._id, role: 'student', joinedAt: { $gte: startOfDay(sixMonthsStart, tz) } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$joinedAt', timezone: tz } }, count: { $sum: 1 } } },
     ]),
   ]);
   const months = Array.from({ length: 6 }, (_, i) => addMonthsKey(sixMonthsStart, i).slice(0, 7));

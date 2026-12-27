@@ -8,7 +8,8 @@ import { config } from '../config/env.js';
  *      than in the schema so a changed number of days is applied with collMod instead of failing;
  *    - student re-registration: back-fill enrollment.status = 'active' on old student accounts and drop
  *      the old role-only unique indexes on (library, email) / (library, mobile). The replacements
- *      (student_email_per_library / student_mobile_per_library) ignore removed students.
+ *      (student_email_per_library / student_mobile_per_library) ignore removed students;
+ *    - joining date: older student accounts get joinedAt = the day the account was made.
  */
 
 async function indexesOf(db, collection) {
@@ -56,6 +57,8 @@ export async function runPostIndexMigrations(db) {
   const users = db.collection('users');
   const filled = await users.updateMany({ role: 'student', 'enrollment.status': { $exists: false } }, { $set: { 'enrollment.status': 'active' } });
   if (filled.modifiedCount && !config.isTest) console.log(`[migrate] enrollment.status set on ${filled.modifiedCount} older student accounts`);
+  const joined = await users.updateMany({ role: 'student', joinedAt: { $exists: false } }, [{ $set: { joinedAt: '$createdAt' } }]);
+  if (joined.modifiedCount && !config.isTest) console.log(`[migrate] joining date set on ${joined.modifiedCount} older student accounts`);
   const existing = await indexesOf(db, 'users');
   for (const name of OLD_STUDENT_INDEXES) {
     const idx = existing.find((i) => i.name === name);

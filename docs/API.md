@@ -23,14 +23,14 @@ Roles: **Public**, **Admin**, **Librarian** (`L`), **Student** (`S`).
 |---|---|---|---|
 | POST | `/auth/librarian/signup` | Public | **multipart/form-data**: `name, email, mobile, password, confirmPassword, libraryName, libraryDescription?, libraryAddress, stateId, cityId, pincode, libraryContact, logo? (image)`. Creates the library (status `pending`, unique `libraryId` + `code`) and the librarian. Returns `{ token, user, library }`. Rate limited. |
 | POST | `/auth/librarian/login` | Public | `{ identifier (email or mobile), password }` → `{ token, user, library }`. Failed attempts rate limited. |
-| POST | `/auth/student/signup` | Public | **multipart**: `libraryId, name, email, mobile, studentId?, college?, referralCode?, password, confirmPassword, photo?`. Library must be approved, active and accept online registration. Accounts are per library. `referralCode` (a friend's refer & earn code) is checked before the account is made: 400 `BAD_REFERRAL_CODE` if no student of this library has it; ignored while the library has refer & earn off. |
+| POST | `/auth/student/signup` | Public | **multipart**: `libraryId, name, email, mobile, idType?, studentId?, college?, referralCode?, password, confirmPassword, photo?`. Library must be approved, active and accept online registration. Accounts are per library. `referralCode` (a friend's refer & earn code) is checked before the account is made: 400 `BAD_REFERRAL_CODE` if no student of this library has it; ignored while the library has refer & earn off. `idType` is `aadhaar`, `pan`, `voter`, `driving_licence`, `passport`, `college` or `other`; `studentId` is that ID's number. Both are optional; an Aadhaar number (12 digits, or only the last 4) and a PAN are checked (422). |
 | POST | `/auth/student/login` | Public | `{ libraryId, identifier, password }` |
 | POST | `/auth/admin/login` | Public | `{ identifier (email), password }` |
 | POST | `/auth/logout` | Any | `{ allDevices?: boolean, pushToken?: string }` — `allDevices: true` revokes every token for the account (and unlinks all phones); `pushToken` unlinks this phone from push notifications |
 | POST | `/auth/forgot-password` | Public | `{ role: librarian\|student\|admin, email, libraryId (students) }`. Always returns the same message (no account enumeration); emails a 30-minute single-use link. |
 | POST | `/auth/reset-password` | Public | `{ token, password, confirmPassword }` — signs out all devices |
 | GET | `/auth/me` | Any | `{ user, library }` |
-| PUT | `/auth/me` | Any | `{ name?, email?, mobile?, college?, studentId?, notificationPrefs?: { email, sms, push } }` |
+| PUT | `/auth/me` | Any | `{ name?, email?, mobile?, college?, idType?, studentId?, notificationPrefs?: { email, sms, push } }` |
 | PUT | `/auth/me/avatar` | Any | multipart `avatar` (JPG/JPEG/PNG/WEBP ≤ 2 MB). Own photo only; stored in Supabase Storage `profiles/students/` or `profiles/librarians/`, old photo deleted. Returns `{ user }` |
 | DELETE | `/auth/me/avatar` | Any | Removes the signed-in user's photo (apps show initials). Returns `{ user }` |
 | PUT | `/auth/change-password` | Any | `{ currentPassword, newPassword, confirmPassword }` → new `token` (other sessions revoked) |
@@ -79,9 +79,9 @@ Location endpoints return 422 for a malformed state ID, 404 when a valid-format 
 |---|---|---|
 | GET | `/students` | Query: `search` (name/email/mobile/student ID/member no.), `status` (active\|inactive), `membership` (none\|pending\|upcoming\|active\|expired\|cancelled\|expiring\|inactive), `enrollment` (active (default)\|removed\|all), `sort` (name, memberNo, joined, expiry; prefix `-` for descending). Each row includes `presence` if inside. *export* |
 | GET | `/students/search?q=` | Quick lookup (15 results) with `isPresent` |
-| POST | `/students` | `{ name, email, mobile, studentId?, college?, notes?, password? }` — without `password` a temporary password is returned once. Optional plan in the same call: `planId, startDate, amount, paymentMethod (cash\|upi), paymentStatus (paid\|pending), paymentReference, seatId` |
+| POST | `/students` | `{ name, email, mobile, joiningDate?, idType?, studentId?, college?, notes?, password? }` — `joiningDate` is `YYYY-MM-DD`, from 2000 up to today (default today); it does not affect memberships. Without `password` a temporary password is returned once. Optional plan in the same call: `planId, startDate, amount, paymentMethod (cash\|upi), paymentStatus (paid\|pending), paymentReference, seatId` |
 | GET | `/students/:id` | Profile, memberships, presence, seats, pending dues, lifetime and 30-day stats |
-| PUT | `/students/:id` | `{ name?, email?, mobile?, studentId?, college?, notes?, isActive? }` |
+| PUT | `/students/:id` | `{ name?, email?, mobile?, joiningDate?, idType?, studentId?, college?, notes?, isActive? }`. Students are returned with `joinedAt`, `idTypeLabel` and `idNumberDisplay` (an Aadhaar number shows only its last 4 digits) |
 | PATCH | `/students/:id/status` | `{ isActive }` — deactivation signs the student out and checks them out |
 | DELETE | `/students/:id` | Only when there is no attendance/membership/payment history (409 `HAS_HISTORY` otherwise) |
 | GET | `/students/:id/qr` | `{ qr (PNG data URL), name, memberNo }` |

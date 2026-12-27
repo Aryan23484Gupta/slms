@@ -50,6 +50,11 @@ export function todayKey(offsetDays = 0) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
 
+/** Calendar day (YYYY-MM-DD) of a date, for <input type="date">. */
+export function dayKeyOf(value) {
+  return value ? new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value)) : '';
+}
+
 export function monthStartKey() {
   return `${todayKey().slice(0, 7)}-01`;
 }

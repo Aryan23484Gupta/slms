@@ -2,13 +2,14 @@ import { Attendance, Counter, Library, MembershipPlan, Payment, Seat, StudentMem
 import { ApiError } from '../utils/ApiError.js';
 import { escapeRegex, getPagination, getSort, searchRegex, sendPaginated, sendSuccess, setContentDisposition } from '../utils/http.js';
 import { temporaryPassword } from '../utils/security.js';
-import { DAY_MS, addDaysKey, dateKey, formatDate } from '../utils/dates.js';
+import { DAY_MS, addDaysKey, dateKey, formatDate, startOfDay } from '../utils/dates.js';
+import { ID_TYPES, applyStudentId, displayIdNumber } from '../utils/studentIds.js';
 import { audit } from '../services/audit.js';
 import { notify } from '../services/notifications.js';
 import { assignMembership, effectiveStatus, removeStudentFromLibrary, restoreStudentToLibrary } from '../services/memberships.js';
 import { checkOut } from '../services/attendance.js';
 import { buildQrPayload, qrDataUrl } from '../services/qr.js';
-import { studentAttendanceSummary } from '../services/stats.js';
+import { attendanceStart, studentAttendanceSummary } from '../services/stats.js';
 import { sendTableExport } from '../services/documents.js';
 import { deleteImage, keepRequestImages, storeRequestImage } from '../services/storage.js';
 import { listMembershipEvents } from '../services/membershipEvents.js';
@@ -16,7 +17,7 @@ import { findReferrer, linkReferral, referralSettings } from '../services/referr
 import { parseShiftChoice } from '../services/shifts.js';
 import { idCardData, idCardPdf, memberNoFromCode, membershipCode, renderIdCardPng, rotateCardToken } from '../services/idCard.js';
 
-const SORTS = { name: 'name', memberNo: 'memberNo', joined: 'createdAt', expiry: 'membership.endDate' };
+const SORTS = { name: 'name', memberNo: 'memberNo', joined: 'joinedAt', expiry: 'membership.endDate' };
 
 /** Safe representation of a student for librarian views. */
 export function studentView(s, library) {
@@ -30,12 +31,16 @@ export function studentView(s, library) {
     mobile: s.mobile,
     referralCode: s.referralCode,
     avatar: s.avatar,
+    idType: s.idType,
+    idTypeLabel: ID_TYPES[s.idType],
     studentId: s.studentId,
+    idNumberDisplay: displayIdNumber(s.idType, s.studentId) || undefined,
     college: s.college,
     memberNo: s.memberNo,
     notes: s.notes,
     isActive: s.isActive,
     membership: s.membership,
+    joinedAt: s.joinedAt || s.createdAt,
     createdAt: s.createdAt,
     lastLoginAt: s.lastLoginAt,
   };
@@ -94,7 +99,8 @@ export async function listStudents(req, res) {
         { header: 'Name', key: 'name', width: 26 },
         { header: 'Mobile', key: 'mobile', width: 14 },
         { header: 'Email', key: 'email', width: 28 },
-        { header: 'Student ID', key: 'studentId', width: 14 },
+        { header: 'ID type', key: 'idTypeLabel', width: 16 },
+        { header: 'ID number', key: 'idNumber', width: 16 },
         { header: 'College', key: 'college', width: 24 },
         { header: 'Plan', key: 'plan', width: 16 },
         { header: 'Membership', key: 'membershipStatus', width: 13 },
@@ -105,11 +111,13 @@ export async function listStudents(req, res) {
       rows: rows.map((s) => ({
         ...s,
         membershipId: membershipCode(req.library, s),
+        idTypeLabel: ID_TYPES[s.idType] || '',
+        idNumber: displayIdNumber(s.idType, s.studentId),
         plan: s.membership?.planName || '',
         membershipStatus: s.membership?.status || 'none',
         validTill: s.membership?.endDate ? formatDate(s.membership.endDate, tz) : '',
         account: s.isActive ? 'Active' : 'Inactive',
-        joined: formatDate(s.createdAt, tz),
+        joined: formatDate(s.joinedAt || s.createdAt, tz),
       })),
     });
   }
@@ -141,7 +149,7 @@ export async function getStudent(req, res) {
       { $match: { student: student._id } },
       { $group: { _id: null, minutes: { $sum: '$durationMinutes' }, days: { $addToSet: '$date' }, sessions: { $sum: 1 }, lastVisit: { $max: '$checkIn' } } },
     ]),
-    studentAttendanceSummary({ library: req.library, studentId: student._id, from: addDaysKey(today, -29), to: today, joinedAt: student.createdAt }),
+    studentAttendanceSummary({ library: req.library, studentId: student._id, from: addDaysKey(today, -29), to: today, joinedAt: attendanceStart(student) }),
     Payment.find({ library: req.libraryId, student: student._id }).sort({ createdAt: -1 }).limit(50).select('-verification.history -refunds').lean(),
     listMembershipEvents({ library: req.libraryId, student: student._id, limit: 50 }),
   ]);
@@ -174,6 +182,9 @@ export async function createStudent(req, res) {
   if (emailTaken) throw ApiError.conflict('A student with this email is already registered', { code: 'DUPLICATE' });
   if (mobileTaken) throw ApiError.conflict('A student with this mobile number is already registered', { code: 'DUPLICATE' });
 
+  const identity = {};
+  applyStudentId(identity, { idType: b.idType, studentId: b.studentId });
+
   let plan = null;
   if (b.planId) {
     plan = await MembershipPlan.findOne({ _id: b.planId, library: library._id, status: 'active' });
@@ -190,7 +201,8 @@ export async function createStudent(req, res) {
     mobile: b.mobile,
     password: b.password || tempPassword,
     library: library._id,
-    studentId: b.studentId || undefined,
+    ...identity,
+    joinedAt: b.joiningDate ? startOfDay(b.joiningDate, library.timezone) : undefined,
     college: b.college || undefined,
     notes: b.notes || undefined,
     memberNo: await Counter.next(`member:${library._id}`),
@@ -250,7 +262,11 @@ export async function updateStudent(req, res) {
     throw ApiError.conflict('Another student already uses this mobile number', { code: 'DUPLICATE' });
   }
   for (const key of ['name', 'email', 'mobile']) if (b[key]) student[key] = b[key];
-  for (const key of ['studentId', 'college', 'notes']) if (b[key] !== undefined) student[key] = b[key] || undefined;
+  if (b.idType !== undefined || b.studentId !== undefined) applyStudentId(student, b);
+  // Saving the form with the same day must not lose the original time of registration.
+  const tz = req.library.timezone;
+  if (b.joiningDate && b.joiningDate !== dateKey(student.joinedAt || student.createdAt, tz)) student.joinedAt = startOfDay(b.joiningDate, tz);
+  for (const key of ['college', 'notes']) if (b[key] !== undefined) student[key] = b[key] || undefined;
   const statusChanged = b.isActive !== undefined && b.isActive !== student.isActive;
   if (statusChanged) student.isActive = b.isActive;
   await student.save();

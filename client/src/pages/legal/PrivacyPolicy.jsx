@@ -25,7 +25,7 @@ export default function PrivacyPolicy() {
         <h2>Data we collect</h2>
         <ul>
           <li><b>Account details:</b> name, email address, mobile number and password (stored only as a secure hash).</li>
-          <li><b>Profile details:</b> profile photo, student ID and college, if you add them; the library&apos;s name, address, logo and UPI ID for library accounts.</li>
+          <li><b>Profile details:</b> profile photo, college, and an ID type and number (such as Aadhaar or PAN), if you add them; the date you joined the library; the library&apos;s name, address, logo and UPI ID for library accounts.</li>
           <li><b>Membership and payment records:</b> plans, seats, shifts, lockers, due dates, amounts, the UPI transaction reference (UTR) and any payment screenshot you upload.</li>
           <li><b>Attendance:</b> check-in and check-out times, recorded by QR code or by the library&apos;s fingerprint device. We store only the user number of the fingerprint device. Your fingerprint stays inside the library&apos;s device and is never sent to us.</li>
           <li><b>Device data:</b> a push notification token, and the advertising ID and basic device and usage data that Google AdMob collects to show ads.</li>

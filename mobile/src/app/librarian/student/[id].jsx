@@ -6,9 +6,10 @@ import { useConfirm } from '../../../context/ConfirmContext';
 import { useToast } from '../../../context/ToastContext';
 import { useFetch } from '../../../hooks/useFetch';
 import { colors } from '../../../theme';
-import { capitalize, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime, paymentDisplayStatus } from '../../../lib/format';
+import { capitalize, dayKeyOf, formatCurrency, formatDate, formatDateTime, formatMinutes, formatTime, paymentDisplayStatus, todayKey } from '../../../lib/format';
+import { dayInputToKey, formatDayInput, joiningDateProblem, keyToDayInput } from '../../../lib/dayInput';
 import { scanErrorTitle } from '../../../lib/scanMessages';
-import { ArrowLeftRightIcon, CreditCardIcon, FingerprintIcon, IdCardIcon, KeyRoundIcon, MailIcon, MessageCircleIcon, PhoneIcon, QrCodeIcon, RefreshCwIcon, RotateCcwIcon, UserMinusIcon, UserPlusIcon, WalletIcon } from '../../../components/icons';
+import { ArrowLeftRightIcon, CalendarCheckIcon, CreditCardIcon, FingerprintIcon, IdCardIcon, KeyRoundIcon, MailIcon, MessageCircleIcon, PhoneIcon, QrCodeIcon, RefreshCwIcon, RotateCcwIcon, UserMinusIcon, UserPlusIcon, WalletIcon } from '../../../components/icons';
 import { AssignPlanSheet } from '../../../components/AssignPlanSheet';
 import { ChangePlanSheet } from '../../../components/ChangePlanSheet';
 import { MembershipTimeline } from '../../../components/MembershipTimeline';
@@ -40,6 +41,7 @@ export default function StudentProfile() {
   const [reactivating, setReactivating] = useState(null);
   const [removing, setRemoving] = useState(false);
   const [fingerprintOpen, setFingerprintOpen] = useState(false);
+  const [joiningOpen, setJoiningOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [qr, setQr] = useState(null);
@@ -140,7 +142,7 @@ export default function StudentProfile() {
             <AppText variant="heading">{s.name}</AppText>
             <AppText variant="small">
               {s.membershipId || `Member no. ${s.memberNo}`}
-              {s.studentId ? ` · ID ${s.studentId}` : ''}
+              {s.studentId ? ` · ${s.idTypeLabel || 'ID'} ${s.idNumberDisplay || s.studentId}` : ''}
             </AppText>
             {s.college ? <AppText variant="small">{s.college}</AppText> : null}
             <View style={styles.badges}>
@@ -224,10 +226,12 @@ export default function StudentProfile() {
         <Stat label="Attendance (30 days)" value={`${recent.attendancePercent}%`} hint={`${recent.daysPresent} of ${recent.openDays} open days`} tone="green" />
         <Stat label="Study time (30 days)" value={formatMinutes(recent.totalMinutes)} hint={`avg ${formatMinutes(recent.avgMinutesPerDay)} a day`} tone="violet" />
         <Stat label="All-time study" value={formatMinutes(d.stats.totalMinutes)} hint={`${d.stats.daysPresent} days · ${d.stats.sessions} visits`} />
-        <Stat label="Joined" value={formatDate(s.createdAt)} hint={s.lastLoginAt ? `Last app login ${formatDate(s.lastLoginAt)}` : 'Not logged in yet'} tone="gray" />
+        <Stat label="Joined" value={formatDate(s.joinedAt || s.createdAt)} hint={s.lastLoginAt ? `Last app login ${formatDate(s.lastLoginAt)}` : 'Not logged in yet'} tone="gray" />
       </StatGrid>
 
       <Card flush>
+        <ListItem icon={CalendarCheckIcon} iconTone="violet" title="Joining date" subtitle={formatDate(s.joinedAt || s.createdAt)} onPress={() => setJoiningOpen(true)} />
+        <Divider />
         <ListItem icon={IdCardIcon} iconTone="blue" title="ID card" subtitle="View, download PNG/PDF, issue new QR" onPress={() => router.push(`/librarian/id-card/${s._id}`)} />
         <Divider />
         <ListItem icon={CreditCardIcon} iconTone="green" title="Payments" onPress={() => router.push({ pathname: '/librarian/payments', params: { student: s._id, name: s.name } })} />
@@ -312,6 +316,7 @@ export default function StudentProfile() {
         onConfirm={(reason) => post(`/memberships/${cancelling._id}/cancel`, { reason }, () => setCancelling(null))}
         onClose={() => setCancelling(null)}
       />
+      <JoiningDateSheet visible={joiningOpen} student={s} onClose={() => setJoiningOpen(false)} onSaved={refetch} />
       <FingerprintIdSheet visible={fingerprintOpen} student={s} onClose={() => setFingerprintOpen(false)} onSaved={refetch} />
       <ReasonSheet
         visible={removing}
@@ -350,6 +355,51 @@ export default function StudentProfile() {
         onCancel={() => setTempPassword(null)}
       />
     </Screen>
+  );
+}
+
+/** The day the student joined the library, for students who joined before they were added to the app. */
+function JoiningDateSheet({ visible, student, onClose, onSaved }) {
+  const toast = useToast();
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const current = student?.joinedAt || student?.createdAt;
+  useEffect(() => {
+    if (!visible) return;
+    setValue(keyToDayInput(dayKeyOf(current)));
+    setError('');
+  }, [visible, current]);
+  const save = async () => {
+    const problem = joiningDateProblem(value, todayKey());
+    setError(problem);
+    if (problem) return;
+    setBusy(true);
+    try {
+      await api.put(`/students/${student._id}`, { joiningDate: dayInputToKey(value) });
+      toast.success('Joining date saved');
+      onSaved();
+      onClose();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="Joining date"
+      subtitle="The day this student joined your library. Membership dates and fees do not change."
+      footer={
+        <Button loading={busy} onPress={save} full>
+          Save
+        </Button>
+      }
+    >
+      <TextField label="Joining date" value={value} onChangeText={(v) => setValue(formatDayInput(v))} error={error} keyboardType="number-pad" placeholder="DD/MM/YYYY" maxLength={10} hint="Day, month and year, for example 01/04/2024" />
+    </Sheet>
   );
 }
 

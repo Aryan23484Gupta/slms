@@ -44,6 +44,9 @@ export const formatHours = (hours) => `${Number(hours || 0).toLocaleString('en-I
 const IST_OFFSET_MS = 330 * 60_000;
 const istKey = (value) => new Date(new Date(value).getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
 
+/** Calendar day in India (YYYY-MM-DD) of a date. */
+export const dayKeyOf = (value) => (value ? istKey(value) : '');
+
 /** Today's date key in India (YYYY-MM-DD). */
 export const todayKey = (offsetDays = 0) => istKey(Date.now() + offsetDays * 86_400_000);
 

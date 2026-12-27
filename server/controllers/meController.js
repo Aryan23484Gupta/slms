@@ -12,7 +12,7 @@ import { listMembershipEvents } from '../services/membershipEvents.js';
 import { privateFileKey } from '../middleware/upload.js';
 import { purchasablePlanFilter } from '../services/libraries.js';
 import { buildQrPayload, qrDataUrl } from '../services/qr.js';
-import { studentAttendanceSummary } from '../services/stats.js';
+import { attendanceStart, studentAttendanceSummary } from '../services/stats.js';
 import { leaderboard, setStudyGoal, studentStreak, visitMinutes } from '../services/streaks.js';
 import { isRazorpayEnabled } from '../services/razorpay.js';
 import { linkReferral, previewReferralRewards, studentReferralOverview } from '../services/referrals.js';
@@ -272,7 +272,7 @@ export async function myAttendance(req, res) {
   const [items, total, summary] = await Promise.all([
     Attendance.find(filter).sort({ checkIn: -1 }).skip(skip).limit(limit).select('-checkedInBy -checkedOutBy').lean(),
     Attendance.countDocuments(filter),
-    studentAttendanceSummary({ library: req.library, studentId: req.user._id, from, to, joinedAt: req.user.createdAt }),
+    studentAttendanceSummary({ library: req.library, studentId: req.user._id, from, to, joinedAt: attendanceStart(req.user) }),
   ]);
   return sendPaginated(res, items, { page, limit, total }, { summary });
 }
@@ -283,7 +283,7 @@ export async function myStudyHours(req, res) {
   const period = ['day', 'week', 'month'].includes(req.query.period) ? req.query.period : 'day';
   const defaults = { day: addDaysKey(today, -29), week: addDaysKey(weekStartKey(today), -7 * 11), month: addMonthsKey(monthStartKey(today), -11) };
   const { from, to } = resolveRange({ from: req.query.from || defaults[period], to: req.query.to || today }, tz, { maxDays: 400 });
-  const summary = await studentAttendanceSummary({ library: req.library, studentId: req.user._id, from, to, joinedAt: req.user.createdAt });
+  const summary = await studentAttendanceSummary({ library: req.library, studentId: req.user._id, from, to, joinedAt: attendanceStart(req.user) });
 
   const keyOf = (d) => (period === 'day' ? d : period === 'week' ? weekStartKey(d) : d.slice(0, 7));
   const buckets = new Map();

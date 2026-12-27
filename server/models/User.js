@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcrypt';
 import { config } from '../config/env.js';
+import { ID_TYPE_KEYS } from '../utils/studentIds.js';
 
 const { Schema } = mongoose;
 
@@ -19,8 +20,12 @@ const userSchema = new Schema(
     avatar: { type: String },
     avatarPath: { type: String },
 
-    // Student profile
+    // Student profile. studentId is the number of the ID document named by idType (both optional).
+    idType: { type: String, enum: ID_TYPE_KEYS },
     studentId: { type: String, trim: true, maxlength: 50 },
+    // Day the student joined the library, set by the librarian (default: the day the account was made).
+    // It is a record only: memberships have their own start and end dates.
+    joinedAt: { type: Date },
     college: { type: String, trim: true, maxlength: 150 },
     memberNo: { type: Number },
     // User number enrolled on the library's fingerprint device, when it differs from memberNo
@@ -104,6 +109,7 @@ userSchema.index(
 );
 userSchema.index({ library: 1, memberNo: 1 }, { unique: true, partialFilterExpression: { role: 'student' } });
 userSchema.index({ library: 1, role: 1, createdAt: -1 });
+userSchema.index({ library: 1, role: 1, joinedAt: -1 });
 userSchema.index({ library: 1, role: 1, name: 1 });
 userSchema.index({ library: 1, studentId: 1 });
 userSchema.index({ library: 1, role: 1, 'membership.status': 1, 'membership.endDate': 1 });
@@ -111,6 +117,10 @@ userSchema.index({ 'pushTokens.token': 1 }, { sparse: true });
 userSchema.index({ cardToken: 1 }, { unique: true, partialFilterExpression: { cardToken: { $type: 'string' } } });
 userSchema.index({ library: 1, role: 1, 'enrollment.status': 1 });
 userSchema.index({ library: 1, referralCode: 1 }, { unique: true, partialFilterExpression: { referralCode: { $type: 'string' } } });
+
+userSchema.pre('save', function defaultJoiningDate() {
+  if (this.isNew && this.role === 'student' && !this.joinedAt) this.joinedAt = new Date();
+});
 
 userSchema.pre('save', async function hashPassword() {
   if (!this.isModified('password')) return;
@@ -137,6 +147,7 @@ userSchema.set('toJSON', {
     if (ret.role !== 'student') {
       delete ret.membership;
       delete ret.memberNo;
+      delete ret.joinedAt;
       delete ret.enrollment;
       delete ret.referralCode;
       delete ret.referredBy;

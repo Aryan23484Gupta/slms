@@ -5,13 +5,15 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import { AuthCard } from '../../layouts/AuthLayout.jsx';
 import { Alert, Button, ImageInput, Input, PasswordInput } from '../../components/ui/index.js';
-import { isEmail, isMobile, normalizeMobile, passwordProblem, required, runChecks } from '../../utils/validation.js';
+import IdFields from '../../components/IdFields.jsx';
+import { idNumberProblem, isEmail, isMobile, normalizeMobile, passwordProblem, required, runChecks } from '../../utils/validation.js';
 import { SelectedLibrary } from './StudentLogin.jsx';
 
 const CHECKS = {
   name: required('Full name'),
   email: (v) => (isEmail(v) ? '' : 'Enter a valid email address'),
   mobile: (v) => (isMobile(v) ? '' : 'Enter a valid 10-digit mobile number'),
+  studentId: (v, all) => idNumberProblem(all.idType, v),
   password: passwordProblem,
   confirmPassword: (v, all) => (v === all.password ? '' : 'Passwords do not match'),
 };
@@ -22,7 +24,7 @@ export default function StudentSignup() {
   const { signIn } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', mobile: '', studentId: '', college: '', referralCode: (params.get('ref') || '').toUpperCase(), password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ name: '', email: '', mobile: '', idType: '', studentId: '', college: '', referralCode: (params.get('ref') || '').toUpperCase(), password: '', confirmPassword: '' });
   const [photo, setPhoto] = useState(null);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
@@ -84,7 +86,7 @@ export default function StudentSignup() {
                 <Input label="Full name" value={form.name} onChange={set('name')} error={errors.name} required autoComplete="name" />
                 <Input label="Email address" type="email" value={form.email} onChange={set('email')} error={errors.email} required autoComplete="email" />
                 <Input label="Mobile number" inputMode="numeric" value={form.mobile} onChange={set('mobile')} error={errors.mobile} required autoComplete="tel" />
-                <Input label="Student ID (optional)" value={form.studentId} onChange={set('studentId')} error={errors.studentId} maxLength={50} />
+                <IdFields idType={form.idType} studentId={form.studentId} onChange={(id) => setForm((f) => ({ ...f, ...id }))} errors={errors} />
                 <Input label="College / University (optional)" value={form.college} onChange={set('college')} error={errors.college} maxLength={150} className="sm:col-span-2" />
                 {library?.referral?.enabled && (
                   <Input

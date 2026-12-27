@@ -193,7 +193,8 @@ export async function seedDemo() {
       studentId: i % 3 === 0 ? `ST${2026}${String(i + 1).padStart(3, '0')}` : undefined,
     });
     const joinedDaysAgo = between(40, 160);
-    await User.collection.updateOne({ _id: student._id }, { $set: { createdAt: new Date(Date.now() - joinedDaysAgo * 24 * HOUR) } });
+    const joinedAt = new Date(Date.now() - joinedDaysAgo * 24 * HOUR);
+    await User.collection.updateOne({ _id: student._id }, { $set: { createdAt: joinedAt, joinedAt } });
     students.push(Object.assign(student, { joinedDaysAgo }));
   }
 

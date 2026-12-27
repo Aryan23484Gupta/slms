@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import { Avatar, Button, Card, Input, PageHeader, PasswordInput, Toggle } from '../../components/ui/index.js';
 import { passwordProblem } from '../../utils/validation.js';
+import IdFields from '../../components/IdFields.jsx';
 import ImageUploadDialog from '../../components/ImageUploadDialog.jsx';
 
 export function ProfileForm() {
@@ -19,7 +20,7 @@ export function ProfileForm() {
   const [photoOpen, setPhotoOpen] = useState(false);
 
   useEffect(() => {
-    setForm({ name: user.name, email: user.email, mobile: user.mobile, college: user.college || '', studentId: user.studentId || '', notificationPrefs: { email: user.notificationPrefs?.email !== false, sms: user.notificationPrefs?.sms !== false } });
+    setForm({ name: user.name, email: user.email, mobile: user.mobile, college: user.college || '', idType: user.idType || '', studentId: user.studentId || '', notificationPrefs: { email: user.notificationPrefs?.email !== false, sms: user.notificationPrefs?.sms !== false } });
   }, [user]);
 
   const save = async (e) => {
@@ -27,7 +28,7 @@ export function ProfileForm() {
     setSaving(true);
     setErrors({});
     try {
-      const body = { name: form.name, email: form.email, mobile: form.mobile, notificationPrefs: form.notificationPrefs, ...(isStudent ? { college: form.college, studentId: form.studentId } : {}) };
+      const body = { name: form.name, email: form.email, mobile: form.mobile, notificationPrefs: form.notificationPrefs, ...(isStudent ? { college: form.college, idType: form.idType, studentId: form.studentId } : {}) };
       const { data } = await api.put('/auth/me', body);
       updateUser(data.data.user);
       toast.success(data.message);
@@ -71,7 +72,7 @@ export function ProfileForm() {
           <Input label="Email" type="email" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email} required className="sm:col-span-2" />
           {isStudent && (
             <>
-              <Input label="Student ID" value={form.studentId || ''} onChange={(e) => setForm({ ...form, studentId: e.target.value })} error={errors.studentId} maxLength={50} />
+              <IdFields idType={form.idType} studentId={form.studentId} onChange={(id) => setForm({ ...form, ...id })} errors={errors} />
               <Input label="College / University" value={form.college || ''} onChange={(e) => setForm({ ...form, college: e.target.value })} error={errors.college} maxLength={150} />
             </>
           )}

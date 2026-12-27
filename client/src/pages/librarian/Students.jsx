@@ -26,7 +26,8 @@ import {
 } from '../../components/ui/index.js';
 import { durationLabel, formatCurrency, formatDate, todayKey } from '../../utils/format.js';
 import { PAYMENT_METHODS } from '../../utils/constants.js';
-import { isEmail, isMobile, normalizeMobile, passwordProblem, required, runChecks } from '../../utils/validation.js';
+import IdFields from '../../components/IdFields.jsx';
+import { idNumberProblem, isEmail, isMobile, normalizeMobile, passwordProblem, required, runChecks } from '../../utils/validation.js';
 
 const MEMBERSHIP_FILTERS = [
   { value: '', label: 'All memberships' },
@@ -46,7 +47,7 @@ const ENROLLMENT_FILTERS = [
   { value: 'all', label: 'Current and removed' },
 ];
 
-const BLANK = { name: '', email: '', mobile: '', studentId: '', college: '', notes: '', password: '', referralCode: '', assignPlan: false, planId: '', startDate: todayKey(), amount: '', paymentMethod: 'cash', paymentStatus: 'paid', paymentReference: '' };
+const BLANK = { name: '', email: '', mobile: '', joiningDate: todayKey(), idType: '', studentId: '', college: '', notes: '', password: '', referralCode: '', assignPlan: false, planId: '', startDate: todayKey(), amount: '', paymentMethod: 'cash', paymentStatus: 'paid', paymentReference: '' };
 
 function AddStudentDialog({ open, onClose, onCreated }) {
   const toast = useToast();
@@ -62,7 +63,7 @@ function AddStudentDialog({ open, onClose, onCreated }) {
 
   useEffect(() => {
     if (open) {
-      setForm(BLANK);
+      setForm({ ...BLANK, joiningDate: todayKey(), startDate: todayKey() });
       setErrors({});
     }
   }, [open]);
@@ -78,6 +79,7 @@ function AddStudentDialog({ open, onClose, onCreated }) {
       name: required('Full name'),
       email: (v) => (isEmail(v) ? '' : 'Enter a valid email address'),
       mobile: (v) => (isMobile(v) ? '' : 'Enter a valid 10-digit mobile number'),
+      studentId: (v, all) => idNumberProblem(all.idType, v),
       password: (v) => (v ? passwordProblem(v) : ''),
       planId: (v, all) => (all.assignPlan && !shiftsEnabled && !v ? 'Choose a plan' : ''),
     };
@@ -90,6 +92,8 @@ function AddStudentDialog({ open, onClose, onCreated }) {
         name: form.name,
         email: form.email,
         mobile: normalizeMobile(form.mobile),
+        joiningDate: form.joiningDate || undefined,
+        idType: form.idType || undefined,
         studentId: form.studentId || undefined,
         college: form.college || undefined,
         notes: form.notes || undefined,
@@ -133,7 +137,8 @@ function AddStudentDialog({ open, onClose, onCreated }) {
           <Input label="Full name" value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} required />
           <Input label="Mobile number" inputMode="numeric" value={form.mobile} onChange={(e) => set('mobile', e.target.value)} error={errors.mobile} required />
           <Input label="Email address" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} error={errors.email} required />
-          <Input label="Student ID (optional)" value={form.studentId} onChange={(e) => set('studentId', e.target.value)} error={errors.studentId} maxLength={50} />
+          <Input label="Joining date" type="date" min="2000-01-01" max={todayKey()} value={form.joiningDate} onChange={(e) => set('joiningDate', e.target.value)} error={errors.joiningDate} hint="Change it if the student joined earlier" />
+          <IdFields idType={form.idType} studentId={form.studentId} onChange={(id) => setForm((f) => ({ ...f, ...id }))} errors={errors} />
           <Input label="College / University (optional)" value={form.college} onChange={(e) => set('college', e.target.value)} maxLength={150} />
           <PasswordInput label="Password (optional)" value={form.password} onChange={(e) => set('password', e.target.value)} error={errors.password} hint="Leave empty to generate a temporary password" autoComplete="new-password" />
           <Input label="Referral code (optional)" value={form.referralCode} onChange={(e) => set('referralCode', e.target.value.toUpperCase())} error={errors.referralCode} maxLength={20} hint="Code of the student who brought them, if Refer & earn is on" />
@@ -281,7 +286,7 @@ export default function Students() {
     },
     { key: 'presence', header: 'Now', render: (s) => (s.presence ? <Badge tone="green" dot>Inside{s.presence.seatNumber ? ` · ${s.presence.seatNumber}` : ''}</Badge> : <span className="text-xs text-slate-400">-</span>) },
     { key: 'isActive', header: 'Account', render: (s) => <StatusBadge status={s.isActive ? 'active' : 'inactive'} /> },
-    { key: 'createdAt', header: 'Joined', sortKey: 'joined', render: (s) => <span className="text-slate-500">{formatDate(s.createdAt)}</span> },
+    { key: 'joinedAt', header: 'Joined', sortKey: 'joined', render: (s) => <span className="text-slate-500">{formatDate(s.joinedAt || s.createdAt)}</span> },
   ];
 
   return (

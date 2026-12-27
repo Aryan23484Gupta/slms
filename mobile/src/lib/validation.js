@@ -30,3 +30,12 @@ export function runChecks(rules, values) {
 }
 
 export const required = (label) => (v) => (String(v ?? '').trim() ? '' : `${label} is required`);
+
+/** Checks an ID number against its type. Both are optional, so an empty number is fine. */
+export function idNumberProblem(idType, number) {
+  const text = String(number || '').replace(/[\s-]/g, '');
+  if (!text) return '';
+  if (idType === 'aadhaar' && !/^(\d{12}|\d{4})$/.test(text)) return 'Enter the 12-digit Aadhaar number, or only its last 4 digits';
+  if (idType === 'pan' && !/^[A-Za-z]{5}\d{4}[A-Za-z]$/.test(text)) return 'Enter a valid PAN, for example ABCDE1234F';
+  return '';
+}

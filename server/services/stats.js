@@ -19,6 +19,16 @@ export function attendancePercent(daysPresent, openDays) {
   return openDays ? Math.min(100, round1((daysPresent / openDays) * 100)) : 0;
 }
 
+/**
+ * The day a student's attendance starts to count: the joining date, but never before the account
+ * existed (a librarian can record a joining date from before the library used this system).
+ */
+export function attendanceStart(student) {
+  const { joinedAt, createdAt } = student;
+  if (!joinedAt || !createdAt) return joinedAt || createdAt;
+  return new Date(joinedAt) > new Date(createdAt) ? joinedAt : createdAt;
+}
+
 /** Per-day attendance + totals for one student in [from, to]. */
 export async function studentAttendanceSummary({ library, studentId, from, to, joinedAt }) {
   const days = await Attendance.aggregate([

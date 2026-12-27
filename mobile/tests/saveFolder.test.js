@@ -6,7 +6,7 @@ const DOCS = 'content://com.android.externalstorage.documents/tree/primary%3ADoc
 const OTHER = 'content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FFees';
 
 /** A phone with one saved folder; `gone` lists folders that can no longer be written to. */
-function phone({ saved = null, picks = [], gone = [], full = false } = {}) {
+function phone({ saved = null, picks = [], gone = [], broken = [], empty = [] } = {}) {
   const state = { saved, asked: 0, files: [] };
   const queue = [...picks];
   return {
@@ -24,9 +24,11 @@ function phone({ saved = null, picks = [], gone = [], full = false } = {}) {
       state.files.push(`${f}/file`);
       return `${f}/file`;
     },
-    writeFile: async () => {
-      if (full) throw new Error('ENOSPC');
-    },
+    writers: [0, 1].map((n) => async (t) => {
+      if (broken.includes(n)) throw new Error(`writer ${n} refused`);
+      if (!empty.includes(n)) state.written = t;
+    }),
+    sizeOf: async (t) => (state.written === t ? 10 : 0),
     deleteFile: async (t) => {
       state.files = state.files.filter((x) => x !== t);
     },
@@ -61,11 +63,16 @@ describe('saving downloads to the phone', () => {
     assert.equal(p.state.saved, null);
   });
 
-  test('a failed write leaves no empty file behind', async () => {
-    const p = phone({ saved: DOCS, full: true });
-    await assert.rejects(saveInChosenFolder(p), /free space/);
+  test('when the phone refuses the first way of writing, the second is used', async () => {
+    assert.equal(await saveInChosenFolder(phone({ saved: DOCS, broken: [0] })), 'Documents');
+    assert.equal(await saveInChosenFolder(phone({ saved: DOCS, empty: [0] })), 'Documents', 'an empty file is not a success');
+  });
+
+  test('a failed save shows the reason, leaves no empty file and lets the user pick another folder', async () => {
+    const p = phone({ saved: DOCS, broken: [0, 1], picks: [OTHER] });
+    await assert.rejects(saveInChosenFolder(p), /Documents.*writer 0 refused \/ writer 1 refused/);
     assert.deepEqual(p.state.files, []);
-    assert.equal(p.state.saved, DOCS);
+    assert.equal(p.state.saved, null);
   });
 
   test('folder names shown to the user', () => {

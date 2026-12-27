@@ -4,15 +4,20 @@ import { router } from 'expo-router';
 import api, { getErrorMessage, getFieldErrors } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { colors } from '../../theme';
-import { isEmail, isMobile, normalizeMobile, passwordProblem, required, runChecks } from '../../lib/validation';
+import { dayInputToKey, formatDayInput, joiningDateProblem, keyToDayInput } from '../../lib/dayInput';
+import { todayKey } from '../../lib/format';
+import { idNumberProblem, isEmail, isMobile, normalizeMobile, passwordProblem, required, runChecks } from '../../lib/validation';
+import { IdFields } from '../../components/IdFields';
 import { AppText, Banner, Button, Card, PasswordField, Screen, TextField } from '../../components/ui';
 
-const BLANK = { name: '', mobile: '', email: '', studentId: '', college: '', password: '', referralCode: '' };
+const blank = () => ({ name: '', mobile: '', email: '', joiningDate: keyToDayInput(todayKey()), idType: '', studentId: '', college: '', password: '', referralCode: '' });
 
 const RULES = {
   name: required('Full name'),
   mobile: (v) => (isMobile(v) ? '' : 'Enter a valid 10-digit mobile number'),
   email: (v) => (isEmail(v) ? '' : 'Enter a valid email address'),
+  joiningDate: (v) => joiningDateProblem(v, todayKey()),
+  studentId: (v, all) => idNumberProblem(all.idType, v),
   password: (v) => (v ? passwordProblem(v) : ''),
 };
 
@@ -22,7 +27,7 @@ const RULES = {
  */
 export default function AddStudent() {
   const toast = useToast();
-  const [form, setForm] = useState(BLANK);
+  const [form, setForm] = useState(blank);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
@@ -38,6 +43,8 @@ export default function AddStudent() {
         name: form.name.trim(),
         mobile: normalizeMobile(form.mobile),
         email: form.email.trim().toLowerCase(),
+        joiningDate: dayInputToKey(form.joiningDate),
+        ...(form.idType ? { idType: form.idType } : {}),
         ...(form.studentId.trim() ? { studentId: form.studentId.trim() } : {}),
         ...(form.college.trim() ? { college: form.college.trim() } : {}),
         ...(form.password ? { password: form.password } : {}),
@@ -85,7 +92,7 @@ export default function AddStudent() {
           variant="secondary"
           onPress={() => {
             setResult(null);
-            setForm(BLANK);
+            setForm(blank());
             setErrors({});
           }}
         >
@@ -102,7 +109,8 @@ export default function AddStudent() {
           <TextField label="Full name" required value={form.name} onChangeText={set('name')} error={errors.name} autoCapitalize="words" />
           <TextField label="Mobile number" required value={form.mobile} onChangeText={set('mobile')} error={errors.mobile} keyboardType="phone-pad" maxLength={14} />
           <TextField label="Email" required value={form.email} onChangeText={set('email')} error={errors.email} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
-          <TextField label="Student ID (optional)" value={form.studentId} onChangeText={set('studentId')} error={errors.studentId} maxLength={50} />
+          <TextField label="Joining date" value={form.joiningDate} onChangeText={(v) => set('joiningDate')(formatDayInput(v))} error={errors.joiningDate} keyboardType="number-pad" placeholder="DD/MM/YYYY" maxLength={10} hint="Change it if the student joined earlier" />
+          <IdFields idType={form.idType} studentId={form.studentId} onChange={(id) => setForm((f) => ({ ...f, ...id }))} errors={errors} />
           <TextField label="College / university (optional)" value={form.college} onChangeText={set('college')} error={errors.college} maxLength={150} />
           <PasswordField label="Password (optional)" value={form.password} onChangeText={set('password')} error={errors.password} hint="Leave empty to generate a temporary password" autoComplete="new-password" />
           <TextField label="Referral code (optional)" value={form.referralCode} onChangeText={(v) => set('referralCode')(v.toUpperCase())} error={errors.referralCode} autoCapitalize="characters" autoCorrect={false} maxLength={20} hint="Code of the student who brought them, if Refer & earn is on" />
